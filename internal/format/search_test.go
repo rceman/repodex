@@ -124,10 +124,10 @@ func TestWriteSearchCompactOutput(t *testing.T) {
 
 	want := "" +
 		"-b.go\n" +
-		" [120] func runSearch() error {\n" +
-		" [  7] -dash\n" +
+		"120: func runSearch() error {\n" +
+		"7: -dash\n" +
 		"-a.go\n" +
-		" [ 42] alpha\n"
+		"42: alpha\n"
 
 	got := buf.String()
 	if got != want {
@@ -152,7 +152,7 @@ func TestWriteSearchCompactExplainNoFormat(t *testing.T) {
 
 	want := "" +
 		"-file.go\n" +
-		" [10] \\@line  [why: alpha,beta]\n"
+		"10: \\@line  [why: alpha,beta]\n"
 
 	got := buf.String()
 	if got != want {

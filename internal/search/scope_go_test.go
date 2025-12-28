@@ -27,7 +27,7 @@ func TestEnrichGoScopes(t *testing.T) {
 		{Path: "sample.go", StartLine: 1, MatchLine: 1},
 	}
 
-	enrichGoScopes(root, results)
+	enrichScopes(root, results)
 
 	first := results[0]
 	if first.ScopeStartLine != 3 || first.ScopeEndLine != 5 {
@@ -48,5 +48,15 @@ func TestEnrichGoScopes(t *testing.T) {
 	none := results[2]
 	if none.ScopeStartLine != 0 || none.ScopeEndLine != 0 || none.ScopeKind != "" || none.ScopeName != "" {
 		t.Fatalf("expected empty scope for package line, got %d-%d kind=%q name=%q", none.ScopeStartLine, none.ScopeEndLine, none.ScopeKind, none.ScopeName)
+	}
+}
+
+func TestGoScopeProcessorSupportsPath(t *testing.T) {
+	proc := goScopeProcessor{}
+	if !proc.SupportsPath("main.go") {
+		t.Fatalf("expected go processor to support .go")
+	}
+	if proc.SupportsPath("main.ts") {
+		t.Fatalf("expected go processor to skip non-go files")
 	}
 }

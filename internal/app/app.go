@@ -91,7 +91,8 @@ func Run(args []string) int {
 		}
 		return 0
 	case "search":
-		if err := runSearch(repoRoot, cmd.Q, cmd.TopK, cmd.JSON, cmd.Score, cmd.NoFormat, cmd.Explain, cmd.Scope, cmd.Color); err != nil {
+		scope := !cmd.NoScope
+		if err := runSearch(repoRoot, cmd.Q, cmd.TopK, cmd.JSON, cmd.Score, cmd.NoFormat, cmd.Explain, scope, cmd.Color); err != nil {
 			_, _ = fmt.Fprintln(os.Stderr, err)
 			return 1
 		}

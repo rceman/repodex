@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"sort"
-	"strconv"
 	"strings"
 
 	"github.com/memkit/repodex/internal/search"
@@ -129,23 +128,6 @@ func WriteSearchCompact(w io.Writer, results []search.Result, opt SearchOptions)
 		return nil
 	}
 
-	width := 1
-	if !opt.Scope {
-		maxLine := uint32(0)
-		for _, hit := range results {
-			line := hit.MatchLine
-			if line == 0 {
-				line = hit.StartLine
-			}
-			if line > maxLine {
-				maxLine = line
-			}
-		}
-		if maxLine > 0 {
-			width = len(strconv.FormatUint(uint64(maxLine), 10))
-		}
-	}
-
 	writer := bufio.NewWriter(w)
 	lastPath := ""
 	colorEnabled := opt.ColorPolicy.Enabled && !opt.NoFormat
@@ -214,11 +196,11 @@ func WriteSearchCompact(w io.Writer, results []search.Result, opt SearchOptions)
 				return err
 			}
 		} else {
-			lineToken := fmt.Sprintf("[%*d]", width, line)
+			lineToken := fmt.Sprintf("%d:", line)
 			if colorEnabled {
 				lineToken = ansiWrap(true, ansiDim, lineToken, ansiReset)
 			}
-			if _, err := fmt.Fprintf(writer, " %s %s", lineToken, codeLine); err != nil {
+			if _, err := fmt.Fprintf(writer, "%s %s", lineToken, codeLine); err != nil {
 				return err
 			}
 		}

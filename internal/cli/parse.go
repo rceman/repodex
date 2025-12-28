@@ -21,6 +21,7 @@ type Command struct {
 	NoFormat   bool
 	Explain    bool
 	Scope      bool
+	NoScope    bool
 	Color      string
 }
 
@@ -99,6 +100,9 @@ func Parse(args []string) (Command, error) {
 				i++
 			case "--scope":
 				c.Scope = true
+				i++
+			case "--no-scope":
+				c.NoScope = true
 				i++
 			case "--no-color":
 				c.Color = "never"

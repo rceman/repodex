@@ -189,7 +189,7 @@ func SearchWithIndex(root string, cfg config.Config, chunks []index.ChunkEntry, 
 		enrichSnippets(root, tok, filtered, uniqueTerms, cfg.Limits.MaxSnippetBytes)
 	}
 	if root != "" && opts.Scope {
-		enrichGoScopes(root, filtered)
+		enrichScopes(root, filtered)
 	}
 
 	return filtered, nil
