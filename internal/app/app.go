@@ -769,23 +769,52 @@ func runSearch(root string, q string, topK int, jsonOut bool, showScore bool, no
 		topK = 3
 	}
 	opts := search.Options{TopK: topK, Scope: scope, FilterKind: filterKind, WordsOnly: wordsOnly, MatchCase: matchCase}
+	var spec search.ExtFilterSpec
 	if extFilterProvided {
-		spec, err := search.ParseExtFilter(extFilter)
+		parsed, err := search.ParseExtFilter(extFilter)
 		if err != nil {
 			return fmt.Errorf("invalid ext filter: %v", err)
 		}
+		spec = parsed
 		opts.ExtFilter = &spec
 	}
-	results, err := search.Search(root, q, opts)
+	report, err := search.SearchMixed(root, q, opts)
 	if err != nil {
 		return err
 	}
 	if jsonOut {
 		enc := json.NewEncoder(os.Stdout)
-		return enc.Encode(results)
+		return enc.Encode(report.Results)
+	}
+	extLabel := "default"
+	if extFilterProvided {
+		if len(spec.Only) > 0 {
+			extLabel = strings.Join(sortedKeys(spec.Only), ",")
+		} else {
+			trimmed := strings.TrimSpace(extFilter)
+			if trimmed != "" {
+				extLabel = trimmed
+			}
+		}
+	}
+	headerTopK := topK
+	if headerTopK > 20 {
+		headerTopK = 20
+	}
+	if _, err := fmt.Fprintf(os.Stdout, ">hits=%d topk=%d dec=%d use=%d w=%d cc=%d ext=%s backend=%s\n",
+		report.TotalHits,
+		headerTopK,
+		boolInt(filterKind == "dec"),
+		boolInt(filterKind == "use"),
+		boolInt(wordsOnly),
+		boolInt(matchCase),
+		extLabel,
+		report.Backend,
+	); err != nil {
+		return err
 	}
 	if showScore {
-		search.RoundScores(results)
+		search.RoundScores(report.Results)
 	}
 	colorMode, err := format.ParseColorMode(color)
 	if err != nil {
@@ -794,13 +823,29 @@ func runSearch(root string, q string, topK int, jsonOut bool, showScore bool, no
 	noColor := os.Getenv("NO_COLOR") != ""
 	termDumb := strings.EqualFold(os.Getenv("TERM"), "dumb")
 	colorPolicy := format.ResolveColorPolicy(colorMode, noFormat, jsonOut, isTerminal(os.Stdout), noColor, termDumb)
-	return format.WriteSearchCompact(os.Stdout, results, format.SearchOptions{
+	return format.WriteSearchCompact(os.Stdout, report.Results, format.SearchOptions{
 		NoFormat:    noFormat,
 		WithScore:   showScore,
 		Explain:     explain,
 		Scope:       scope,
 		ColorPolicy: colorPolicy,
 	})
+}
+
+func boolInt(v bool) int {
+	if v {
+		return 1
+	}
+	return 0
+}
+
+func sortedKeys(values map[string]struct{}) []string {
+	keys := make([]string, 0, len(values))
+	for key := range values {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	return keys
 }
 
 func isTerminal(f *os.File) bool {

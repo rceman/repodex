@@ -32,7 +32,7 @@ type FileRef struct {
 
 // Walk collects all matching files according to effective rules.
 func Walk(root string, rules profile.EffectiveRules) ([]ScannedFile, error) {
-	candidates, err := collect(root, rules)
+	candidates, err := collectWithExts(root, rules, rules.IncludeExt)
 	if err != nil {
 		return nil, err
 	}
@@ -59,7 +59,7 @@ func Walk(root string, rules profile.EffectiveRules) ([]ScannedFile, error) {
 
 // WalkRefs enumerates indexable files with stat metadata without reading content.
 func WalkRefs(root string, rules profile.EffectiveRules) ([]FileRef, error) {
-	candidates, err := collect(root, rules)
+	candidates, err := collectWithExts(root, rules, rules.IncludeExt)
 	if err != nil {
 		return nil, err
 	}
@@ -82,7 +82,26 @@ type candidate struct {
 	info    fs.FileInfo
 }
 
-func collect(root string, rules profile.EffectiveRules) ([]candidate, error) {
+// WalkRefsWithExts enumerates indexable files using an explicit extension list.
+func WalkRefsWithExts(root string, rules profile.EffectiveRules, includeExts []string) ([]FileRef, error) {
+	candidates, err := collectWithExts(root, rules, includeExts)
+	if err != nil {
+		return nil, err
+	}
+
+	refs := make([]FileRef, 0, len(candidates))
+	for _, cand := range candidates {
+		refs = append(refs, FileRef{
+			RelPath: cand.relPath,
+			AbsPath: cand.absPath,
+			Size:    cand.info.Size(),
+			MTime:   cand.info.ModTime().Unix(),
+		})
+	}
+	return refs, nil
+}
+
+func collectWithExts(root string, rules profile.EffectiveRules, includeExts []string) ([]candidate, error) {
 	matcher := newIgnoreMatcher(rules.ScanIgnore)
 	var candidates []candidate
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
@@ -124,7 +143,7 @@ func collect(root string, rules profile.EffectiveRules) ([]candidate, error) {
 		if profile.IsKnownBinaryExt(lowerRel) {
 			return nil
 		}
-		if !matchesExt(lowerRel, rules.IncludeExt) {
+		if !matchesExt(lowerRel, includeExts) {
 			return nil
 		}
 

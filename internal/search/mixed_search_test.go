@@ -1,0 +1,107 @@
+package search
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/memkit/repodex/internal/config"
+	"github.com/memkit/repodex/internal/index"
+	"github.com/memkit/repodex/internal/store"
+)
+
+func TestSearchMixedBackends(t *testing.T) {
+	root := t.TempDir()
+	copyMixedFixture(t, root)
+	writeMixedIndex(t, root)
+
+	report, err := SearchMixed(root, "alpha", Options{TopK: 10})
+	if err != nil {
+		t.Fatalf("search failed: %v", err)
+	}
+	if report.Backend != backendIndex {
+		t.Fatalf("expected backend index, got %q", report.Backend)
+	}
+	paths := collectSearchPaths(report.Results)
+	if paths["main.go"] == 0 {
+		t.Fatalf("expected main.go hit, got %v", paths)
+	}
+
+	onlySpec, err := ParseExtFilter("md")
+	if err != nil {
+		t.Fatalf("parse failed: %v", err)
+	}
+	report, err = SearchMixed(root, "alpha", Options{TopK: 10, ExtFilter: &onlySpec})
+	if err != nil {
+		t.Fatalf("search failed: %v", err)
+	}
+	if report.Backend != backendScan {
+		t.Fatalf("expected backend scan, got %q", report.Backend)
+	}
+	paths = collectSearchPaths(report.Results)
+	if paths["README.md"] == 0 || paths["main.go"] != 0 {
+		t.Fatalf("expected only README.md hit, got %v", paths)
+	}
+
+	addSpec, err := ParseExtFilter("+md")
+	if err != nil {
+		t.Fatalf("parse failed: %v", err)
+	}
+	report, err = SearchMixed(root, "alpha", Options{TopK: 10, ExtFilter: &addSpec})
+	if err != nil {
+		t.Fatalf("search failed: %v", err)
+	}
+	if report.Backend != backendMixed {
+		t.Fatalf("expected backend mixed, got %q", report.Backend)
+	}
+	paths = collectSearchPaths(report.Results)
+	if paths["main.go"] == 0 || paths["README.md"] == 0 {
+		t.Fatalf("expected both paths, got %v", paths)
+	}
+}
+
+func copyMixedFixture(t *testing.T, root string) {
+	t.Helper()
+	copyFixtureFile(t, root, "main.go")
+	copyFixtureFile(t, root, "README.md")
+}
+
+func copyFixtureFile(t *testing.T, root string, name string) {
+	t.Helper()
+	src := filepath.Join("testdata", "mixedrepo", name)
+	dst := filepath.Join(root, name)
+	data, err := os.ReadFile(src)
+	if err != nil {
+		t.Fatalf("read fixture %s: %v", name, err)
+	}
+	if err := os.WriteFile(dst, data, 0o644); err != nil {
+		t.Fatalf("write fixture %s: %v", name, err)
+	}
+}
+
+func writeMixedIndex(t *testing.T, root string) {
+	t.Helper()
+	if err := config.SaveUserConfig(store.ConfigPath(root), config.UserConfig{Profiles: []string{"go"}}); err != nil {
+		t.Fatalf("config save failed: %v", err)
+	}
+	files := []index.FileEntry{
+		{FileID: 1, Path: "main.go"},
+	}
+	chunks := []index.ChunkEntry{
+		{ChunkID: 1, FileID: 1, Path: "main.go", StartLine: 1, EndLine: 1, Snippet: "alpha"},
+	}
+	postings := map[string][]uint32{
+		"alpha": {1},
+	}
+	if err := index.Serialize(root, files, chunks, postings); err != nil {
+		t.Fatalf("serialize failed: %v", err)
+	}
+}
+
+func collectSearchPaths(results []Result) map[string]int {
+	paths := make(map[string]int)
+	for _, res := range results {
+		paths[res.Path]++
+	}
+	return paths
+}

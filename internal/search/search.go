@@ -12,7 +12,6 @@ import (
 
 	"github.com/memkit/repodex/internal/config"
 	"github.com/memkit/repodex/internal/index"
-	"github.com/memkit/repodex/internal/profile"
 	"github.com/memkit/repodex/internal/store"
 	"github.com/memkit/repodex/internal/textutil"
 	"github.com/memkit/repodex/internal/tokenize"
@@ -72,19 +71,10 @@ func Search(root string, q string, opts Options) ([]Result, error) {
 		maxPerFile = 2
 	}
 
-	userCfg, _, err := config.LoadUserConfig(store.ConfigPath(root))
+	cfg, rules, err := loadSearchConfig(root)
 	if err != nil {
 		return nil, err
 	}
-	cfg, profiles, err := config.ApplyOverrides(config.DefaultRuntimeConfig(), userCfg)
-	if err != nil {
-		return nil, err
-	}
-	rules, err := profile.BuildEffectiveRules(root, profiles, cfg)
-	if err != nil {
-		return nil, err
-	}
-	cfg = profile.ApplyRules(cfg, rules)
 	if opts.ExtFilter != nil {
 		opts.AllowedExts = allowedExtsFromSpec(rules.IncludeExt, *opts.ExtFilter)
 	}
@@ -114,6 +104,12 @@ func Search(root string, q string, opts Options) ([]Result, error) {
 
 // SearchWithIndex executes a keyword search using provided index data.
 func SearchWithIndex(root string, cfg config.Config, chunks []index.ChunkEntry, chunkMap map[uint32]index.ChunkEntry, terms map[string]index.TermInfo, postings []uint32, q string, opts Options) ([]Result, error) {
+	results, _, err := SearchWithIndexSummary(root, cfg, chunks, chunkMap, terms, postings, q, opts)
+	return results, err
+}
+
+// SearchWithIndexSummary executes a keyword search and reports total hits before top_k.
+func SearchWithIndexSummary(root string, cfg config.Config, chunks []index.ChunkEntry, chunkMap map[uint32]index.ChunkEntry, terms map[string]index.TermInfo, postings []uint32, q string, opts Options) ([]Result, int, error) {
 	topK := normalizeTopK(opts.TopK)
 	maxPerFile := opts.MaxPerFile
 	if maxPerFile <= 0 {
@@ -133,7 +129,7 @@ func SearchWithIndex(root string, cfg config.Config, chunks []index.ChunkEntry, 
 	}
 
 	if len(uniqueTerms) == 0 || len(chunks) == 0 {
-		return nil, nil
+		return nil, 0, nil
 	}
 
 	if chunkMap == nil {
@@ -153,7 +149,7 @@ func SearchWithIndex(root string, cfg config.Config, chunks []index.ChunkEntry, 
 			}
 		}
 		if len(allowedChunks) == 0 {
-			return nil, nil
+			return nil, 0, nil
 		}
 	}
 
@@ -176,7 +172,7 @@ func SearchWithIndex(root string, cfg config.Config, chunks []index.ChunkEntry, 
 		start := info.Offset / 4
 		end := start + uint64(info.DF)
 		if end > uint64(len(postings)) {
-			return nil, fmt.Errorf("postings out of range for term %s", term)
+			return nil, 0, fmt.Errorf("postings out of range for term %s", term)
 		}
 		for _, chunkID := range postings[start:end] {
 			if allowedChunks != nil {
@@ -193,7 +189,7 @@ func SearchWithIndex(root string, cfg config.Config, chunks []index.ChunkEntry, 
 	for id, score := range scores {
 		ch, ok := chunkMap[id]
 		if !ok {
-			return nil, fmt.Errorf("missing chunk %d", id)
+			return nil, 0, fmt.Errorf("missing chunk %d", id)
 		}
 		results = append(results, Result{
 			ChunkID:   id,
@@ -246,6 +242,7 @@ func SearchWithIndex(root string, cfg config.Config, chunks []index.ChunkEntry, 
 	}
 
 	filtered = applyGoFilters(root, filtered, q, opts)
+	totalHits := len(filtered)
 	if len(filtered) > topK {
 		filtered = filtered[:topK]
 	}
@@ -257,7 +254,7 @@ func SearchWithIndex(root string, cfg config.Config, chunks []index.ChunkEntry, 
 		enrichScopes(root, filtered)
 	}
 
-	return filtered, nil
+	return filtered, totalHits, nil
 }
 
 func enrichSnippets(root string, tok tokenize.Tokenizer, results []Result, terms []string, maxBytes int) {
