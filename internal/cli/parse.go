@@ -8,25 +8,27 @@ import (
 
 // Command represents parsed CLI input.
 type Command struct {
-	Action     string
-	Subcommand string
-	JSON       bool
-	Force      bool
-	Stdio      bool
-	Q          string
-	Path       string
-	TopK       int
-	FilterKind string
-	WordsOnly  bool
-	MatchCase  bool
-	IDs        []uint32
-	MaxLines   int
-	Score      bool
-	NoFormat   bool
-	Explain    bool
-	Scope      bool
-	NoScope    bool
-	Color      string
+	Action            string
+	Subcommand        string
+	JSON              bool
+	Force             bool
+	Stdio             bool
+	Q                 string
+	Path              string
+	TopK              int
+	FilterKind        string
+	WordsOnly         bool
+	MatchCase         bool
+	ExtFilter         string
+	ExtFilterProvided bool
+	IDs               []uint32
+	MaxLines          int
+	Score             bool
+	NoFormat          bool
+	Explain           bool
+	Scope             bool
+	NoScope           bool
+	Color             string
 }
 
 // Parse converts argv into a Command description.
@@ -146,6 +148,17 @@ func Parse(args []string) (Command, error) {
 			return Command{}, fmt.Errorf("missing query")
 		}
 		rest := args[1:]
+		filtered := make([]string, 0, len(rest))
+		for _, token := range rest {
+			lower := strings.ToLower(token)
+			if strings.HasPrefix(lower, "ext:") {
+				c.ExtFilter = token[len("ext:"):]
+				c.ExtFilterProvided = true
+				continue
+			}
+			filtered = append(filtered, token)
+		}
+		rest = filtered
 		for len(rest) > 0 {
 			token := rest[len(rest)-1]
 			switch strings.ToLower(token) {

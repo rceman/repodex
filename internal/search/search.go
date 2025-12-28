@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -19,12 +20,14 @@ import (
 
 // Options controls search behavior.
 type Options struct {
-	TopK       int
-	MaxPerFile int
-	Scope      bool
-	FilterKind string
-	WordsOnly  bool
-	MatchCase  bool
+	TopK        int
+	MaxPerFile  int
+	Scope       bool
+	FilterKind  string
+	WordsOnly   bool
+	MatchCase   bool
+	ExtFilter   *ExtFilterSpec
+	AllowedExts map[string]struct{}
 }
 
 func normalizeTopK(topK int) int {
@@ -82,6 +85,9 @@ func Search(root string, q string, opts Options) ([]Result, error) {
 		return nil, err
 	}
 	cfg = profile.ApplyRules(cfg, rules)
+	if opts.ExtFilter != nil {
+		opts.AllowedExts = allowedExtsFromSpec(rules.IncludeExt, *opts.ExtFilter)
+	}
 	chunks, err := index.LoadChunkEntries(store.ChunksPath(root))
 	if err != nil {
 		return nil, err
@@ -96,12 +102,13 @@ func Search(root string, q string, opts Options) ([]Result, error) {
 	}
 
 	return SearchWithIndex(root, cfg, chunks, nil, terms, postings, q, Options{
-		TopK:       topK,
-		MaxPerFile: maxPerFile,
-		Scope:      opts.Scope,
-		FilterKind: opts.FilterKind,
-		WordsOnly:  opts.WordsOnly,
-		MatchCase:  opts.MatchCase,
+		TopK:        topK,
+		MaxPerFile:  maxPerFile,
+		Scope:       opts.Scope,
+		FilterKind:  opts.FilterKind,
+		WordsOnly:   opts.WordsOnly,
+		MatchCase:   opts.MatchCase,
+		AllowedExts: opts.AllowedExts,
 	})
 }
 
@@ -136,7 +143,24 @@ func SearchWithIndex(root string, cfg config.Config, chunks []index.ChunkEntry, 
 		}
 	}
 
+	var allowedChunks map[uint32]struct{}
+	if opts.AllowedExts != nil {
+		allowedChunks = make(map[uint32]struct{}, len(chunks))
+		for _, ch := range chunks {
+			ext := normalizeExtToken(path.Ext(ch.Path))
+			if _, ok := opts.AllowedExts[ext]; ok {
+				allowedChunks[ch.ChunkID] = struct{}{}
+			}
+		}
+		if len(allowedChunks) == 0 {
+			return nil, nil
+		}
+	}
+
 	N := float64(len(chunks))
+	if allowedChunks != nil {
+		N = float64(len(allowedChunks))
+	}
 	scores := make(map[uint32]float64)
 	why := make(map[uint32][]string)
 
@@ -155,6 +179,11 @@ func SearchWithIndex(root string, cfg config.Config, chunks []index.ChunkEntry, 
 			return nil, fmt.Errorf("postings out of range for term %s", term)
 		}
 		for _, chunkID := range postings[start:end] {
+			if allowedChunks != nil {
+				if _, ok := allowedChunks[chunkID]; !ok {
+					continue
+				}
+			}
 			scores[chunkID] += idf
 			why[chunkID] = append(why[chunkID], term)
 		}

@@ -134,7 +134,7 @@ func Run(args []string) int {
 			return 1
 		}
 		scope := !cmd.NoScope
-		if err := runSearch(repoRoot, cmd.Q, cmd.TopK, cmd.JSON, cmd.Score, cmd.NoFormat, cmd.Explain, scope, cmd.Color, cmd.FilterKind, cmd.WordsOnly, cmd.MatchCase); err != nil {
+		if err := runSearch(repoRoot, cmd.Q, cmd.TopK, cmd.JSON, cmd.Score, cmd.NoFormat, cmd.Explain, scope, cmd.Color, cmd.FilterKind, cmd.WordsOnly, cmd.MatchCase, cmd.ExtFilter, cmd.ExtFilterProvided); err != nil {
 			_, _ = fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
@@ -761,14 +761,22 @@ func runServeStdio(root string) error {
 	return serve.ServeStdio(root, statusFn, syncFn)
 }
 
-func runSearch(root string, q string, topK int, jsonOut bool, showScore bool, noFormat bool, explain bool, scope bool, color string, filterKind string, wordsOnly bool, matchCase bool) error {
+func runSearch(root string, q string, topK int, jsonOut bool, showScore bool, noFormat bool, explain bool, scope bool, color string, filterKind string, wordsOnly bool, matchCase bool, extFilter string, extFilterProvided bool) error {
 	if q == "" {
 		return fmt.Errorf("query cannot be empty")
 	}
 	if topK <= 0 {
 		topK = 3
 	}
-	results, err := search.Search(root, q, search.Options{TopK: topK, Scope: scope, FilterKind: filterKind, WordsOnly: wordsOnly, MatchCase: matchCase})
+	opts := search.Options{TopK: topK, Scope: scope, FilterKind: filterKind, WordsOnly: wordsOnly, MatchCase: matchCase}
+	if extFilterProvided {
+		spec, err := search.ParseExtFilter(extFilter)
+		if err != nil {
+			return fmt.Errorf("invalid ext filter: %v", err)
+		}
+		opts.ExtFilter = &spec
+	}
+	results, err := search.Search(root, q, opts)
 	if err != nil {
 		return err
 	}

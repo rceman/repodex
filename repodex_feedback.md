@@ -6,6 +6,4 @@
     - Hard to tell which file types are indexed; docs look excluded without a clear signal.
 - Improvements:
     - Add `repodex info` to show indexed extensions and active ignores.
-    - Add `repodex q --all-files` or `--include-md` to include docs in search.
-    - Show total hit count and applied filters at the top of `repodex q` output.
     - Add `repodex files <glob>` to list indexed paths quickly.

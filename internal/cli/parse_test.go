@@ -108,6 +108,48 @@ func TestParseQTopKBeforeFilter(t *testing.T) {
 	}
 }
 
+func TestParseQWithExtFilterTail(t *testing.T) {
+	cmd, err := Parse([]string{"q", "usage", "ext:md"})
+	if err != nil {
+		t.Fatalf("parse failed: %v", err)
+	}
+	if cmd.Q != "usage" {
+		t.Fatalf("unexpected query %q", cmd.Q)
+	}
+	if !cmd.ExtFilterProvided || cmd.ExtFilter != "md" {
+		t.Fatalf("unexpected ext filter: %q", cmd.ExtFilter)
+	}
+}
+
+func TestParseQWithExtFilterMiddle(t *testing.T) {
+	cmd, err := Parse([]string{"q", "ext:md", "usage", "20"})
+	if err != nil {
+		t.Fatalf("parse failed: %v", err)
+	}
+	if cmd.Q != "usage" {
+		t.Fatalf("unexpected query %q", cmd.Q)
+	}
+	if cmd.TopK != 20 {
+		t.Fatalf("expected top_k 20, got %d", cmd.TopK)
+	}
+	if !cmd.ExtFilterProvided || cmd.ExtFilter != "md" {
+		t.Fatalf("unexpected ext filter: %q", cmd.ExtFilter)
+	}
+}
+
+func TestParseQWithExtFilterLastWins(t *testing.T) {
+	cmd, err := Parse([]string{"q", "usage", "ext:md", "ext:txt"})
+	if err != nil {
+		t.Fatalf("parse failed: %v", err)
+	}
+	if cmd.Q != "usage" {
+		t.Fatalf("unexpected query %q", cmd.Q)
+	}
+	if !cmd.ExtFilterProvided || cmd.ExtFilter != "txt" {
+		t.Fatalf("unexpected ext filter: %q", cmd.ExtFilter)
+	}
+}
+
 func TestParseQConflictingFilters(t *testing.T) {
 	if _, err := Parse([]string{"q", "Parse", "dec", "use"}); err == nil {
 		t.Fatalf("expected error")
