@@ -50,8 +50,78 @@ func TestParseQMultiWordWithTopK(t *testing.T) {
 	}
 }
 
+func TestParseQWithFilters(t *testing.T) {
+	cmd, err := Parse([]string{"q", "Parse", "dec"})
+	if err != nil {
+		t.Fatalf("parse failed: %v", err)
+	}
+	if cmd.Q != "Parse" {
+		t.Fatalf("unexpected query %q", cmd.Q)
+	}
+	if cmd.FilterKind != "dec" {
+		t.Fatalf("expected filter dec, got %q", cmd.FilterKind)
+	}
+	if cmd.WordsOnly || cmd.MatchCase {
+		t.Fatalf("unexpected modifiers")
+	}
+}
+
+func TestParseQWithUseAndWords(t *testing.T) {
+	cmd, err := Parse([]string{"q", "Parse", "use", "w"})
+	if err != nil {
+		t.Fatalf("parse failed: %v", err)
+	}
+	if cmd.Q != "Parse" {
+		t.Fatalf("unexpected query %q", cmd.Q)
+	}
+	if cmd.FilterKind != "use" {
+		t.Fatalf("expected filter use, got %q", cmd.FilterKind)
+	}
+	if !cmd.WordsOnly {
+		t.Fatalf("expected words-only modifier")
+	}
+}
+
+func TestParseQWithMatchCase(t *testing.T) {
+	cmd, err := Parse([]string{"q", "Parse", "use", "w", "cc"})
+	if err != nil {
+		t.Fatalf("parse failed: %v", err)
+	}
+	if !cmd.MatchCase {
+		t.Fatalf("expected match-case modifier")
+	}
+}
+
+func TestParseQTopKBeforeFilter(t *testing.T) {
+	cmd, err := Parse([]string{"q", "git", "failed", "15", "use"})
+	if err != nil {
+		t.Fatalf("parse failed: %v", err)
+	}
+	if cmd.Q != "git failed" {
+		t.Fatalf("unexpected query %q", cmd.Q)
+	}
+	if cmd.TopK != 15 {
+		t.Fatalf("expected top_k 15, got %d", cmd.TopK)
+	}
+	if cmd.FilterKind != "use" {
+		t.Fatalf("expected filter use, got %q", cmd.FilterKind)
+	}
+}
+
+func TestParseQConflictingFilters(t *testing.T) {
+	if _, err := Parse([]string{"q", "Parse", "dec", "use"}); err == nil {
+		t.Fatalf("expected error")
+	}
+}
+
 func TestParseQMissingQuery(t *testing.T) {
 	if _, err := Parse([]string{"q"}); err == nil {
+		t.Fatalf("expected error")
+	}
+}
+
+func TestParseQMissingQueryWithFilter(t *testing.T) {
+	if _, err := Parse([]string{"q", "dec"}); err == nil {
 		t.Fatalf("expected error")
 	}
 }

@@ -15,6 +15,9 @@ type Command struct {
 	Stdio      bool
 	Q          string
 	TopK       int
+	FilterKind string
+	WordsOnly  bool
+	MatchCase  bool
 	IDs        []uint32
 	MaxLines   int
 	Score      bool
@@ -142,6 +145,27 @@ func Parse(args []string) (Command, error) {
 			return Command{}, fmt.Errorf("missing query")
 		}
 		rest := args[1:]
+		for len(rest) > 0 {
+			token := rest[len(rest)-1]
+			switch strings.ToLower(token) {
+			case "dec", "use":
+				if c.FilterKind != "" && c.FilterKind != strings.ToLower(token) {
+					return Command{}, fmt.Errorf("cannot combine dec and use filters")
+				}
+				c.FilterKind = strings.ToLower(token)
+				rest = rest[:len(rest)-1]
+			case "w":
+				c.WordsOnly = true
+				rest = rest[:len(rest)-1]
+			case "cc":
+				c.MatchCase = true
+				rest = rest[:len(rest)-1]
+			default:
+				rest = rest[:]
+				goto parseTopK
+			}
+		}
+	parseTopK:
 		if len(rest) >= 2 {
 			val, err := strconv.Atoi(rest[len(rest)-1])
 			if err == nil {

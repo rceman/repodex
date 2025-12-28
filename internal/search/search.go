@@ -22,6 +22,27 @@ type Options struct {
 	TopK       int
 	MaxPerFile int
 	Scope      bool
+	FilterKind string
+	WordsOnly  bool
+	MatchCase  bool
+}
+
+func normalizeTopK(topK int) int {
+	if topK <= 0 {
+		return 20
+	}
+	if topK > 20 {
+		return 20
+	}
+	return topK
+}
+
+func candidatePoolSize(topK int) int {
+	size := topK * 10
+	if size < 50 {
+		return 50
+	}
+	return size
 }
 
 // Result represents a ranked chunk.
@@ -42,13 +63,7 @@ type Result struct {
 
 // Search executes a keyword search over the serialized index.
 func Search(root string, q string, opts Options) ([]Result, error) {
-	topK := opts.TopK
-	if topK <= 0 {
-		topK = 20
-	}
-	if topK > 20 {
-		topK = 20
-	}
+	topK := normalizeTopK(opts.TopK)
 	maxPerFile := opts.MaxPerFile
 	if maxPerFile <= 0 {
 		maxPerFile = 2
@@ -80,18 +95,19 @@ func Search(root string, q string, opts Options) ([]Result, error) {
 		return nil, err
 	}
 
-	return SearchWithIndex(root, cfg, chunks, nil, terms, postings, q, Options{TopK: topK, MaxPerFile: maxPerFile, Scope: opts.Scope})
+	return SearchWithIndex(root, cfg, chunks, nil, terms, postings, q, Options{
+		TopK:       topK,
+		MaxPerFile: maxPerFile,
+		Scope:      opts.Scope,
+		FilterKind: opts.FilterKind,
+		WordsOnly:  opts.WordsOnly,
+		MatchCase:  opts.MatchCase,
+	})
 }
 
 // SearchWithIndex executes a keyword search using provided index data.
 func SearchWithIndex(root string, cfg config.Config, chunks []index.ChunkEntry, chunkMap map[uint32]index.ChunkEntry, terms map[string]index.TermInfo, postings []uint32, q string, opts Options) ([]Result, error) {
-	topK := opts.TopK
-	if topK <= 0 {
-		topK = 20
-	}
-	if topK > 20 {
-		topK = 20
-	}
+	topK := normalizeTopK(opts.TopK)
 	maxPerFile := opts.MaxPerFile
 	if maxPerFile <= 0 {
 		maxPerFile = 2
@@ -169,7 +185,16 @@ func SearchWithIndex(root string, cfg config.Config, chunks []index.ChunkEntry, 
 	})
 
 	if root != "" {
-		rerankTop(root, tok, results, uniqueTerms, maxPerFile, topK)
+		candidateK := topK
+		if opts.FilterKind == "dec" || opts.FilterKind == "use" || opts.WordsOnly {
+			candidateK = candidatePoolSize(topK)
+		}
+		rerankTop(root, tok, results, uniqueTerms, maxPerFile, candidateK)
+	}
+
+	candidateK := topK
+	if opts.FilterKind == "dec" || opts.FilterKind == "use" || opts.WordsOnly {
+		candidateK = candidatePoolSize(topK)
 	}
 
 	filtered := make([]Result, 0, len(results))
@@ -180,12 +205,23 @@ func SearchWithIndex(root string, cfg config.Config, chunks []index.ChunkEntry, 
 		}
 		perFileCount[r.Path]++
 		filtered = append(filtered, r)
-		if len(filtered) >= topK {
+		if len(filtered) >= candidateK {
 			break
 		}
 	}
 
-	if root != "" {
+	didEnrich := false
+	if root != "" && (opts.FilterKind == "dec" || opts.FilterKind == "use" || opts.WordsOnly || opts.MatchCase) {
+		enrichSnippets(root, tok, filtered, uniqueTerms, cfg.Limits.MaxSnippetBytes)
+		didEnrich = true
+	}
+
+	filtered = applyGoFilters(root, filtered, q, opts)
+	if len(filtered) > topK {
+		filtered = filtered[:topK]
+	}
+
+	if root != "" && !didEnrich {
 		enrichSnippets(root, tok, filtered, uniqueTerms, cfg.Limits.MaxSnippetBytes)
 	}
 	if root != "" && opts.Scope {
