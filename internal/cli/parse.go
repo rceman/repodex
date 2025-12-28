@@ -14,6 +14,7 @@ type Command struct {
 	Force      bool
 	Stdio      bool
 	Q          string
+	Path       string
 	TopK       int
 	FilterKind string
 	WordsOnly  bool
@@ -224,6 +225,11 @@ func Parse(args []string) (Command, error) {
 			return Command{}, fmt.Errorf("missing required --ids")
 		}
 		return c, nil
+	case "list":
+		if len(args) != 2 {
+			return Command{}, fmt.Errorf("usage: repodex list <path>")
+		}
+		return Command{Action: "list", Path: args[1]}, nil
 	case "index":
 		if len(args) < 2 {
 			return Command{}, fmt.Errorf("missing index subcommand")

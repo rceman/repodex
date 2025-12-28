@@ -125,3 +125,25 @@ func TestParseQMissingQueryWithFilter(t *testing.T) {
 		t.Fatalf("expected error")
 	}
 }
+
+func TestParseList(t *testing.T) {
+	cmd, err := Parse([]string{"list", "internal/app/app.go"})
+	if err != nil {
+		t.Fatalf("parse failed: %v", err)
+	}
+	if cmd.Action != "list" {
+		t.Fatalf("expected action list, got %q", cmd.Action)
+	}
+	if cmd.Path != "internal/app/app.go" {
+		t.Fatalf("unexpected path %q", cmd.Path)
+	}
+}
+
+func TestParseListUsage(t *testing.T) {
+	if _, err := Parse([]string{"list"}); err == nil {
+		t.Fatalf("expected error")
+	}
+	if _, err := Parse([]string{"list", "a.go", "extra"}); err == nil {
+		t.Fatalf("expected error")
+	}
+}
