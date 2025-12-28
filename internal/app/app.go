@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/memkit/repodex/internal/buildinfo"
 	"github.com/memkit/repodex/internal/cachex"
 	"github.com/memkit/repodex/internal/cli"
 	"github.com/memkit/repodex/internal/config"
@@ -43,9 +44,6 @@ type StatusResponse struct {
 	GitDirtyPathCount   int  `json:"git_dirty_path_count,omitempty"`
 	GitDirtyRepodexOnly bool `json:"git_dirty_repodex_only,omitempty"`
 
-	SchemaVersion  int    `json:"schema_version,omitempty"`
-	RepodexVersion string `json:"repodex_version,omitempty"`
-
 	GitBaseHead         string   `json:"git_base_head,omitempty"`
 	GitCurrentHead      string   `json:"git_current_head,omitempty"`
 	GitWorktreeClean    bool     `json:"git_worktree_clean,omitempty"`
@@ -75,6 +73,13 @@ func Run(args []string) int {
 		}
 		return 0
 	}
+	if len(args) == 0 {
+		if err := runVersion(); err != nil {
+			_, _ = fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		return 0
+	}
 
 	cmd, err := cli.Parse(args)
 	if err != nil {
@@ -82,32 +87,52 @@ func Run(args []string) int {
 		return 1
 	}
 
-	repoRoot, err := resolveRepoRoot(".")
-	if err != nil {
-		_, _ = fmt.Fprintln(os.Stderr, err)
-		return 1
-	}
-
 	switch cmd.Action {
+	case "version":
+		if err := runVersion(); err != nil {
+			_, _ = fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		return 0
 	case "init":
+		repoRoot, err := resolveRepoRoot(".")
+		if err != nil {
+			_, _ = fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
 		if err := runInit(repoRoot, cmd.Force); err != nil {
 			_, _ = fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
 		return 0
 	case "status":
+		repoRoot, err := resolveRepoRoot(".")
+		if err != nil {
+			_, _ = fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
 		if err := runStatus(repoRoot, cmd.JSON); err != nil {
 			_, _ = fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
 		return 0
 	case "sync":
+		repoRoot, err := resolveRepoRoot(".")
+		if err != nil {
+			_, _ = fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
 		if err := runIndexSync(repoRoot); err != nil {
 			_, _ = fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
 		return 0
 	case "search":
+		repoRoot, err := resolveRepoRoot(".")
+		if err != nil {
+			_, _ = fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
 		scope := !cmd.NoScope
 		if err := runSearch(repoRoot, cmd.Q, cmd.TopK, cmd.JSON, cmd.Score, cmd.NoFormat, cmd.Explain, scope, cmd.Color, cmd.FilterKind, cmd.WordsOnly, cmd.MatchCase); err != nil {
 			_, _ = fmt.Fprintln(os.Stderr, err)
@@ -115,12 +140,22 @@ func Run(args []string) int {
 		}
 		return 0
 	case "fetch":
+		repoRoot, err := resolveRepoRoot(".")
+		if err != nil {
+			_, _ = fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
 		if err := runFetch(repoRoot, cmd.IDs, cmd.MaxLines); err != nil {
 			_, _ = fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
 		return 0
 	case "index":
+		repoRoot, err := resolveRepoRoot(".")
+		if err != nil {
+			_, _ = fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
 		switch cmd.Subcommand {
 		case "sync":
 			if err := runIndexSync(repoRoot); err != nil {
@@ -136,6 +171,11 @@ func Run(args []string) int {
 			return 0
 		}
 	case "serve":
+		repoRoot, err := resolveRepoRoot(".")
+		if err != nil {
+			_, _ = fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
 		if cmd.Stdio {
 			if err := runServeStdio(repoRoot); err != nil {
 				_, _ = fmt.Fprintln(os.Stderr, err)
@@ -497,7 +537,8 @@ func outputStatus(resp StatusResponse, jsonOut bool) error {
 		enc := json.NewEncoder(os.Stdout)
 		return enc.Encode(resp)
 	}
-	if _, err := fmt.Printf("Indexed: %v\nDirty: %v\nChanged files: %d\n", resp.Indexed, resp.Dirty, resp.ChangedFiles); err != nil {
+	if _, err := fmt.Printf("Indexed: %v\nDirty: %v\nChanged files: %d\n",
+		resp.Indexed, resp.Dirty, resp.ChangedFiles); err != nil {
 		return err
 	}
 	if !resp.GitWorktreeClean && resp.GitDirtyRepodexOnly {
@@ -650,15 +691,13 @@ func computeStatusResolved(root string) (StatusResponse, error) {
 	plan := statusx.BuildSyncPlan(meta, cfgHash, gitInfo)
 
 	resp := StatusResponse{
-		Indexed:        true,
-		IndexedAtUnix:  meta.IndexedAtUnix,
-		FileCount:      meta.FileCount,
-		ChunkCount:     meta.ChunkCount,
-		TermCount:      meta.TermCount,
-		Dirty:          plan.Mode != statusx.ModeNoop,
-		ChangedFiles:   plan.ChangedPathCount,
-		SchemaVersion:  meta.SchemaVersion,
-		RepodexVersion: meta.RepodexVersion,
+		Indexed:       true,
+		IndexedAtUnix: meta.IndexedAtUnix,
+		FileCount:     meta.FileCount,
+		ChunkCount:    meta.ChunkCount,
+		TermCount:     meta.TermCount,
+		Dirty:         plan.Mode != statusx.ModeNoop,
+		ChangedFiles:  plan.ChangedPathCount,
 	}
 	applyGitInfo(&resp, gitInfo)
 	resp.SyncPlan = plan
@@ -771,6 +810,29 @@ func runFetch(root string, ids []uint32, maxLines int) error {
 	}
 	enc := json.NewEncoder(os.Stdout)
 	return enc.Encode(results)
+}
+
+func runVersion() error {
+	info := buildinfo.Read()
+	version := info.Version
+	if version == "" {
+		version = "unknown"
+	}
+	buildTime := info.BuildTime
+	if buildTime == "" {
+		buildTime = info.VcsTime
+	}
+	if buildTime == "" {
+		buildTime = "unknown"
+	}
+	commit := info.Commit
+	if commit == "" {
+		commit = "unknown"
+	}
+	if _, err := fmt.Printf("Version: %s\nBuild time: %s\nCommit: %s\n", version, buildTime, commit); err != nil {
+		return err
+	}
+	return nil
 }
 
 func currentRepoHead(root string) string {

@@ -257,6 +257,11 @@ func Parse(args []string) (Command, error) {
 			return Command{}, fmt.Errorf("missing serve mode")
 		}
 		return Command{}, fmt.Errorf("unknown flag %s", args[1])
+	case "version":
+		if len(args) > 1 {
+			return Command{}, fmt.Errorf("unknown flag %s", args[1])
+		}
+		return Command{Action: "version"}, nil
 	default:
 		return Command{}, fmt.Errorf("unknown command %s", cmd)
 	}

@@ -5,7 +5,7 @@ Repodex requires a git repository and resolves the working root via `git rev-par
 StatusResponse compatibility contract
 
 - Stable fields (always present, stable semantics and types): `indexed`, `indexed_at_unix`, `file_count`, `chunk_count`, `term_count`, `dirty`, `changed_files`.
-- Optional extension fields (omitempty): `sync_plan`, `schema_version`, `repodex_version`, all `git_*` fields (including legacy ones).
+- Optional extension fields (omitempty): `sync_plan`, all `git_*` fields (including legacy ones).
 - Deprecated but preserved legacy fields: `git_repo`, `repo_head`, `current_head`, `worktree_clean`, `head_matches`, `git_dirty_path_count`, `git_dirty_repodex_only` (clients should treat them as optional).
 - Client rules: ignore unknown fields; do not require `sync_plan`; if `sync_plan` is absent, treat the reason as `unknown`.
 
