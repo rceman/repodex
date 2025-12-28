@@ -6,4 +6,3 @@
     - Hard to tell which file types are indexed; docs look excluded without a clear signal.
 - Improvements:
     - Add `repodex info` to show indexed extensions and active ignores.
-    - Add `repodex files <glob>` to list indexed paths quickly.

@@ -150,6 +150,17 @@ func Run(args []string) int {
 			return 1
 		}
 		return 0
+	case "files":
+		repoRoot, err := resolveRepoRoot(".")
+		if err != nil {
+			_, _ = fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		if err := runFiles(repoRoot, cmd.FilesGlob, cmd.FilesExt, cmd.FilesExtProvided, cmd.FilesLimit); err != nil {
+			_, _ = fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		return 0
 	case "list":
 		if err := runList(cmd.Path); err != nil {
 			_, _ = fmt.Fprintln(os.Stderr, err)

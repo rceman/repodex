@@ -4,7 +4,7 @@ Repodex is the primary navigation tool for agents in this repo. Prefer it over a
 
 ## Mandatory workflow
 
-1) Search: `repodex q <query...> [top_k] [dec|use] [w] [cc]`
+1) Search: `repodex q <query...> [top_k] [dec|use] [w] [cc] [ext:<spec>]`
 2) Read:   `repodex <line_or_range> <path>`
 3) Edits:  `repodex sync`
 
@@ -18,11 +18,32 @@ Tail args:
 - `top_k` (optional trailing int): increase if too few results (example: `15`)
 - Filters (Go): `dec` = declarations only, `use` = call sites only
 - Modifiers: `w` = exact identifier match (no substrings), `cc` = case-sensitive (default is case-insensitive)
+- Extension filter: `ext:<spec>` controls which file extensions are searched (does not change default behavior unless provided)
+
+### `ext:<spec>` rules
+
+Only-mode (search only these extensions):
+- `ext:md`
+- `ext:md,txt`
+
+Modify default extensions:
+- `ext:+md`   add `md` to default search
+- `ext:-md`   exclude `md` from default search
+- combine: `ext:+md,-txt`
+
+Notes:
+- Extensions can be written as `md` or `.md` (treated the same).
+- `ext:` is a tail token. Put it at the end of the command.
 
 Common patterns (add `cc` for case-sensitive):
 - `repodex q Parse dec w` — declarations only
 - `repodex q Parse use w` — usages only
 - `repodex q Parse` (or `repodex q Parse 15`) — broad search
+- Docs search: add `ext:md` to focus on documentation, example `repodex q "repodex files" ext:md`
+
+Docs/examples (explicit):
+- `repodex q usage ext:md` — search only markdown files
+- `repodex q usage ext:+md` — search default code + markdown
 
 ## Read (`repodex <range> <path>`)
 
@@ -40,6 +61,15 @@ Rules:
 - Results are grouped by path (`-<path>`).
 - Hits may include `start-end: ...` or `start-end@line: ...`.
 - Treat `start-end` as ready-to-fetch. Fetch that range first (example: `repodex <start-end> internal/app/app.go`).
+
+## Files (`repodex files`)
+
+List indexed paths without a filesystem scan.
+
+Examples:
+- `repodex files`
+- `repodex files internal/**/*.go`
+- `repodex files --ext go,md --limit 50`
 
 ## Feedback (issues-only, append-only)
 
@@ -61,5 +91,3 @@ Template:
 - Improvements:
     - <actionable request>
 ```
-
-Append only. Never rewrite history.

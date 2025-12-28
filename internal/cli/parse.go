@@ -21,6 +21,10 @@ type Command struct {
 	MatchCase         bool
 	ExtFilter         string
 	ExtFilterProvided bool
+	FilesGlob         string
+	FilesExt          string
+	FilesExtProvided  bool
+	FilesLimit        int
 	IDs               []uint32
 	MaxLines          int
 	Score             bool
@@ -243,6 +247,45 @@ func Parse(args []string) (Command, error) {
 			return Command{}, fmt.Errorf("usage: repodex list <path>")
 		}
 		return Command{Action: "list", Path: args[1]}, nil
+	case "files":
+		c := Command{Action: "files"}
+		i := 1
+		for i < len(args) {
+			arg := args[i]
+			if strings.HasPrefix(arg, "--") {
+				switch arg {
+				case "--ext":
+					if i+1 >= len(args) {
+						return Command{}, fmt.Errorf("missing value for --ext")
+					}
+					c.FilesExt = args[i+1]
+					c.FilesExtProvided = true
+					i += 2
+				case "--limit":
+					if i+1 >= len(args) {
+						return Command{}, fmt.Errorf("missing value for --limit")
+					}
+					val, err := strconv.Atoi(args[i+1])
+					if err != nil {
+						return Command{}, fmt.Errorf("invalid limit %s", args[i+1])
+					}
+					if val <= 0 {
+						return Command{}, fmt.Errorf("limit must be positive")
+					}
+					c.FilesLimit = val
+					i += 2
+				default:
+					return Command{}, fmt.Errorf("unknown flag %s", arg)
+				}
+				continue
+			}
+			if c.FilesGlob != "" {
+				return Command{}, fmt.Errorf("unexpected argument %s", arg)
+			}
+			c.FilesGlob = arg
+			i++
+		}
+		return c, nil
 	case "index":
 		if len(args) < 2 {
 			return Command{}, fmt.Errorf("missing index subcommand")
