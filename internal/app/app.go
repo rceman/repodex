@@ -59,6 +59,23 @@ type StatusResponse struct {
 
 // Run executes the CLI app and returns an exit code.
 func Run(args []string) int {
+	if req, handled, err := parseImplicitFetchArgs(args); handled {
+		if err != nil {
+			_, _ = fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		repoRoot, err := resolveRepoRoot(".")
+		if err != nil {
+			_, _ = fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		if err := runFetchRange(repoRoot, req); err != nil {
+			_, _ = fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		return 0
+	}
+
 	cmd, err := cli.Parse(args)
 	if err != nil {
 		_, _ = fmt.Fprintln(os.Stderr, err)

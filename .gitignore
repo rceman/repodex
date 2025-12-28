@@ -1,2 +1,4 @@
 .idea
 .repodex
+.cache
+.gotelemetry

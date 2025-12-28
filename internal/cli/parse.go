@@ -136,6 +136,27 @@ func Parse(args []string) (Command, error) {
 			return Command{}, fmt.Errorf("missing required --q")
 		}
 		return c, nil
+	case "q":
+		c := Command{Action: "search", Color: "auto"}
+		if len(args) < 2 {
+			return Command{}, fmt.Errorf("missing query")
+		}
+		rest := args[1:]
+		if len(rest) >= 2 {
+			val, err := strconv.Atoi(rest[len(rest)-1])
+			if err == nil {
+				if val < 0 {
+					return Command{}, fmt.Errorf("top_k must be non-negative")
+				}
+				c.TopK = val
+				rest = rest[:len(rest)-1]
+			}
+		}
+		c.Q = strings.Join(rest, " ")
+		if c.Q == "" {
+			return Command{}, fmt.Errorf("missing query")
+		}
+		return c, nil
 	case "fetch":
 		c := Command{Action: "fetch"}
 		i := 1
