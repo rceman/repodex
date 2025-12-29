@@ -204,13 +204,26 @@ func captureStdout(t *testing.T, fn func() error) (string, error) {
 		return "", err
 	}
 	os.Stdout = w
+	readCh := make(chan []byte, 1)
+	readErrCh := make(chan error, 1)
+	go func() {
+		data, readErr := io.ReadAll(r)
+		if readErr != nil {
+			readErrCh <- readErr
+			return
+		}
+		readCh <- data
+	}()
+
 	runErr := fn()
 	_ = w.Close()
 	os.Stdout = old
-	data, readErr := io.ReadAll(r)
+	data := <-readCh
 	_ = r.Close()
-	if readErr != nil {
+	select {
+	case readErr := <-readErrCh:
 		return "", readErr
+	default:
 	}
 	return string(data), runErr
 }

@@ -5,10 +5,10 @@ GOCACHE ?= $(CURDIR)/.cache/go-build
 .PHONY: test
 ifeq ($(OS),Windows_NT)
 test:
-	set "GOTELEMETRY=$(GOTELEMETRY)" && set "GOTELEMETRYDIR=$(GOTELEMETRYDIR)" && set "GOCACHE=$(GOCACHE)" && go test ./...
+	set "GOTELEMETRY=$(GOTELEMETRY)" && set "GOTELEMETRYDIR=$(GOTELEMETRYDIR)" && set "GOCACHE=$(GOCACHE)" && go test ./... -count=1 -timeout=60s
 else
 test:
-	GOTELEMETRY="$(GOTELEMETRY)" GOTELEMETRYDIR="$(GOTELEMETRYDIR)" GOCACHE="$(GOCACHE)" go test ./...
+	GOTELEMETRY="$(GOTELEMETRY)" GOTELEMETRYDIR="$(GOTELEMETRYDIR)" GOCACHE="$(GOCACHE)" go test ./... -count=1 -timeout=60s
 endif
 
 ifeq ($(OS),Windows_NT)

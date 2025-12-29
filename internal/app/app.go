@@ -80,6 +80,22 @@ func Run(args []string) int {
 		}
 		return 0
 	}
+	if req, handled, err := parseReadPathArgs(args); handled {
+		if err != nil {
+			_, _ = fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		repoRoot, err := resolveRepoRoot(".")
+		if err != nil {
+			_, _ = fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		if err := runReadPathMode(repoRoot, req); err != nil {
+			_, _ = fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		return 0
+	}
 
 	cmd, err := cli.Parse(args)
 	if err != nil {

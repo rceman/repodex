@@ -46,6 +46,11 @@ Docs/examples (explicit):
 - `repodex q usage ext:md` — search only markdown files
 - `repodex q usage ext:+md` — search default code + markdown
 
+Output interpretation:
+- Results are grouped by path (`-<path>`).
+- Hits may include `start-end: ...` or `start-end@line: ...`.
+- Treat `start-end` as ready-to-fetch. Fetch that range first (example: `repodex <start-end> internal/app/app.go`).
+
 ## Read (`repodex <range> <path>`)
 
 Examples:
@@ -57,11 +62,15 @@ Rules:
 - Prefer scope ranges (start-end) from search output.
 - Use single-line fetch to confirm exact details.
 
-## Output interpretation
+## Path-first read (`repodex <path> [p:<k>|N|-N]`)
 
-- Results are grouped by path (`-<path>`).
-- Hits may include `start-end: ...` or `start-end@line: ...`.
-- Treat `start-end` as ready-to-fetch. Fetch that range first (example: `repodex <start-end> internal/app/app.go`).
+Use when you already know the file path.
+
+Examples:
+- `repodex task.md` (preview: head 100 and tail 100)
+- `repodex task.md p:1` (show middle page with skip markers)
+- `repodex task.md 50` (head-only)
+- `repodex task.md -50` (tail-only)
 
 ## Files (`repodex files`)
 
