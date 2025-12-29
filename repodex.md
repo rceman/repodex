@@ -12,6 +12,7 @@ Hard constraints:
 - Avoid full file reads unless strictly necessary.
 - Avoid ad-hoc ripgrep/grep by default.
 - After completing a task, run `make install`.
+- For Go tests, use `make test` only. Do not run `go test ./...` directly.
 
 ## Search (`repodex q`)
 

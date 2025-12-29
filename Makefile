@@ -1,14 +1,13 @@
-GOTELEMETRY ?= off
-GOTELEMETRYDIR ?= $(CURDIR)/.gotelemetry
-GOCACHE ?= $(CURDIR)/.cache/go-build
+.SILENT: test, install
 
 .PHONY: test
+
 ifeq ($(OS),Windows_NT)
 test:
-	set "GOTELEMETRY=$(GOTELEMETRY)" && set "GOTELEMETRYDIR=$(GOTELEMETRYDIR)" && set "GOCACHE=$(GOCACHE)" && go test ./... -count=1 -timeout=60s
+	@"C:\Program Files\Git\bin\bash.exe" scripts/test.sh
 else
 test:
-	GOTELEMETRY="$(GOTELEMETRY)" GOTELEMETRYDIR="$(GOTELEMETRYDIR)" GOCACHE="$(GOCACHE)" go test ./... -count=1 -timeout=60s
+	@bash scripts/test.sh
 endif
 
 ifeq ($(OS),Windows_NT)
