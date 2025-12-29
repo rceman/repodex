@@ -63,13 +63,31 @@ Rules:
 - Prefer scope ranges (start-end) from search output.
 - Use single-line fetch to confirm exact details.
 
+## Structure (`repodex structure <path>`)
+
+Use when you want a quick, compact symbol map for a single file.
+
+Output format:
+- One line per entry: `<start>-<end>: <signature>`
+- Entries include top-level Go `type` declarations plus functions and methods.
+- Entries are sorted by start line, then name, then signature.
+
+Notes:
+- If signatures are long, parameters are shortened with `…` inside the parentheses.
+- For `struct`/`interface` types, the body is summarized and ends with `… }`.
+
 ## Path-first read (`repodex <path> [p:<k>|N|-N]`)
 
 Use when you already know the file path.
 
+Header notes:
+- Header format: `>lines=<T> out=<ranges> [next=p:<k>]`.
+- If the header contains `next=p:<num>`, the file is not fully visible.
+- To continue, rerun the same path-first read with `p:<num>` (example: `p:2`).
+
 Examples:
-- `repodex task.md` (preview: head 100 and tail 100)
-- `repodex task.md p:1` (show middle page with skip markers)
+- `repodex task.md` (preview: head 100 and tail 100, same as `p:1`)
+- `repodex task.md p:2` (first continuation page with skip markers)
 - `repodex task.md 50` (head-only)
 - `repodex task.md -50` (tail-only)
 
