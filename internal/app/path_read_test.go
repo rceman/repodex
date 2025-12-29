@@ -26,7 +26,7 @@ func TestRunReadPathModePreviewDefault(t *testing.T) {
 	}
 
 	var expected strings.Builder
-	writeBuilder(t, &expected, ">lines=211 head=100 tail=100\n")
+	writeBuilder(t, &expected, ">lines=211 out=1-100,112-211 next=p:2\n")
 	appendExpectedLines(t, &expected, 1, 100)
 	writeBuilder(t, &expected, "… +11 lines …\n")
 	appendExpectedLines(t, &expected, 112, 211)
@@ -56,7 +56,7 @@ func TestRunReadPathModePreviewPagingMiddleOnly(t *testing.T) {
 	}
 
 	var expected strings.Builder
-	writeBuilder(t, &expected, ">lines=211 show=11 p=1\n")
+	writeBuilder(t, &expected, ">lines=211 out=101-111\n")
 	writeBuilder(t, &expected, "… +100 lines …\n")
 	appendExpectedLines(t, &expected, 101, 111)
 	writeBuilder(t, &expected, "… +100 lines …\n")
@@ -85,7 +85,7 @@ func TestRunReadPathModePreviewPagingEmpty(t *testing.T) {
 		t.Fatalf("run read path: %v", err)
 	}
 
-	expected := ">lines=211 show=0 p=2\n"
+	expected := ">lines=211 out=0-0\n"
 	if out != expected {
 		t.Fatalf("unexpected output: %q", out)
 	}
@@ -112,7 +112,7 @@ func TestRunReadPathModePreviewPagingLarge(t *testing.T) {
 	}
 
 	var expected strings.Builder
-	writeBuilder(t, &expected, ">lines=600 show=400 p=1\n")
+	writeBuilder(t, &expected, ">lines=600 out=101-500 next=p:3\n")
 	writeBuilder(t, &expected, "… +100 lines …\n")
 	appendExpectedLines(t, &expected, 101, 500)
 	writeBuilder(t, &expected, "… +100 lines …\n")
@@ -140,7 +140,7 @@ func TestRunReadPathModePreviewOverlap(t *testing.T) {
 	}
 
 	var expected strings.Builder
-	writeBuilder(t, &expected, ">lines=180 head=100 tail=100\n")
+	writeBuilder(t, &expected, ">lines=180 out=1-180\n")
 	appendExpectedLines(t, &expected, 1, 180)
 	if out != expected.String() {
 		t.Fatalf("unexpected output: %q", out)
@@ -165,7 +165,7 @@ func TestRunReadPathModeHeadOnly(t *testing.T) {
 	}
 
 	var expected strings.Builder
-	writeBuilder(t, &expected, ">lines=180 head=50\n")
+	writeBuilder(t, &expected, ">lines=180 out=1-50\n")
 	appendExpectedLines(t, &expected, 1, 50)
 	if out != expected.String() {
 		t.Fatalf("unexpected output: %q", out)
@@ -190,10 +190,46 @@ func TestRunReadPathModeTailOnly(t *testing.T) {
 	}
 
 	var expected strings.Builder
-	writeBuilder(t, &expected, ">lines=180 tail=50\n")
+	writeBuilder(t, &expected, ">lines=180 out=131-180\n")
 	appendExpectedLines(t, &expected, 131, 180)
 	if out != expected.String() {
 		t.Fatalf("unexpected output: %q", out)
+	}
+}
+
+func TestRunReadPathModePreviewPageOneAlias(t *testing.T) {
+	root := t.TempDir()
+	path := "sample.txt"
+	writeLineFile(t, root, path, 211)
+
+	baseReq := readPathRequest{
+		Path: path,
+		Mode: readPathPreview,
+		Head: 100,
+		Tail: 100,
+	}
+	baseOut, err := captureStdout(t, func() error {
+		return runReadPathMode(root, baseReq)
+	})
+	if err != nil {
+		t.Fatalf("run read path: %v", err)
+	}
+
+	req, handled, err := parseReadPathArgsWithRoot(root, []string{path, "p:1"})
+	if err != nil {
+		t.Fatalf("parse read args: %v", err)
+	}
+	if !handled {
+		t.Fatalf("expected path read args to be handled")
+	}
+	pageOut, err := captureStdout(t, func() error {
+		return runReadPathMode(root, req)
+	})
+	if err != nil {
+		t.Fatalf("run read path: %v", err)
+	}
+	if pageOut != baseOut {
+		t.Fatalf("expected p:1 output to match default preview")
 	}
 }
 

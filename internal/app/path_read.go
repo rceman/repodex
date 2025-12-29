@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -84,11 +85,15 @@ func parseReadPathArgsWithRoot(root string, args []string) (readPathRequest, boo
 	if len(tailArgs) == 1 {
 		token := tailArgs[0]
 		if strings.HasPrefix(token, "p:") {
-			page, err := parseNonNegativeInt(strings.TrimPrefix(token, "p:"))
+			rawPage := strings.TrimPrefix(token, "p:")
+			page, err := parseNonNegativeInt(rawPage)
 			if err != nil {
 				return readPathRequest{}, true, err
 			}
-			req.Page = page
+			if page < 1 {
+				return readPathRequest{}, true, fmt.Errorf("invalid p:%s", rawPage)
+			}
+			req.Page = page - 1
 			req.PageSet = true
 			return req, true, nil
 		}
@@ -112,11 +117,15 @@ func parseReadPathArgsWithRoot(root string, args []string) (readPathRequest, boo
 
 	for _, token := range tailArgs {
 		if strings.HasPrefix(token, "p:") {
-			page, err := parseNonNegativeInt(strings.TrimPrefix(token, "p:"))
+			rawPage := strings.TrimPrefix(token, "p:")
+			page, err := parseNonNegativeInt(rawPage)
 			if err != nil {
 				return readPathRequest{}, true, err
 			}
-			req.Page = page
+			if page < 1 {
+				return readPathRequest{}, true, fmt.Errorf("invalid p:%s", rawPage)
+			}
+			req.Page = page - 1
 			req.PageSet = true
 			continue
 		}
@@ -164,7 +173,8 @@ func runReadPathMode(root string, req readPathRequest) error {
 		return err
 	}
 
-	header := buildReadPathHeader(req, total)
+	headerRanges, next := readPathHeaderRanges(req, total)
+	header := buildReadPathHeader(total, headerRanges, next)
 	if _, err := fmt.Fprintln(os.Stdout, header); err != nil {
 		return err
 	}
@@ -246,18 +256,68 @@ func runReadPathMode(root string, req readPathRequest) error {
 	}
 }
 
-func buildReadPathHeader(req readPathRequest, total int) string {
+func buildReadPathHeader(total int, ranges []lineRange, next string) string {
+	out := formatOutRanges(ranges)
+	if next == "" {
+		return fmt.Sprintf(">lines=%d %s", total, out)
+	}
+	return fmt.Sprintf(">lines=%d %s next=%s", total, out, next)
+}
+
+func readPathHeaderRanges(req readPathRequest, total int) ([]lineRange, string) {
 	switch req.Mode {
 	case readPathHeadOnly:
-		return fmt.Sprintf(">lines=%d head=%d", total, req.Head)
-	case readPathTailOnly:
-		return fmt.Sprintf(">lines=%d tail=%d", total, req.Tail)
-	default:
-		if req.PageSet && req.Page > 0 {
-			show := previewPageCount(total, req.Head, req.Tail, req.Page)
-			return fmt.Sprintf(">lines=%d show=%d p=%d", total, show, req.Page)
+		end := req.Head
+		if end > total {
+			end = total
 		}
-		return fmt.Sprintf(">lines=%d head=%d tail=%d", total, req.Head, req.Tail)
+		return []lineRange{{Start: 1, End: end}}, ""
+	case readPathTailOnly:
+		start := total - req.Tail + 1
+		if start < 1 {
+			start = 1
+		}
+		return []lineRange{{Start: start, End: total}}, ""
+	default:
+		pageIdx := 0
+		if req.PageSet {
+			pageIdx = req.Page
+		}
+		var ranges []lineRange
+		if req.PageSet && req.Page > 0 {
+			start, end := previewPageRange(total, req.Head, req.Tail, req.Page)
+			if start <= end {
+				ranges = []lineRange{{Start: start, End: end}}
+			}
+		} else {
+			headStart, headEnd := previewHeadRange(total, req.Head, req.Page)
+			tailStart, tailEnd := previewTailRange(total, req.Tail, req.Page)
+			if headStart <= headEnd && tailStart <= tailEnd && headEnd+1 < tailStart {
+				ranges = []lineRange{
+					{Start: headStart, End: headEnd},
+					{Start: tailStart, End: tailEnd},
+				}
+			} else {
+				start, end := mergeRanges(headStart, headEnd, tailStart, tailEnd)
+				if start <= end {
+					ranges = []lineRange{{Start: start, End: end}}
+				}
+			}
+		}
+		ranges = normalizeRanges(ranges)
+		if len(ranges) == 0 {
+			return ranges, ""
+		}
+		if req.PageSet && req.Page > 0 {
+			if previewPageCount(total, req.Head, req.Tail, pageIdx+1) > 0 {
+				return ranges, fmt.Sprintf("p:%d", pageIdx+2)
+			}
+			return ranges, ""
+		}
+		if !rangesCoverAll(total, ranges) {
+			return ranges, "p:2"
+		}
+		return ranges, ""
 	}
 }
 
@@ -329,6 +389,64 @@ func mergeRanges(startA, endA, startB, endB int) (int, int) {
 		}
 	}
 	return start, end
+}
+
+type lineRange struct {
+	Start int
+	End   int
+}
+
+func normalizeRanges(ranges []lineRange) []lineRange {
+	out := make([]lineRange, 0, len(ranges))
+	for _, r := range ranges {
+		if r.Start <= 0 || r.End < r.Start {
+			continue
+		}
+		out = append(out, r)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Start != out[j].Start {
+			return out[i].Start < out[j].Start
+		}
+		return out[i].End < out[j].End
+	})
+	merged := make([]lineRange, 0, len(out))
+	for _, r := range out {
+		if len(merged) == 0 {
+			merged = append(merged, r)
+			continue
+		}
+		last := &merged[len(merged)-1]
+		if r.Start <= last.End+1 {
+			if r.End > last.End {
+				last.End = r.End
+			}
+			continue
+		}
+		merged = append(merged, r)
+	}
+	return merged
+}
+
+func formatOutRanges(ranges []lineRange) string {
+	if len(ranges) == 0 {
+		return "out=0-0"
+	}
+	parts := make([]string, 0, len(ranges))
+	for _, r := range ranges {
+		parts = append(parts, fmt.Sprintf("%d-%d", r.Start, r.End))
+	}
+	return "out=" + strings.Join(parts, ",")
+}
+
+func rangesCoverAll(total int, ranges []lineRange) bool {
+	if total <= 0 || len(ranges) == 0 {
+		return false
+	}
+	if len(ranges) != 1 {
+		return false
+	}
+	return ranges[0].Start == 1 && ranges[0].End == total
 }
 
 func countLines(path string) (int, error) {
