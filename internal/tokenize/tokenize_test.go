@@ -27,9 +27,32 @@ func TestTokenizerSplitsIdentifiersAndPaths(t *testing.T) {
 	text := "const HTTPRequest = getUserID(snake_case); foo-bar baz.qux/pathSegment1 pathSegment2;"
 	tokens := tok.WithPath("api/user_service.ts", text)
 
-	want := []string{"api", "bar", "baz", "case", "foo", "get", "http", "id", "path", "qux", "request", "segment", "service", "snake", "user"}
+	want := []string{"api", "bar", "baz", "baz.qux", "case", "foo", "get", "http", "id", "path", "qux", "request", "segment", "service", "snake", "user"}
 	if !reflect.DeepEqual(tokens, want) {
 		t.Fatalf("unexpected tokens.\nwant: %v\n got: %v", want, tokens)
+	}
+}
+
+func TestTokenizerEmitsDottedComposites(t *testing.T) {
+	cfg := newTestCfg()
+	cfg.MinTokenLen = 3
+	tok := New(cfg)
+
+	text := "cmd.Q() alpha.beta.gamma"
+	tokens := tok.Text(text)
+	if !contains(tokens, "cmd.q") {
+		t.Fatalf("expected composite token cmd.q, got %v", tokens)
+	}
+	if !contains(tokens, "cmd") {
+		t.Fatalf("expected token cmd, got %v", tokens)
+	}
+	if contains(tokens, "q") {
+		t.Fatalf("unexpected short token q, got %v", tokens)
+	}
+	for _, want := range []string{"alpha.beta.gamma", "alpha.beta", "beta.gamma"} {
+		if !contains(tokens, want) {
+			t.Fatalf("expected composite token %s, got %v", want, tokens)
+		}
 	}
 }
 

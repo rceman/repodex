@@ -54,6 +54,8 @@ type Result struct {
 	StartLine      uint32   `json:"start_line"`
 	EndLine        uint32   `json:"end_line"`
 	MatchLine      uint32   `json:"match_line,omitempty"`
+	MatchLines     []uint32 `json:"match_lines,omitempty"`
+	MatchTexts     []string `json:"match_texts,omitempty"`
 	ScopeStartLine uint32   `json:"scope_start_line,omitempty"`
 	ScopeEndLine   uint32   `json:"scope_end_line,omitempty"`
 	ScopeKind      string   `json:"scope_kind,omitempty"`
@@ -117,7 +119,7 @@ func SearchWithIndexSummary(root string, cfg config.Config, chunks []index.Chunk
 	}
 
 	tok := tokenize.New(cfg.Token)
-	tokens := tok.Text(q)
+	tokens := scanQueryTerms(q, cfg.Token, false)
 	uniqueTerms := make([]string, 0, len(tokens))
 	seen := make(map[string]struct{})
 	for _, tok := range tokens {
@@ -243,7 +245,7 @@ func SearchWithIndexSummary(root string, cfg config.Config, chunks []index.Chunk
 
 	filtered = applyGoFilters(root, filtered, q, opts)
 	totalHits := len(filtered)
-	if len(filtered) > topK {
+	if len(filtered) > topK && !opts.Scope {
 		filtered = filtered[:topK]
 	}
 
@@ -284,6 +286,11 @@ func enrichSnippets(root string, tok tokenize.Tokenizer, results []Result, terms
 		}
 		if r.MatchLine == 0 {
 			r.MatchLine = findBestMatchLine(lines, int(r.StartLine), int(r.EndLine), terms, tok)
+		}
+		matchLines, matchTexts := collectMatchingLines(lines, int(r.StartLine), int(r.EndLine), terms, tok)
+		if len(matchLines) > 0 {
+			r.MatchLines = matchLines
+			r.MatchTexts = matchTexts
 		}
 		snippet := extractTermSnippet(lines, int(r.StartLine), int(r.EndLine), terms, maxBytes, tok)
 		if snippet != "" {
@@ -346,72 +353,22 @@ func findBestMatchLine(lines []string, start, end int, terms []string, tok token
 }
 
 func extractTermSnippet(lines []string, start, end int, terms []string, maxBytes int, tok tokenize.Tokenizer) string {
-	if start < 1 {
-		start = 1
-	}
-	if end > len(lines) {
-		end = len(lines)
-	}
-	if start > end {
-		return ""
-	}
-
-	termSet := make(map[string]struct{}, len(terms))
-	for _, t := range terms {
-		trimmed := strings.TrimSpace(t)
-		if trimmed == "" {
-			continue
-		}
-		termSet[trimmed] = struct{}{}
-	}
-	if len(termSet) == 0 {
-		return ""
-	}
-
-	type cand struct {
-		idx int
-		cov int
-	}
-	cands := make([]cand, 0, 8)
-	bestCov := 0
-	bestIdx := -1
-
-	for i := start - 1; i < end; i++ {
-		line := strings.TrimSpace(lines[i])
-		if line == "" {
-			continue
-		}
-		ltoks := tok.Text(line)
-		if len(ltoks) == 0 {
-			continue
-		}
-		lineSeen := make(map[string]struct{}, len(termSet))
-		cov := 0
-		for _, w := range ltoks {
-			if _, ok := termSet[w]; !ok {
-				continue
-			}
-			if _, ok := lineSeen[w]; ok {
-				continue
-			}
-			lineSeen[w] = struct{}{}
-			cov++
-		}
-		if cov == 0 {
-			continue
-		}
-		cands = append(cands, cand{idx: i, cov: cov})
-		if cov > bestCov || (cov == bestCov && (bestIdx == -1 || i < bestIdx)) {
-			bestCov = cov
-			bestIdx = i
-		}
-	}
+	cands := collectMatchCandidates(lines, start, end, terms, tok)
 	if len(cands) == 0 {
 		return ""
 	}
 
+	bestCov := 0
+	bestIdx := -1
+	for _, c := range cands {
+		if c.cov > bestCov || (c.cov == bestCov && (bestIdx == -1 || c.idx < bestIdx)) {
+			bestCov = c.cov
+			bestIdx = c.idx
+		}
+	}
+
 	selected := make([]int, 0, 3)
-	if bestCov == len(termSet) && bestIdx >= 0 {
+	if bestIdx >= 0 && bestCov == cands[0].terms {
 		selected = append(selected, bestIdx)
 	} else {
 		sort.Slice(cands, func(i, j int) bool {
@@ -453,6 +410,91 @@ func extractTermSnippet(lines []string, start, end int, terms []string, maxBytes
 		}
 	}
 	return snippet
+}
+
+type lineCandidate struct {
+	idx    int
+	cov    int
+	maxCov int
+	terms  int
+}
+
+func collectMatchCandidates(lines []string, start, end int, terms []string, tok tokenize.Tokenizer) []lineCandidate {
+	if start < 1 {
+		start = 1
+	}
+	if end > len(lines) {
+		end = len(lines)
+	}
+	if start > end {
+		return nil
+	}
+
+	termSet := make(map[string]struct{}, len(terms))
+	for _, t := range terms {
+		trimmed := strings.TrimSpace(t)
+		if trimmed == "" {
+			continue
+		}
+		termSet[trimmed] = struct{}{}
+	}
+	if len(termSet) == 0 {
+		return nil
+	}
+
+	cands := make([]lineCandidate, 0, 8)
+	maxCov := 0
+	termCount := len(termSet)
+
+	for i := start - 1; i < end; i++ {
+		line := strings.TrimSpace(lines[i])
+		if line == "" {
+			continue
+		}
+		ltoks := tok.Text(line)
+		if len(ltoks) == 0 {
+			continue
+		}
+		lineSeen := make(map[string]struct{}, len(termSet))
+		cov := 0
+		for _, w := range ltoks {
+			if _, ok := termSet[w]; !ok {
+				continue
+			}
+			if _, ok := lineSeen[w]; ok {
+				continue
+			}
+			lineSeen[w] = struct{}{}
+			cov++
+		}
+		if cov == 0 {
+			continue
+		}
+		if cov > maxCov {
+			maxCov = cov
+		}
+		cands = append(cands, lineCandidate{idx: i, cov: cov, terms: termCount})
+	}
+	if maxCov > 0 {
+		for i := range cands {
+			cands[i].maxCov = maxCov
+		}
+	}
+	return cands
+}
+
+func collectMatchingLines(lines []string, start, end int, terms []string, tok tokenize.Tokenizer) ([]uint32, []string) {
+	cands := collectMatchCandidates(lines, start, end, terms, tok)
+	if len(cands) == 0 {
+		return nil, nil
+	}
+	matchLines := make([]uint32, 0, len(cands))
+	matchTexts := make([]string, 0, len(cands))
+	for _, c := range cands {
+		matchLines = append(matchLines, uint32(c.idx+1))
+		matchTexts = append(matchTexts, lines[c.idx])
+	}
+	return matchLines, matchTexts
 }
 
 type rerankInfo struct {

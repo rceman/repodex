@@ -179,6 +179,14 @@ func TestWriteSearchCompactScopeOutput(t *testing.T) {
 			Snippet:        "  run()",
 		},
 		{
+			Path:           "file.go",
+			StartLine:      18,
+			MatchLine:      18,
+			ScopeStartLine: 10,
+			ScopeEndLine:   20,
+			Snippet:        "  run()",
+		},
+		{
 			Path:      "file.go",
 			StartLine: 30,
 			Snippet:   "  outside()",
@@ -194,6 +202,7 @@ func TestWriteSearchCompactScopeOutput(t *testing.T) {
 		"-file.go\n" +
 		"10-20: func run() {}\n" +
 		"10-20@15: run()\n" +
+		"… +1 occ\n" +
 		"30: outside()\n"
 
 	got := buf.String()

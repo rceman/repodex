@@ -14,7 +14,6 @@ import (
 	"github.com/memkit/repodex/internal/profile"
 	"github.com/memkit/repodex/internal/scan"
 	"github.com/memkit/repodex/internal/store"
-	"github.com/memkit/repodex/internal/tokenize"
 )
 
 // SearchReport includes results plus metadata for repodex q output.
@@ -108,7 +107,7 @@ func SearchMixed(root string, q string, opts Options) (SearchReport, error) {
 		totalHits += scanTotal
 	}
 
-	if topK > 0 && len(results) > topK {
+	if topK > 0 && len(results) > topK && !opts.Scope {
 		results = results[:topK]
 	}
 	report.Results = results
@@ -263,14 +262,104 @@ func maxScanLineSize(maxFileSize int64) int {
 }
 
 func scanQueryTerms(q string, tokenCfg config.TokenizationConfig, matchCase bool) []string {
-	if !matchCase {
-		return tokenize.New(tokenCfg).Text(q)
+	dotted := findDottedSpans(q)
+	var skip []span
+	var composites []string
+	for _, entry := range dotted {
+		if hasShortPart(entry.parts, tokenCfg.MinTokenLen) {
+			skip = append(skip, span{start: entry.start, end: entry.end})
+			composites = append(composites, entry.text)
+		}
 	}
-	raw := scanRawTerms(q)
-	return normalizeRawTerms(raw, tokenCfg)
+	raw := scanRawTermsSkipping(q, skip)
+	raw = append(raw, composites...)
+	if matchCase {
+		return normalizeRawTerms(raw, tokenCfg)
+	}
+	return normalizeLowerTerms(raw, tokenCfg)
 }
 
 func scanRawTerms(text string) []string {
+	return scanRawTermsSkipping(text, nil)
+}
+
+type span struct {
+	start int
+	end   int
+}
+
+type dottedSpan struct {
+	start int
+	end   int
+	text  string
+	parts []string
+}
+
+func findDottedSpans(text string) []dottedSpan {
+	var spans []dottedSpan
+	for i := 0; i < len(text); {
+		if !isASCIIIdentStart(text[i]) {
+			i++
+			continue
+		}
+		end, parts := scanDottedParts(text, i)
+		if len(parts) >= 2 {
+			spans = append(spans, dottedSpan{
+				start: i,
+				end:   end,
+				text:  text[i:end],
+				parts: parts,
+			})
+		}
+		if end > i {
+			i = end
+			continue
+		}
+		i++
+	}
+	return spans
+}
+
+func scanDottedParts(text string, start int) (int, []string) {
+	if start >= len(text) {
+		return start + 1, nil
+	}
+	if !isASCIIIdentStart(text[start]) {
+		return start + 1, nil
+	}
+	i := start + 1
+	for i < len(text) && isASCIIIdentPart(text[i]) {
+		i++
+	}
+	parts := []string{text[start:i]}
+	end := i
+	for i < len(text) && text[i] == '.' {
+		dot := i
+		if dot+1 >= len(text) || !isASCIIIdentStart(text[dot+1]) {
+			return dot, parts
+		}
+		i = dot + 1
+		partStart := i
+		i++
+		for i < len(text) && isASCIIIdentPart(text[i]) {
+			i++
+		}
+		parts = append(parts, text[partStart:i])
+		end = i
+	}
+	return end, parts
+}
+
+func hasShortPart(parts []string, minTokenLen int) bool {
+	for _, part := range parts {
+		if utf8.RuneCountInString(part) < minTokenLen {
+			return true
+		}
+	}
+	return false
+}
+
+func scanRawTermsSkipping(text string, skip []span) []string {
 	var tokens []string
 	var buf []rune
 	flush := func() {
@@ -279,12 +368,31 @@ func scanRawTerms(text string) []string {
 			buf = buf[:0]
 		}
 	}
-	for _, r := range text {
+	skipIdx := 0
+	sort.Slice(skip, func(i, j int) bool {
+		if skip[i].start == skip[j].start {
+			return skip[i].end < skip[j].end
+		}
+		return skip[i].start < skip[j].start
+	})
+	for i := 0; i < len(text); {
+		if skipIdx < len(skip) && i >= skip[skipIdx].end {
+			skipIdx++
+			continue
+		}
+		if skipIdx < len(skip) && i >= skip[skipIdx].start && i < skip[skipIdx].end {
+			flush()
+			i = skip[skipIdx].end
+			continue
+		}
+		r, size := utf8.DecodeRuneInString(text[i:])
 		if unicode.IsLetter(r) || unicode.IsDigit(r) {
 			buf = append(buf, r)
+			i += size
 			continue
 		}
 		flush()
+		i += size
 	}
 	flush()
 	return expandRawTokens(tokens)
@@ -329,6 +437,50 @@ func splitIdentifierRaw(tok string) []string {
 	return parts
 }
 
+func normalizeLowerTerms(tokens []string, cfg config.TokenizationConfig) []string {
+	stopWords := make(map[string]struct{}, len(cfg.StopWords))
+	for _, w := range cfg.StopWords {
+		stopWords[strings.ToLower(w)] = struct{}{}
+	}
+	allowShort := make(map[string]struct{}, len(cfg.AllowShortTokens))
+	for _, w := range cfg.AllowShortTokens {
+		allowShort[strings.ToLower(w)] = struct{}{}
+	}
+
+	unique := make(map[string]struct{}, len(tokens))
+	for _, tok := range tokens {
+		lower := strings.ToLower(tok)
+		if lower == "" {
+			continue
+		}
+		if _, ok := stopWords[lower]; ok {
+			continue
+		}
+		length := utf8.RuneCountInString(lower)
+		if length > cfg.MaxTokenLen {
+			continue
+		}
+		if length < cfg.MinTokenLen {
+			if _, ok := allowShort[lower]; !ok {
+				continue
+			}
+		}
+		if isNumericRaw(lower) {
+			continue
+		}
+		if cfg.DropHexLen > 0 && length >= cfg.DropHexLen && isHexRaw(lower) {
+			continue
+		}
+		unique[lower] = struct{}{}
+	}
+	out := make([]string, 0, len(unique))
+	for tok := range unique {
+		out = append(out, tok)
+	}
+	sort.Strings(out)
+	return out
+}
+
 func normalizeRawTerms(tokens []string, cfg config.TokenizationConfig) []string {
 	stopWords := make(map[string]struct{}, len(cfg.StopWords))
 	for _, w := range cfg.StopWords {
@@ -371,6 +523,14 @@ func normalizeRawTerms(tokens []string, cfg config.TokenizationConfig) []string 
 	}
 	sort.Strings(out)
 	return out
+}
+
+func isASCIIIdentStart(b byte) bool {
+	return (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || b == '_'
+}
+
+func isASCIIIdentPart(b byte) bool {
+	return isASCIIIdentStart(b) || (b >= '0' && b <= '9')
 }
 
 func isNumericRaw(tok string) bool {

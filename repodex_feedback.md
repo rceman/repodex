@@ -6,3 +6,11 @@
     - Hard to tell which file types are indexed; docs look excluded without a clear signal.
 - Improvements:
     - Add `repodex info` to show indexed extensions and active ignores.
+- Task: task 005119_291225
+- Timestamp: 2025-12-29 12:03:20
+- Cmd (exact):
+    - repodex files --ext go --limit 200
+- Issues:
+    - Command failed with "unknown command files".
+- Improvements:
+    - Either support `repodex files` or improve the error message to list available commands.

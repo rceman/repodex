@@ -28,7 +28,7 @@ type Meta struct {
 	Cache          *CacheMeta `json:"Cache,omitempty"`
 }
 
-const SchemaVersion = 2
+const SchemaVersion = 3
 
 var RepodexVersion = "dev"
 

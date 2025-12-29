@@ -105,3 +105,45 @@ func collectSearchPaths(results []Result) map[string]int {
 	}
 	return paths
 }
+
+func TestScanQueryTermsDottedFallback(t *testing.T) {
+	cfg := config.DefaultRuntimeConfig().Token
+	cfg.MinTokenLen = 3
+
+	terms := scanQueryTerms("cmd.Q", cfg, false)
+	if len(terms) != 1 || terms[0] != "cmd.q" {
+		t.Fatalf("expected cmd.q term, got %v", terms)
+	}
+}
+
+func TestScanQueryTermsDottedParts(t *testing.T) {
+	cfg := config.DefaultRuntimeConfig().Token
+	cfg.MinTokenLen = 3
+
+	terms := scanQueryTerms("http.Client", cfg, false)
+	if len(terms) != 2 || !containsTerm(terms, "http") || !containsTerm(terms, "client") {
+		t.Fatalf("expected http and client terms, got %v", terms)
+	}
+	if containsTerm(terms, "http.client") {
+		t.Fatalf("unexpected composite term http.client for scan terms, got %v", terms)
+	}
+}
+
+func TestScanQueryTermsDottedMatchCase(t *testing.T) {
+	cfg := config.DefaultRuntimeConfig().Token
+	cfg.MinTokenLen = 3
+
+	terms := scanQueryTerms("cmd.Q", cfg, true)
+	if len(terms) != 1 || terms[0] != "cmd.Q" {
+		t.Fatalf("expected cmd.Q term, got %v", terms)
+	}
+}
+
+func containsTerm(terms []string, want string) bool {
+	for _, term := range terms {
+		if term == want {
+			return true
+		}
+	}
+	return false
+}

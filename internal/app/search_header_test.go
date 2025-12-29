@@ -27,11 +27,14 @@ func TestRunSearchHeaderLine(t *testing.T) {
 		if !strings.HasPrefix(header, ">hits=") {
 			t.Fatalf("expected header line, got %q", header)
 		}
-		if !strings.Contains(header, "backend=scan") {
-			t.Fatalf("expected scan backend in header, got %q", header)
-		}
 		if !strings.Contains(header, "ext=md") {
 			t.Fatalf("expected ext=md in header, got %q", header)
+		}
+		if strings.Contains(header, "backend=") {
+			t.Fatalf("expected no backend in header, got %q", header)
+		}
+		if strings.Contains(header, "|") {
+			t.Fatalf("expected no flags in header, got %q", header)
 		}
 	})
 
@@ -46,11 +49,27 @@ func TestRunSearchHeaderLine(t *testing.T) {
 		if !strings.HasPrefix(header, ">hits=") {
 			t.Fatalf("expected header line, got %q", header)
 		}
-		if !strings.Contains(header, "backend=mixed") {
-			t.Fatalf("expected mixed backend in header, got %q", header)
-		}
 		if !strings.Contains(header, "ext=+md") {
 			t.Fatalf("expected ext=+md in header, got %q", header)
+		}
+		if strings.Contains(header, "backend=") {
+			t.Fatalf("expected no backend in header, got %q", header)
+		}
+	})
+
+	t.Run("flags", func(t *testing.T) {
+		out, err := captureStdout(t, func() error {
+			return runSearch(root, "alpha", 10, false, false, false, false, false, "never", "dec", true, true, "", false)
+		})
+		if err != nil {
+			t.Fatalf("run search: %v", err)
+		}
+		header := firstLine(out)
+		if !strings.Contains(header, "| dec w cc") {
+			t.Fatalf("expected flags in header, got %q", header)
+		}
+		if strings.Contains(header, "ext=") {
+			t.Fatalf("expected no ext in header, got %q", header)
 		}
 	})
 }

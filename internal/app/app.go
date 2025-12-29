@@ -812,16 +812,34 @@ func runSearch(root string, q string, topK int, jsonOut bool, showScore bool, no
 	if headerTopK > 20 {
 		headerTopK = 20
 	}
-	if _, err := fmt.Fprintf(os.Stdout, ">hits=%d topk=%d dec=%d use=%d w=%d cc=%d ext=%s backend=%s\n",
-		report.TotalHits,
-		headerTopK,
-		boolInt(filterKind == "dec"),
-		boolInt(filterKind == "use"),
-		boolInt(wordsOnly),
-		boolInt(matchCase),
-		extLabel,
-		report.Backend,
-	); err != nil {
+	headerHits, headerOcc := format.SummarizeSearchResults(report.Results, format.SearchOptions{
+		Scope: scope,
+		TopK:  headerTopK,
+	})
+	header := fmt.Sprintf(">hits=%d topk=%d", headerHits, headerTopK)
+	if headerOcc > headerHits {
+		header += fmt.Sprintf(" occ=%d", headerOcc)
+	}
+	if extFilterProvided {
+		header += fmt.Sprintf(" ext=%s", extLabel)
+	}
+	flags := make([]string, 0, 4)
+	if filterKind == "dec" {
+		flags = append(flags, "dec")
+	}
+	if filterKind == "use" {
+		flags = append(flags, "use")
+	}
+	if wordsOnly {
+		flags = append(flags, "w")
+	}
+	if matchCase {
+		flags = append(flags, "cc")
+	}
+	if len(flags) > 0 {
+		header += " | " + strings.Join(flags, " ")
+	}
+	if _, err := fmt.Fprintln(os.Stdout, header); err != nil {
 		return err
 	}
 	if showScore {
@@ -839,15 +857,9 @@ func runSearch(root string, q string, topK int, jsonOut bool, showScore bool, no
 		WithScore:   showScore,
 		Explain:     explain,
 		Scope:       scope,
+		TopK:        headerTopK,
 		ColorPolicy: colorPolicy,
 	})
-}
-
-func boolInt(v bool) int {
-	if v {
-		return 1
-	}
-	return 0
 }
 
 func sortedKeys(values map[string]struct{}) []string {
