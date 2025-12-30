@@ -30,7 +30,10 @@ type Options struct {
 }
 
 func normalizeTopK(topK int) int {
-	if topK <= 0 {
+	if topK < 0 {
+		return topK
+	}
+	if topK == 0 {
 		return 20
 	}
 	if topK > 20 {
@@ -67,7 +70,11 @@ type Result struct {
 
 // Search executes a keyword search over the serialized index.
 func Search(root string, q string, opts Options) ([]Result, error) {
-	topK := normalizeTopK(opts.TopK)
+	topK := opts.TopK
+	unlimited := topK < 0
+	if !unlimited {
+		topK = normalizeTopK(topK)
+	}
 	maxPerFile := opts.MaxPerFile
 	if maxPerFile <= 0 {
 		maxPerFile = 2
@@ -112,7 +119,11 @@ func SearchWithIndex(root string, cfg config.Config, chunks []index.ChunkEntry, 
 
 // SearchWithIndexSummary executes a keyword search and reports total hits before top_k.
 func SearchWithIndexSummary(root string, cfg config.Config, chunks []index.ChunkEntry, chunkMap map[uint32]index.ChunkEntry, terms map[string]index.TermInfo, postings []uint32, q string, opts Options) ([]Result, int, error) {
-	topK := normalizeTopK(opts.TopK)
+	topK := opts.TopK
+	unlimited := topK < 0
+	if !unlimited {
+		topK = normalizeTopK(topK)
+	}
 	maxPerFile := opts.MaxPerFile
 	if maxPerFile <= 0 {
 		maxPerFile = 2
@@ -213,14 +224,18 @@ func SearchWithIndexSummary(root string, cfg config.Config, chunks []index.Chunk
 
 	if root != "" {
 		candidateK := topK
-		if opts.FilterKind == "dec" || opts.FilterKind == "use" || opts.WordsOnly {
+		if unlimited {
+			candidateK = len(results)
+		} else if opts.FilterKind == "dec" || opts.FilterKind == "use" || opts.WordsOnly {
 			candidateK = candidatePoolSize(topK)
 		}
 		rerankTop(root, tok, results, uniqueTerms, maxPerFile, candidateK)
 	}
 
 	candidateK := topK
-	if opts.FilterKind == "dec" || opts.FilterKind == "use" || opts.WordsOnly {
+	if unlimited {
+		candidateK = len(results)
+	} else if opts.FilterKind == "dec" || opts.FilterKind == "use" || opts.WordsOnly {
 		candidateK = candidatePoolSize(topK)
 	}
 
@@ -245,7 +260,7 @@ func SearchWithIndexSummary(root string, cfg config.Config, chunks []index.Chunk
 
 	filtered = applyGoFilters(root, filtered, q, opts)
 	totalHits := len(filtered)
-	if len(filtered) > topK && !opts.Scope {
+	if !unlimited && len(filtered) > topK && !opts.Scope {
 		filtered = filtered[:topK]
 	}
 

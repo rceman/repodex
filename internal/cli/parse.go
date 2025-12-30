@@ -16,6 +16,9 @@ type Command struct {
 	Q                 string
 	Path              string
 	TopK              int
+	Page              int
+	QMode             bool
+	QBackend          string
 	FilterKind        string
 	WordsOnly         bool
 	MatchCase         bool
@@ -147,7 +150,7 @@ func Parse(args []string) (Command, error) {
 		}
 		return c, nil
 	case "q":
-		c := Command{Action: "search", Color: "auto"}
+		c := Command{Action: "search", Color: "auto", QMode: true, Page: 1}
 		if len(args) < 2 {
 			return Command{}, fmt.Errorf("missing query")
 		}
@@ -166,6 +169,12 @@ func Parse(args []string) (Command, error) {
 		for len(rest) > 0 {
 			token := rest[len(rest)-1]
 			switch strings.ToLower(token) {
+			case "idx", "grep":
+				if c.QBackend != "" && c.QBackend != strings.ToLower(token) {
+					return Command{}, fmt.Errorf("cannot combine idx and grep filters")
+				}
+				c.QBackend = strings.ToLower(token)
+				rest = rest[:len(rest)-1]
 			case "dec", "use":
 				if c.FilterKind != "" && c.FilterKind != strings.ToLower(token) {
 					return Command{}, fmt.Errorf("cannot combine dec and use filters")
@@ -179,19 +188,25 @@ func Parse(args []string) (Command, error) {
 				c.MatchCase = true
 				rest = rest[:len(rest)-1]
 			default:
+				lower := strings.ToLower(token)
+				if strings.HasPrefix(lower, "p:") {
+					raw := token[len("p:"):]
+					page, err := strconv.Atoi(raw)
+					if err != nil || page < 1 {
+						return Command{}, fmt.Errorf("invalid p:%s", raw)
+					}
+					c.Page = page
+					rest = rest[:len(rest)-1]
+					continue
+				}
 				rest = rest[:]
-				goto parseTopK
+				goto finalizeQuery
 			}
 		}
-	parseTopK:
-		if len(rest) >= 2 {
-			val, err := strconv.Atoi(rest[len(rest)-1])
-			if err == nil {
-				if val < 0 {
-					return Command{}, fmt.Errorf("top_k must be non-negative")
-				}
-				c.TopK = val
-				rest = rest[:len(rest)-1]
+	finalizeQuery:
+		if len(rest) > 0 {
+			if _, err := strconv.Atoi(rest[len(rest)-1]); err == nil {
+				return Command{}, fmt.Errorf("topk is fixed to 5 for q, use p:<n>")
 			}
 		}
 		c.Q = strings.Join(rest, " ")

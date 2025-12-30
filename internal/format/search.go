@@ -247,6 +247,25 @@ type compactHit struct {
 	NormLine       string
 }
 
+// EntryLine represents a single printed hit entry line.
+type EntryLine struct {
+	Path string
+	Line uint32
+}
+
+// EntryLines returns the printed hit entry lines in display order.
+func EntryLines(results []search.Result, opt SearchOptions) []EntryLine {
+	lines, _, _ := summarizeSearchResults(results, opt)
+	entries := make([]EntryLine, 0, len(lines))
+	for _, line := range lines {
+		entries = append(entries, EntryLine{
+			Path: line.Path,
+			Line: line.Line,
+		})
+	}
+	return entries
+}
+
 func summarizeSearchResults(results []search.Result, opt SearchOptions) ([]compactHit, int, int) {
 	if !opt.Scope {
 		hits := len(results)

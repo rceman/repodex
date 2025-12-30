@@ -17,10 +17,14 @@ Hard constraints:
 ## Search (`repodex q`)
 
 Tail args:
-- `top_k` (optional trailing int): increase if too few results (example: `15`)
+- `p:<n>` (optional trailing page): fetch page `n` (default is `p:1`)
 - Filters (Go): `dec` = declarations only, `use` = call sites only
 - Modifiers: `w` = exact identifier match (no substrings), `cc` = case-sensitive (default is case-insensitive)
+- Backend: `idx` = indexed results only, `grep` = literal scan only
 - Extension filter: `ext:<spec>` controls which file extensions are searched (does not change default behavior unless provided)
+
+Notes:
+- `repodex q` uses a fixed page size of 5; trailing numeric top_k is not supported.
 
 ### `ext:<spec>` rules
 
@@ -40,7 +44,7 @@ Notes:
 Common patterns (add `cc` for case-sensitive):
 - `repodex q Parse dec w` — declarations only
 - `repodex q Parse use w` — usages only
-- `repodex q Parse` (or `repodex q Parse 15`) — broad search
+- `repodex q Parse` — broad search (fixed topk=5 per page)
 - Docs search: add `ext:md` to focus on documentation, example `repodex q "repodex files" ext:md`
 
 Docs/examples (explicit):
@@ -51,6 +55,8 @@ Output interpretation:
 - Results are grouped by path (`-<path>`).
 - Hits may include `start-end: ...` or `start-end@line: ...`.
 - Treat `start-end` as ready-to-fetch. Fetch that range first (example: `repodex <start-end> internal/app/app.go`).
+- Hybrid `repodex q` output prints `>idx <shown>/<total>` then `>grep <shown>/<total>`.
+- `next=p:<n>` appears only in the first header line when more pages exist; use `p:<n>` to paginate.
 
 ## Read (`repodex <range> <path>`)
 

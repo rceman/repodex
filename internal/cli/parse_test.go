@@ -16,6 +16,12 @@ func TestParseQSingleWord(t *testing.T) {
 	if cmd.TopK != 0 {
 		t.Fatalf("expected default top_k, got %d", cmd.TopK)
 	}
+	if cmd.Page != 1 {
+		t.Fatalf("expected page 1, got %d", cmd.Page)
+	}
+	if !cmd.QMode {
+		t.Fatalf("expected q mode")
+	}
 }
 
 func TestParseQMultiWordDefaultTopK(t *testing.T) {
@@ -32,21 +38,17 @@ func TestParseQMultiWordDefaultTopK(t *testing.T) {
 	if cmd.TopK != 0 {
 		t.Fatalf("expected default top_k, got %d", cmd.TopK)
 	}
+	if cmd.Page != 1 {
+		t.Fatalf("expected page 1, got %d", cmd.Page)
+	}
+	if !cmd.QMode {
+		t.Fatalf("expected q mode")
+	}
 }
 
-func TestParseQMultiWordWithTopK(t *testing.T) {
-	cmd, err := Parse([]string{"q", "git", "failed", "15"})
-	if err != nil {
-		t.Fatalf("parse failed: %v", err)
-	}
-	if cmd.Action != "search" {
-		t.Fatalf("expected action search, got %q", cmd.Action)
-	}
-	if cmd.Q != "git failed" {
-		t.Fatalf("unexpected query %q", cmd.Q)
-	}
-	if cmd.TopK != 15 {
-		t.Fatalf("expected top_k 15, got %d", cmd.TopK)
+func TestParseQRejectsTopK(t *testing.T) {
+	if _, err := Parse([]string{"q", "git", "failed", "15"}); err == nil {
+		t.Fatalf("expected error")
 	}
 }
 
@@ -63,6 +65,38 @@ func TestParseQWithFilters(t *testing.T) {
 	}
 	if cmd.WordsOnly || cmd.MatchCase {
 		t.Fatalf("unexpected modifiers")
+	}
+}
+
+func TestParseQWithIdxOnly(t *testing.T) {
+	cmd, err := Parse([]string{"q", "lines=", "idx"})
+	if err != nil {
+		t.Fatalf("parse failed: %v", err)
+	}
+	if cmd.Q != "lines=" {
+		t.Fatalf("unexpected query %q", cmd.Q)
+	}
+	if cmd.QBackend != "idx" {
+		t.Fatalf("expected idx backend, got %q", cmd.QBackend)
+	}
+}
+
+func TestParseQWithGrepOnly(t *testing.T) {
+	cmd, err := Parse([]string{"q", "lines=", "grep"})
+	if err != nil {
+		t.Fatalf("parse failed: %v", err)
+	}
+	if cmd.Q != "lines=" {
+		t.Fatalf("unexpected query %q", cmd.Q)
+	}
+	if cmd.QBackend != "grep" {
+		t.Fatalf("expected grep backend, got %q", cmd.QBackend)
+	}
+}
+
+func TestParseQWithIdxAndGrep(t *testing.T) {
+	if _, err := Parse([]string{"q", "lines=", "idx", "grep"}); err == nil {
+		t.Fatalf("expected error")
 	}
 }
 
@@ -93,18 +127,8 @@ func TestParseQWithMatchCase(t *testing.T) {
 }
 
 func TestParseQTopKBeforeFilter(t *testing.T) {
-	cmd, err := Parse([]string{"q", "git", "failed", "15", "use"})
-	if err != nil {
-		t.Fatalf("parse failed: %v", err)
-	}
-	if cmd.Q != "git failed" {
-		t.Fatalf("unexpected query %q", cmd.Q)
-	}
-	if cmd.TopK != 15 {
-		t.Fatalf("expected top_k 15, got %d", cmd.TopK)
-	}
-	if cmd.FilterKind != "use" {
-		t.Fatalf("expected filter use, got %q", cmd.FilterKind)
+	if _, err := Parse([]string{"q", "git", "failed", "15", "use"}); err == nil {
+		t.Fatalf("expected error")
 	}
 }
 
@@ -122,15 +146,15 @@ func TestParseQWithExtFilterTail(t *testing.T) {
 }
 
 func TestParseQWithExtFilterMiddle(t *testing.T) {
-	cmd, err := Parse([]string{"q", "ext:md", "usage", "20"})
+	cmd, err := Parse([]string{"q", "ext:md", "usage", "p:2"})
 	if err != nil {
 		t.Fatalf("parse failed: %v", err)
 	}
 	if cmd.Q != "usage" {
 		t.Fatalf("unexpected query %q", cmd.Q)
 	}
-	if cmd.TopK != 20 {
-		t.Fatalf("expected top_k 20, got %d", cmd.TopK)
+	if cmd.Page != 2 {
+		t.Fatalf("expected page 2, got %d", cmd.Page)
 	}
 	if !cmd.ExtFilterProvided || cmd.ExtFilter != "md" {
 		t.Fatalf("unexpected ext filter: %q", cmd.ExtFilter)
@@ -152,6 +176,28 @@ func TestParseQWithExtFilterLastWins(t *testing.T) {
 
 func TestParseQConflictingFilters(t *testing.T) {
 	if _, err := Parse([]string{"q", "Parse", "dec", "use"}); err == nil {
+		t.Fatalf("expected error")
+	}
+}
+
+func TestParseQWithPage(t *testing.T) {
+	cmd, err := Parse([]string{"q", "Parse", "p:2"})
+	if err != nil {
+		t.Fatalf("parse failed: %v", err)
+	}
+	if cmd.Page != 2 {
+		t.Fatalf("expected page 2, got %d", cmd.Page)
+	}
+	if cmd.Q != "Parse" {
+		t.Fatalf("unexpected query %q", cmd.Q)
+	}
+}
+
+func TestParseQInvalidPage(t *testing.T) {
+	if _, err := Parse([]string{"q", "Parse", "p:0"}); err == nil {
+		t.Fatalf("expected error")
+	}
+	if _, err := Parse([]string{"q", "Parse", "p:bad"}); err == nil {
 		t.Fatalf("expected error")
 	}
 }

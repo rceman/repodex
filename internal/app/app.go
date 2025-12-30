@@ -150,7 +150,7 @@ func Run(args []string) int {
 			return 1
 		}
 		scope := !cmd.NoScope
-		if err := runSearch(repoRoot, cmd.Q, cmd.TopK, cmd.JSON, cmd.Score, cmd.NoFormat, cmd.Explain, scope, cmd.Color, cmd.FilterKind, cmd.WordsOnly, cmd.MatchCase, cmd.ExtFilter, cmd.ExtFilterProvided); err != nil {
+		if err := runSearch(repoRoot, cmd.Q, cmd.TopK, cmd.Page, cmd.QMode, cmd.QBackend, cmd.JSON, cmd.Score, cmd.NoFormat, cmd.Explain, scope, cmd.Color, cmd.FilterKind, cmd.WordsOnly, cmd.MatchCase, cmd.ExtFilter, cmd.ExtFilterProvided); err != nil {
 			_, _ = fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
@@ -799,11 +799,13 @@ func runServeStdio(root string) error {
 	return serve.ServeStdio(root, statusFn, syncFn)
 }
 
-func runSearch(root string, q string, topK int, jsonOut bool, showScore bool, noFormat bool, explain bool, scope bool, color string, filterKind string, wordsOnly bool, matchCase bool, extFilter string, extFilterProvided bool) error {
+func runSearch(root string, q string, topK int, page int, qMode bool, qBackend string, jsonOut bool, showScore bool, noFormat bool, explain bool, scope bool, color string, filterKind string, wordsOnly bool, matchCase bool, extFilter string, extFilterProvided bool) error {
 	if q == "" {
 		return fmt.Errorf("query cannot be empty")
 	}
-	if topK <= 0 {
+	if qMode {
+		topK = 5
+	} else if topK <= 0 {
 		topK = 5 // default top_k value
 	}
 	opts := search.Options{TopK: topK, Scope: scope, FilterKind: filterKind, WordsOnly: wordsOnly, MatchCase: matchCase}
@@ -816,11 +818,38 @@ func runSearch(root string, q string, topK int, jsonOut bool, showScore bool, no
 		spec = parsed
 		opts.ExtFilter = &spec
 	}
-	report, err := search.SearchMixed(root, q, opts)
-	if err != nil {
-		return err
+	pageSize := topK
+	if qMode {
+		if page < 1 {
+			page = 1
+		}
+		pageSize = 5
+		opts.TopK = -1
+	}
+
+	wantIdx := true
+	wantGrep := false
+	if qMode {
+		wantIdx = qBackend != "grep"
+		wantGrep = qBackend != "idx"
+	}
+	var report search.SearchReport
+	if wantIdx {
+		var err error
+		report, err = search.SearchMixed(root, q, opts)
+		if err != nil {
+			return err
+		}
 	}
 	if jsonOut {
+		if qMode && wantGrep && !wantIdx {
+			grepAll, _, err := search.SearchLiteralScan(root, q, opts, 0)
+			if err != nil {
+				return err
+			}
+			enc := json.NewEncoder(os.Stdout)
+			return enc.Encode(grepAll)
+		}
 		enc := json.NewEncoder(os.Stdout)
 		return enc.Encode(report.Results)
 	}
@@ -839,13 +868,185 @@ func runSearch(root string, q string, topK int, jsonOut bool, showScore bool, no
 	if headerTopK > 20 {
 		headerTopK = 20
 	}
-	headerHits, headerOcc := format.SummarizeSearchResults(report.Results, format.SearchOptions{
+
+	results := report.Results
+	headerOpts := format.SearchOptions{
 		Scope: scope,
 		TopK:  headerTopK,
+	}
+	if qMode {
+		if !wantIdx && !wantGrep {
+			return fmt.Errorf("invalid q backend %q", qBackend)
+		}
+		var idxAll []search.Result
+		if wantIdx {
+			idxAll = results
+		}
+		idxTotal, idxOcc := summarizeHitsOcc(idxAll, scope)
+		var grepAll []search.Result
+		grepTotal, grepOcc := 0, 0
+		if wantGrep {
+			var err error
+			grepAll, _, err = search.SearchLiteralScan(root, q, opts, 0)
+			if err != nil {
+				return err
+			}
+			grepTotal, grepOcc = summarizeHitsOcc(grepAll, scope)
+		}
+		offset := (page - 1) * pageSize
+		idxPage := sliceSearchPage(idxAll, offset, pageSize)
+		if wantIdx && wantGrep {
+			idxEntries := format.EntryLines(idxPage, format.SearchOptions{Scope: scope, TopK: pageSize})
+			grepAll = filterLiteralOverlapEntries(idxEntries, grepAll)
+			grepTotal, grepOcc = summarizeHitsOcc(grepAll, scope)
+		}
+		grepPage := sliceSearchPage(grepAll, offset, pageSize)
+
+		headerHits := idxTotal + grepTotal
+		headerOcc := idxOcc + grepOcc
+		header := buildSearchHeader(headerHits, headerOcc, headerTopK, extLabel, extFilterProvided, filterKind, wordsOnly, matchCase)
+		if (wantIdx && idxTotal > offset+pageSize) || (wantGrep && grepTotal > offset+pageSize) {
+			header += fmt.Sprintf(" next=p:%d", page+1)
+		}
+		if _, err := fmt.Fprintln(os.Stdout, header); err != nil {
+			return err
+		}
+		if showScore {
+			if wantIdx {
+				search.RoundScores(idxPage)
+			}
+			if wantGrep {
+				search.RoundScores(grepPage)
+			}
+		}
+		colorMode, err := format.ParseColorMode(color)
+		if err != nil {
+			return err
+		}
+		noColor := os.Getenv("NO_COLOR") != ""
+		termDumb := strings.EqualFold(os.Getenv("TERM"), "dumb")
+		colorPolicy := format.ResolveColorPolicy(colorMode, noFormat, jsonOut, isTerminal(os.Stdout), noColor, termDumb)
+		idxShown, _ := summarizeHitsOccWithCap(idxPage, scope, pageSize)
+		grepShown, _ := summarizeHitsOccWithCap(grepPage, scope, pageSize)
+		if wantIdx {
+			if _, err := fmt.Fprintf(os.Stdout, ">idx %d/%d\n", idxShown, idxTotal); err != nil {
+				return err
+			}
+			if err := format.WriteSearchCompact(os.Stdout, idxPage, format.SearchOptions{
+				NoFormat:    noFormat,
+				WithScore:   showScore,
+				Explain:     explain,
+				Scope:       scope,
+				TopK:        pageSize,
+				ColorPolicy: colorPolicy,
+			}); err != nil {
+				return err
+			}
+		}
+		if wantGrep {
+			if _, err := fmt.Fprintf(os.Stdout, ">grep %d/%d\n", grepShown, grepTotal); err != nil {
+				return err
+			}
+			return format.WriteSearchCompact(os.Stdout, grepPage, format.SearchOptions{
+				NoFormat:    noFormat,
+				WithScore:   showScore,
+				Explain:     explain,
+				Scope:       scope,
+				TopK:        pageSize,
+				ColorPolicy: colorPolicy,
+			})
+		}
+		return nil
+	}
+
+	headerHits, headerOcc := format.SummarizeSearchResults(results, headerOpts)
+	header := buildSearchHeader(headerHits, headerOcc, headerTopK, extLabel, extFilterProvided, filterKind, wordsOnly, matchCase)
+	if _, err := fmt.Fprintln(os.Stdout, header); err != nil {
+		return err
+	}
+	if showScore {
+		search.RoundScores(results)
+	}
+	colorMode, err := format.ParseColorMode(color)
+	if err != nil {
+		return err
+	}
+	noColor := os.Getenv("NO_COLOR") != ""
+	termDumb := strings.EqualFold(os.Getenv("TERM"), "dumb")
+	colorPolicy := format.ResolveColorPolicy(colorMode, noFormat, jsonOut, isTerminal(os.Stdout), noColor, termDumb)
+	outputTopK := headerTopK
+	if qMode {
+		outputTopK = 0
+	}
+	return format.WriteSearchCompact(os.Stdout, results, format.SearchOptions{
+		NoFormat:    noFormat,
+		WithScore:   showScore,
+		Explain:     explain,
+		Scope:       scope,
+		TopK:        outputTopK,
+		ColorPolicy: colorPolicy,
 	})
-	header := fmt.Sprintf(">hits=%d topk=%d", headerHits, headerTopK)
-	if headerOcc > headerHits {
-		header += fmt.Sprintf(" occ=%d", headerOcc)
+}
+
+func sliceSearchPage(results []search.Result, offset int, pageSize int) []search.Result {
+	if offset < 0 || offset >= len(results) || pageSize <= 0 {
+		return nil
+	}
+	end := offset + pageSize
+	if end > len(results) {
+		end = len(results)
+	}
+	return results[offset:end]
+}
+
+func filterLiteralOverlapEntries(entries []format.EntryLine, literal []search.Result) []search.Result {
+	if len(entries) == 0 || len(literal) == 0 {
+		return literal
+	}
+	linesByPath := make(map[string]map[uint32]struct{}, len(entries))
+	for _, entry := range entries {
+		if entry.Path == "" || entry.Line == 0 {
+			continue
+		}
+		set, ok := linesByPath[entry.Path]
+		if !ok {
+			set = make(map[uint32]struct{}, 1)
+			linesByPath[entry.Path] = set
+		}
+		set[entry.Line] = struct{}{}
+	}
+	filtered := make([]search.Result, 0, len(literal))
+	for _, res := range literal {
+		line := res.MatchLine
+		if line == 0 {
+			line = res.StartLine
+		}
+		if line == 0 {
+			filtered = append(filtered, res)
+			continue
+		}
+		if set, ok := linesByPath[res.Path]; ok {
+			if _, hit := set[line]; hit {
+				continue
+			}
+		}
+		filtered = append(filtered, res)
+	}
+	return filtered
+}
+
+func summarizeHitsOcc(results []search.Result, scope bool) (int, int) {
+	return format.SummarizeSearchResults(results, format.SearchOptions{Scope: scope, TopK: 0})
+}
+
+func summarizeHitsOccWithCap(results []search.Result, scope bool, topK int) (int, int) {
+	return format.SummarizeSearchResults(results, format.SearchOptions{Scope: scope, TopK: topK})
+}
+
+func buildSearchHeader(hits int, occ int, topK int, extLabel string, extFilterProvided bool, filterKind string, wordsOnly bool, matchCase bool) string {
+	header := fmt.Sprintf(">hits=%d topk=%d", hits, topK)
+	if occ > hits {
+		header += fmt.Sprintf(" occ=%d", occ)
 	}
 	if extFilterProvided {
 		header += fmt.Sprintf(" ext=%s", extLabel)
@@ -866,27 +1067,7 @@ func runSearch(root string, q string, topK int, jsonOut bool, showScore bool, no
 	if len(flags) > 0 {
 		header += " | " + strings.Join(flags, " ")
 	}
-	if _, err := fmt.Fprintln(os.Stdout, header); err != nil {
-		return err
-	}
-	if showScore {
-		search.RoundScores(report.Results)
-	}
-	colorMode, err := format.ParseColorMode(color)
-	if err != nil {
-		return err
-	}
-	noColor := os.Getenv("NO_COLOR") != ""
-	termDumb := strings.EqualFold(os.Getenv("TERM"), "dumb")
-	colorPolicy := format.ResolveColorPolicy(colorMode, noFormat, jsonOut, isTerminal(os.Stdout), noColor, termDumb)
-	return format.WriteSearchCompact(os.Stdout, report.Results, format.SearchOptions{
-		NoFormat:    noFormat,
-		WithScore:   showScore,
-		Explain:     explain,
-		Scope:       scope,
-		TopK:        headerTopK,
-		ColorPolicy: colorPolicy,
-	})
+	return header
 }
 
 func sortedKeys(values map[string]struct{}) []string {

@@ -18,7 +18,7 @@ func TestRunSearchHeaderLine(t *testing.T) {
 
 	t.Run("scan backend", func(t *testing.T) {
 		out, err := captureStdout(t, func() error {
-			return runSearch(root, "alpha", 10, false, false, false, false, false, "never", "", false, false, "md", true)
+			return runSearch(root, "alpha", 10, 0, false, "", false, false, false, false, false, "never", "", false, false, "md", true)
 		})
 		if err != nil {
 			t.Fatalf("run search: %v", err)
@@ -40,7 +40,7 @@ func TestRunSearchHeaderLine(t *testing.T) {
 
 	t.Run("mixed backend", func(t *testing.T) {
 		out, err := captureStdout(t, func() error {
-			return runSearch(root, "alpha", 10, false, false, false, false, false, "never", "", false, false, "+md", true)
+			return runSearch(root, "alpha", 10, 0, false, "", false, false, false, false, false, "never", "", false, false, "+md", true)
 		})
 		if err != nil {
 			t.Fatalf("run search: %v", err)
@@ -59,7 +59,7 @@ func TestRunSearchHeaderLine(t *testing.T) {
 
 	t.Run("flags", func(t *testing.T) {
 		out, err := captureStdout(t, func() error {
-			return runSearch(root, "alpha", 10, false, false, false, false, false, "never", "dec", true, true, "", false)
+			return runSearch(root, "alpha", 10, 0, false, "", false, false, false, false, false, "never", "dec", true, true, "", false)
 		})
 		if err != nil {
 			t.Fatalf("run search: %v", err)
