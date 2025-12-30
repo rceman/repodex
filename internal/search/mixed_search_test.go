@@ -60,6 +60,35 @@ func TestSearchMixedBackends(t *testing.T) {
 	}
 }
 
+func TestSearchMixedExtEquivalence(t *testing.T) {
+	root := t.TempDir()
+	copyMixedFixture(t, root)
+	writeMixedIndex(t, root)
+
+	base, err := SearchMixed(root, "alpha", Options{TopK: 10})
+	if err != nil {
+		t.Fatalf("search failed: %v", err)
+	}
+
+	spec, err := ParseExtFilter("go")
+	if err != nil {
+		t.Fatalf("parse failed: %v", err)
+	}
+	withExt, err := SearchMixed(root, "alpha", Options{TopK: 10, ExtFilter: &spec})
+	if err != nil {
+		t.Fatalf("search failed: %v", err)
+	}
+
+	if len(base.Results) != len(withExt.Results) {
+		t.Fatalf("expected identical result counts, got %d vs %d", len(base.Results), len(withExt.Results))
+	}
+	for i := range base.Results {
+		if base.Results[i].Path != withExt.Results[i].Path || base.Results[i].StartLine != withExt.Results[i].StartLine || base.Results[i].EndLine != withExt.Results[i].EndLine {
+			t.Fatalf("expected identical results, got %v vs %v", base.Results[i], withExt.Results[i])
+		}
+	}
+}
+
 func copyMixedFixture(t *testing.T, root string) {
 	t.Helper()
 	copyFixtureFile(t, root, "main.go")

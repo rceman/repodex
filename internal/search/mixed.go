@@ -35,17 +35,14 @@ func SearchMixed(root string, q string, opts Options) (SearchReport, error) {
 	if err != nil {
 		return SearchReport{}, err
 	}
+	effectiveExts := indexedExtSet(rules.IncludeExt)
 	if opts.ExtFilter != nil {
-		opts.AllowedExts = allowedExtsFromSpec(rules.IncludeExt, *opts.ExtFilter)
+		effectiveExts = allowedExtsFromSpec(rules.IncludeExt, *opts.ExtFilter)
 	}
+	opts.AllowedExts = effectiveExts
 
 	indexedExts := indexedExtSet(rules.IncludeExt)
 	onlyMode := opts.ExtFilter != nil && len(opts.ExtFilter.Only) > 0
-
-	var effectiveExts map[string]struct{}
-	if opts.ExtFilter != nil {
-		effectiveExts = opts.AllowedExts
-	}
 
 	indexedAllowed := effectiveExts
 	if indexedAllowed != nil {
