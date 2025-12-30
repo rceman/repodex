@@ -804,7 +804,7 @@ func runSearch(root string, q string, topK int, jsonOut bool, showScore bool, no
 		return fmt.Errorf("query cannot be empty")
 	}
 	if topK <= 0 {
-		topK = 3
+		topK = 5 // default top_k value
 	}
 	opts := search.Options{TopK: topK, Scope: scope, FilterKind: filterKind, WordsOnly: wordsOnly, MatchCase: matchCase}
 	var spec search.ExtFilterSpec
