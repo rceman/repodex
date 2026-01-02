@@ -10,10 +10,13 @@ import (
 )
 
 func newTestConfig() config.Config {
-	cfg := config.DefaultConfig()
-	cfg.IncludeExt = nil
+	cfg := config.DefaultRuntimeConfig()
 	cfg.Scan.MaxTextFileSizeBytes = 1024
 	return cfg
+}
+
+func newTestProfiles() []string {
+	return []string{"ts_js", "node"}
 }
 
 func TestKnownBinaryExtFastPath(t *testing.T) {
@@ -22,11 +25,11 @@ func TestKnownBinaryExtFastPath(t *testing.T) {
 		t.Fatalf("write png: %v", err)
 	}
 	cfg := newTestConfig()
-	rules, err := profile.BuildEffectiveRules(root, cfg)
+	rules, err := profile.BuildEffectiveRules(root, newTestProfiles(), cfg)
 	if err != nil {
 		t.Fatalf("rules: %v", err)
 	}
-	results, err := Walk(root, cfg, rules)
+	results, err := Walk(root, rules)
 	if err != nil {
 		t.Fatalf("walk: %v", err)
 	}
@@ -41,11 +44,11 @@ func TestBinarySniffFallback(t *testing.T) {
 		t.Fatalf("write blob: %v", err)
 	}
 	cfg := newTestConfig()
-	rules, err := profile.BuildEffectiveRules(root, cfg)
+	rules, err := profile.BuildEffectiveRules(root, newTestProfiles(), cfg)
 	if err != nil {
 		t.Fatalf("rules: %v", err)
 	}
-	results, err := Walk(root, cfg, rules)
+	results, err := Walk(root, rules)
 	if err != nil {
 		t.Fatalf("walk: %v", err)
 	}
@@ -61,11 +64,11 @@ func TestMaxTextFileSizeGate(t *testing.T) {
 	}
 	cfg := newTestConfig()
 	cfg.Scan.MaxTextFileSizeBytes = 4
-	rules, err := profile.BuildEffectiveRules(root, cfg)
+	rules, err := profile.BuildEffectiveRules(root, newTestProfiles(), cfg)
 	if err != nil {
 		t.Fatalf("rules: %v", err)
 	}
-	results, err := Walk(root, cfg, rules)
+	results, err := Walk(root, rules)
 	if err != nil {
 		t.Fatalf("walk: %v", err)
 	}
@@ -74,40 +77,27 @@ func TestMaxTextFileSizeGate(t *testing.T) {
 	}
 }
 
-func TestSVGDefaultIgnoreWithOverride(t *testing.T) {
+func TestIgnoreNegationRestoresInclusion(t *testing.T) {
 	root := t.TempDir()
-	svgPath := filepath.Join(root, "diagram.svg")
-	if err := os.WriteFile(svgPath, []byte("<svg></svg>"), 0o644); err != nil {
-		t.Fatalf("write svg: %v", err)
+	path := filepath.Join(root, "diagram.ts")
+	if err := os.WriteFile(path, []byte("const diagram = 1"), 0o644); err != nil {
+		t.Fatalf("write diagram: %v", err)
 	}
 	cfg := newTestConfig()
-	cfg.IncludeExt = []string{".svg"}
 
-	rules, err := profile.BuildEffectiveRules(root, cfg)
-	if err != nil {
-		t.Fatalf("rules: %v", err)
+	if err := os.WriteFile(filepath.Join(root, ".repodex.ignore"), []byte("**/*.ts\n!diagram.ts\n"), 0o644); err != nil {
+		t.Fatalf("write repodexignore: %v", err)
 	}
-	results, err := Walk(root, cfg, rules)
-	if err != nil {
-		t.Fatalf("walk: %v", err)
-	}
-	if len(results) != 0 {
-		t.Fatalf("expected svg to be ignored by default")
-	}
-
-	if err := os.WriteFile(filepath.Join(root, ".scanignore"), []byte("!**/*.svg\n"), 0o644); err != nil {
-		t.Fatalf("write scanignore: %v", err)
-	}
-	rulesOverride, err := profile.BuildEffectiveRules(root, cfg)
+	rulesOverride, err := profile.BuildEffectiveRules(root, newTestProfiles(), cfg)
 	if err != nil {
 		t.Fatalf("rules override: %v", err)
 	}
-	results, err = Walk(root, cfg, rulesOverride)
+	results, err := Walk(root, rulesOverride)
 	if err != nil {
 		t.Fatalf("walk override: %v", err)
 	}
-	if len(results) != 1 || results[0].Path != "diagram.svg" {
-		t.Fatalf("expected svg to be included after override, got %+v", results)
+	if len(results) != 1 || results[0].Path != "diagram.ts" {
+		t.Fatalf("expected diagram.ts to be included after override, got %+v", results)
 	}
 }
 
@@ -120,16 +110,15 @@ func TestNestedDirIgnoreMatchesAnywhere(t *testing.T) {
 	if err := os.WriteFile(target, []byte("const a = 1"), 0o644); err != nil {
 		t.Fatalf("write target: %v", err)
 	}
-	if err := os.WriteFile(filepath.Join(root, ".scanignore"), []byte("node_modules/\n"), 0o644); err != nil {
-		t.Fatalf("write scanignore: %v", err)
+	if err := os.WriteFile(filepath.Join(root, ".repodex.ignore"), []byte("node_modules/\n"), 0o644); err != nil {
+		t.Fatalf("write repodexignore: %v", err)
 	}
 	cfg := newTestConfig()
-	cfg.IncludeExt = []string{".ts"}
-	rules, err := profile.BuildEffectiveRules(root, cfg)
+	rules, err := profile.BuildEffectiveRules(root, newTestProfiles(), cfg)
 	if err != nil {
 		t.Fatalf("rules: %v", err)
 	}
-	results, err := Walk(root, cfg, rules)
+	results, err := Walk(root, rules)
 	if err != nil {
 		t.Fatalf("walk: %v", err)
 	}
@@ -138,42 +127,29 @@ func TestNestedDirIgnoreMatchesAnywhere(t *testing.T) {
 	}
 }
 
-func TestPackageLockIgnoreWithOverride(t *testing.T) {
+func TestIgnoreOverrideOrder(t *testing.T) {
 	root := t.TempDir()
-	if err := os.WriteFile(filepath.Join(root, "package.json"), []byte("{}"), 0o644); err != nil {
-		t.Fatalf("write package.json: %v", err)
+	if err := os.WriteFile(filepath.Join(root, "keep.ts"), []byte("const keep = true"), 0o644); err != nil {
+		t.Fatalf("write keep: %v", err)
 	}
-	if err := os.WriteFile(filepath.Join(root, "package-lock.json"), []byte("{}"), 0o644); err != nil {
-		t.Fatalf("write package-lock.json: %v", err)
+	if err := os.WriteFile(filepath.Join(root, "drop.ts"), []byte("const drop = true"), 0o644); err != nil {
+		t.Fatalf("write drop: %v", err)
 	}
 	cfg := newTestConfig()
-	cfg.IncludeExt = []string{".json"}
 
-	rules, err := profile.BuildEffectiveRules(root, cfg)
+	if err := os.WriteFile(filepath.Join(root, ".repodex.ignore"), []byte("**/*.ts\n!keep.ts\n"), 0o644); err != nil {
+		t.Fatalf("write repodexignore: %v", err)
+	}
+	rules, err := profile.BuildEffectiveRules(root, newTestProfiles(), cfg)
 	if err != nil {
 		t.Fatalf("rules: %v", err)
 	}
-	results, err := Walk(root, cfg, rules)
+	results, err := Walk(root, rules)
 	if err != nil {
 		t.Fatalf("walk: %v", err)
 	}
-	if len(results) != 1 || results[0].Path != "package.json" {
-		t.Fatalf("expected package-lock.json ignored, got %+v", results)
-	}
-
-	if err := os.WriteFile(filepath.Join(root, ".scanignore"), []byte("!package-lock.json\n"), 0o644); err != nil {
-		t.Fatalf("write scanignore: %v", err)
-	}
-	rulesOverride, err := profile.BuildEffectiveRules(root, cfg)
-	if err != nil {
-		t.Fatalf("rules override: %v", err)
-	}
-	results, err = Walk(root, cfg, rulesOverride)
-	if err != nil {
-		t.Fatalf("walk override: %v", err)
-	}
-	if len(results) != 2 {
-		t.Fatalf("expected package-lock.json restored, got %+v", results)
+	if len(results) != 1 || results[0].Path != "keep.ts" {
+		t.Fatalf("expected only keep.ts included, got %+v", results)
 	}
 }
 
@@ -181,39 +157,50 @@ func TestRulesHashInvalidation(t *testing.T) {
 	root := t.TempDir()
 	cfg := newTestConfig()
 
-	rules1, err := profile.BuildEffectiveRules(root, cfg)
+	rules1, err := profile.BuildEffectiveRules(root, newTestProfiles(), cfg)
 	if err != nil {
 		t.Fatalf("rules1: %v", err)
 	}
-	if err := os.WriteFile(filepath.Join(root, ".scanignore"), []byte("tmp/\n"), 0o644); err != nil {
-		t.Fatalf("write scanignore: %v", err)
+	if err := os.WriteFile(filepath.Join(root, ".repodex.ignore"), []byte("tmp/\n"), 0o644); err != nil {
+		t.Fatalf("write repodexignore: %v", err)
 	}
-	rules2, err := profile.BuildEffectiveRules(root, cfg)
+	rules2, err := profile.BuildEffectiveRules(root, newTestProfiles(), cfg)
 	if err != nil {
 		t.Fatalf("rules2: %v", err)
 	}
 	if rules1.RulesHash == rules2.RulesHash {
-		t.Fatalf("expected rules hash to change after scanignore update")
+		t.Fatalf("expected rules hash to change after repodexignore update")
+	}
+}
+
+func TestHardExcludeRepodexAndGit(t *testing.T) {
+	root := t.TempDir()
+	paths := []string{
+		filepath.Join(root, ".repodex", "keep.ts"),
+		filepath.Join(root, ".git", "skip.ts"),
+	}
+	for _, path := range paths {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatalf("mkdir: %v", err)
+		}
+		if err := os.WriteFile(path, []byte("const x = 1"), 0o644); err != nil {
+			t.Fatalf("write: %v", err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(root, ".repodex.ignore"), []byte("\n"), 0o644); err != nil {
+		t.Fatalf("write repodexignore: %v", err)
 	}
 
-	tokenDir := filepath.Join(root, ".repodex")
-	if err := os.MkdirAll(tokenDir, 0o755); err != nil {
-		t.Fatalf("mkdir repodex: %v", err)
-	}
-	tokenOverride := `{
-  "path_strip_exts": {
-    "mode": "replace",
-    "values": [".foo"]
-  }
-}`
-	if err := os.WriteFile(filepath.Join(tokenDir, "tokenize.json"), []byte(tokenOverride), 0o644); err != nil {
-		t.Fatalf("write tokenize override: %v", err)
-	}
-	rules3, err := profile.BuildEffectiveRules(root, cfg)
+	cfg := newTestConfig()
+	rules, err := profile.BuildEffectiveRules(root, newTestProfiles(), cfg)
 	if err != nil {
-		t.Fatalf("rules3: %v", err)
+		t.Fatalf("rules: %v", err)
 	}
-	if rules2.RulesHash == rules3.RulesHash {
-		t.Fatalf("expected rules hash to change after tokenize override update")
+	results, err := Walk(root, rules)
+	if err != nil {
+		t.Fatalf("walk: %v", err)
+	}
+	if len(results) != 0 {
+		t.Fatalf("expected hard-excluded paths to be skipped, got %+v", results)
 	}
 }

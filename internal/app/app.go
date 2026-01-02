@@ -1,7 +1,6 @@
 package app
 
 import (
-	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -9,10 +8,12 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/memkit/repodex/internal/buildinfo"
 	"github.com/memkit/repodex/internal/cachex"
 	"github.com/memkit/repodex/internal/cli"
 	"github.com/memkit/repodex/internal/config"
 	"github.com/memkit/repodex/internal/fetch"
+	"github.com/memkit/repodex/internal/format"
 	"github.com/memkit/repodex/internal/gitx"
 	"github.com/memkit/repodex/internal/hash"
 	"github.com/memkit/repodex/internal/ignore"
@@ -39,19 +40,9 @@ type StatusResponse struct {
 	Dirty         bool  `json:"dirty"`
 	ChangedFiles  int   `json:"changed_files"`
 
-	// Legacy git fields (prefer GitBaseHead/GitCurrentHead/GitChanged*).
-	GitRepo       bool   `json:"git_repo,omitempty"`       // Deprecated: use GitBaseHead/GitCurrentHead.
-	RepoHead      string `json:"repo_head,omitempty"`      // Deprecated: use GitBaseHead.
-	CurrentHead   string `json:"current_head,omitempty"`   // Deprecated: use GitCurrentHead.
-	WorktreeClean bool   `json:"worktree_clean,omitempty"` // Deprecated: use GitWorktreeClean.
-	HeadMatches   bool   `json:"head_matches,omitempty"`   // Deprecated: compare GitBaseHead vs GitCurrentHead.
-
 	// Git status diagnostics (useful for reminding to commit the index). Kept for backward compatibility.
 	GitDirtyPathCount   int  `json:"git_dirty_path_count,omitempty"`
 	GitDirtyRepodexOnly bool `json:"git_dirty_repodex_only,omitempty"`
-
-	SchemaVersion  int    `json:"schema_version,omitempty"`
-	RepodexVersion string `json:"repodex_version,omitempty"`
 
 	GitBaseHead         string   `json:"git_base_head,omitempty"`
 	GitCurrentHead      string   `json:"git_current_head,omitempty"`
@@ -66,73 +57,177 @@ type StatusResponse struct {
 
 // Run executes the CLI app and returns an exit code.
 func Run(args []string) int {
-	cmd, err := cli.Parse(args)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return 1
+	if req, handled, err := parseImplicitFetchArgs(args); handled {
+		if err != nil {
+			_, _ = fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		repoRoot, err := resolveRepoRoot(".")
+		if err != nil {
+			_, _ = fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		if err := runFetchRange(repoRoot, req); err != nil {
+			_, _ = fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		return 0
+	}
+	if len(args) == 0 {
+		if err := runVersion(); err != nil {
+			_, _ = fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		return 0
+	}
+	if req, handled, err := parseReadPathArgs(args); handled {
+		if err != nil {
+			_, _ = fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		repoRoot, err := resolveRepoRoot(".")
+		if err != nil {
+			_, _ = fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		if err := runReadPathMode(repoRoot, req); err != nil {
+			_, _ = fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		return 0
 	}
 
-	repoRoot, err := resolveRepoRoot(".")
+	cmd, err := cli.Parse(args)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		_, _ = fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
 
 	switch cmd.Action {
+	case "version":
+		if err := runVersion(); err != nil {
+			_, _ = fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		return 0
 	case "init":
+		repoRoot, err := resolveRepoRoot(".")
+		if err != nil {
+			_, _ = fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
 		if err := runInit(repoRoot, cmd.Force); err != nil {
-			fmt.Fprintln(os.Stderr, err)
+			_, _ = fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
 		return 0
 	case "status":
+		repoRoot, err := resolveRepoRoot(".")
+		if err != nil {
+			_, _ = fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
 		if err := runStatus(repoRoot, cmd.JSON); err != nil {
-			fmt.Fprintln(os.Stderr, err)
+			_, _ = fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
 		return 0
 	case "sync":
+		repoRoot, err := resolveRepoRoot(".")
+		if err != nil {
+			_, _ = fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
 		if err := runIndexSync(repoRoot); err != nil {
-			fmt.Fprintln(os.Stderr, err)
+			_, _ = fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
 		return 0
 	case "search":
-		if err := runSearch(repoRoot, cmd.Q, cmd.TopK); err != nil {
-			fmt.Fprintln(os.Stderr, err)
+		repoRoot, err := resolveRepoRoot(".")
+		if err != nil {
+			_, _ = fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		scope := !cmd.NoScope
+		if err := runSearch(repoRoot, cmd.Q, cmd.TopK, cmd.JSON, cmd.Score, cmd.NoFormat, cmd.Explain, scope, cmd.Color, cmd.FilterKind, cmd.WordsOnly, cmd.MatchCase, cmd.ExtFilter, cmd.ExtFilterProvided); err != nil {
+			_, _ = fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
 		return 0
 	case "fetch":
+		repoRoot, err := resolveRepoRoot(".")
+		if err != nil {
+			_, _ = fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
 		if err := runFetch(repoRoot, cmd.IDs, cmd.MaxLines); err != nil {
-			fmt.Fprintln(os.Stderr, err)
+			_, _ = fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		return 0
+	case "files":
+		repoRoot, err := resolveRepoRoot(".")
+		if err != nil {
+			_, _ = fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		if err := runFiles(repoRoot, cmd.FilesGlob, cmd.FilesExt, cmd.FilesExtProvided, cmd.FilesLimit); err != nil {
+			_, _ = fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		return 0
+	case "list":
+		if err := runList(cmd.Path); err != nil {
+			_, _ = fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		return 0
+	case "structure":
+		repoRoot, err := resolveRepoRoot(".")
+		if err != nil {
+			_, _ = fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		if err := runStructure(repoRoot, cmd.Path); err != nil {
+			_, _ = fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
 		return 0
 	case "index":
+		repoRoot, err := resolveRepoRoot(".")
+		if err != nil {
+			_, _ = fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
 		switch cmd.Subcommand {
 		case "sync":
 			if err := runIndexSync(repoRoot); err != nil {
-				fmt.Fprintln(os.Stderr, err)
+				_, _ = fmt.Fprintln(os.Stderr, err)
 				return 1
 			}
 			return 0
 		case "status":
 			if err := runStatus(repoRoot, cmd.JSON); err != nil {
-				fmt.Fprintln(os.Stderr, err)
+				_, _ = fmt.Fprintln(os.Stderr, err)
 				return 1
 			}
 			return 0
 		}
 	case "serve":
+		repoRoot, err := resolveRepoRoot(".")
+		if err != nil {
+			_, _ = fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
 		if cmd.Stdio {
 			if err := runServeStdio(repoRoot); err != nil {
-				fmt.Fprintln(os.Stderr, err)
+				_, _ = fmt.Fprintln(os.Stderr, err)
 				return 1
 			}
 			return 0
 		}
-		fmt.Fprintln(os.Stderr, "serve supports --stdio only")
+		_, _ = fmt.Fprintln(os.Stderr, "serve supports --stdio only")
 		return 1
 	}
 	return 1
@@ -140,15 +235,33 @@ func Run(args []string) int {
 
 func runInit(root string, force bool) error {
 	dir := store.Dir(root)
+	cfgPath := store.ConfigPath(root)
+	ignorePath := store.IgnorePath(root)
 	if !force {
-		if _, err := os.Stat(dir); err == nil {
-			return fmt.Errorf("%s already exists; rerun with --force to overwrite", dir)
-		} else if err != nil && !os.IsNotExist(err) {
+		if exists, err := fileExistsOk(dir); err != nil {
 			return err
+		} else if exists {
+			return fmt.Errorf("%s already exists; rerun with --force to overwrite", dir)
+		}
+		if exists, err := fileExistsOk(cfgPath); err != nil {
+			return err
+		} else if exists {
+			return fmt.Errorf("%s already exists; rerun with --force to overwrite", cfgPath)
+		}
+		if exists, err := fileExistsOk(ignorePath); err != nil {
+			return err
+		} else if exists {
+			return fmt.Errorf("%s already exists; rerun with --force to overwrite", ignorePath)
 		}
 	}
 	if force {
 		if err := os.RemoveAll(dir); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		if err := os.Remove(cfgPath); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		if err := os.Remove(ignorePath); err != nil && !os.IsNotExist(err) {
 			return err
 		}
 	}
@@ -156,25 +269,58 @@ func runInit(root string, force bool) error {
 		return err
 	}
 
-	cfg := config.DefaultConfig()
-	if err := config.Save(store.ConfigPath(root), cfg); err != nil {
+	defaults := config.DefaultRuntimeConfig()
+	profiles := []string{"ts_js"}
+	detected, err := profile.DetectProfiles(profile.DetectContext{Root: root})
+	if err != nil {
 		return err
 	}
-	if err := ignore.WriteDefaultIgnore(store.IgnorePath(root)); err != nil {
+	if len(detected.Profiles) > 0 {
+		profiles = make([]string, 0, len(detected.Profiles))
+		for _, p := range detected.Profiles {
+			profiles = append(profiles, p.ID())
+		}
+	}
+
+	userCfg := config.UserConfig{Profiles: profiles}
+	if err := config.SaveUserConfig(cfgPath, userCfg); err != nil {
+		return err
+	}
+
+	resolved, err := profile.ResolveProfiles(profiles)
+	if err != nil {
+		return err
+	}
+	ignorePatterns := append([]string{}, profile.GlobalScanIgnore()...)
+	for _, p := range resolved {
+		if rules := p.Rules(); len(rules.ScanIgnore) > 0 {
+			ignorePatterns = append(ignorePatterns, rules.ScanIgnore...)
+		}
+	}
+	if err := ignore.WriteIgnore(ignorePath, ignorePatterns); err != nil {
 		return err
 	}
 
 	repoHead := currentRepoHead(root)
-	cfgBytes, err := os.ReadFile(store.ConfigPath(root))
+	cfg, profiles, err := config.ApplyOverrides(defaults, userCfg)
 	if err != nil {
 		return err
 	}
-	rules, err := profile.BuildEffectiveRules(root, cfg)
+	rules, err := profile.BuildEffectiveRules(root, profiles, cfg)
 	if err != nil {
 		return err
 	}
-	cfgHash := combinedConfigHash(cfgBytes, rules.RulesHash)
-	meta := store.NewMeta(cfg.IndexVersion, 0, 0, 0, cfgHash, repoHead)
+	cfgHash, err := combinedConfigHash(cfg, rules.RulesHash)
+	if err != nil {
+		return err
+	}
+	meta := store.NewMeta(config.IndexVersion, 0, 0, 0, cfgHash, repoHead)
+	meta.Cache = &store.CacheMeta{
+		CacheVersion:  cachex.CacheVersion,
+		SchemaVersion: store.SchemaVersion,
+		ConfigHash:    cfgHash,
+		Profiles:      append([]string(nil), profiles...),
+	}
 	if err := store.SaveMeta(store.MetaPath(root), meta); err != nil {
 		return err
 	}
@@ -210,7 +356,11 @@ func precomputedFromCache(entry cachex.CacheEntry) (index.PrecomputedFile, error
 	}, nil
 }
 
-func buildCacheEntry(ref scan.FileRef, plugin lang.LanguagePlugin, cfg config.Config, tokenCfg config.TokenizationConfig) (index.PrecomputedFile, cachex.CacheEntry, error) {
+func buildCacheEntry(ref scan.FileRef, plugins []lang.LanguagePlugin, extMap map[string]lang.LanguagePlugin, cfg config.Config, tokenCfg config.TokenizationConfig) (index.PrecomputedFile, cachex.CacheEntry, error) {
+	plugin, ok := lang.SelectPlugin(plugins, extMap, ref.RelPath)
+	if !ok {
+		return index.PrecomputedFile{}, cachex.CacheEntry{}, fmt.Errorf("no plugin matches %s", ref.RelPath)
+	}
 	content, err := os.ReadFile(ref.AbsPath)
 	if err != nil {
 		return index.PrecomputedFile{}, cachex.CacheEntry{}, err
@@ -308,20 +458,28 @@ func runIndexSync(root string) error {
 	}
 
 	cfgPath := store.ConfigPath(root)
-	cfg, cfgBytes, err := config.Load(cfgPath)
+	userCfg, _, err := config.LoadUserConfig(cfgPath)
 	if err != nil {
 		return err
 	}
-	rules, err := profile.BuildEffectiveRules(root, cfg)
+	cfg, profiles, err := config.ApplyOverrides(config.DefaultRuntimeConfig(), userCfg)
 	if err != nil {
 		return err
 	}
-	cfgHash := combinedConfigHash(cfgBytes, rules.RulesHash)
+	rules, err := profile.BuildEffectiveRules(root, profiles, cfg)
+	if err != nil {
+		return err
+	}
+	cfgHash, err := combinedConfigHash(cfg, rules.RulesHash)
+	if err != nil {
+		return err
+	}
 
-	plugin, err := factory.FromProjectType(cfg.ProjectType)
-	if err != nil {
-		return err
+	plugins := factory.PluginsForProfiles(profiles)
+	if len(plugins) == 0 {
+		return fmt.Errorf("no language plugins available for profiles: %v", profiles)
 	}
+	extMap := factory.ExtensionMapForProfiles(profiles)
 
 	changedSet := make(map[string]struct{})
 	fullRebuild := true
@@ -341,8 +499,8 @@ func runIndexSync(root string) error {
 	}
 
 	purged, err := cachex.EnsureMeta(root, cachex.Meta{
-		ConfigHash:  cfgHash,
-		ProjectType: cfg.ProjectType,
+		ConfigHash: cfgHash,
+		Profiles:   append([]string(nil), profiles...),
 	})
 	if err != nil {
 		return err
@@ -351,7 +509,7 @@ func runIndexSync(root string) error {
 		fullRebuild = true
 	}
 
-	refs, err := scan.WalkRefs(root, cfg, rules)
+	refs, err := scan.WalkRefs(root, rules)
 	if err != nil {
 		return err
 	}
@@ -377,7 +535,7 @@ func runIndexSync(root string) error {
 			}
 		}
 
-		file, cacheEntry, err := buildCacheEntry(ref, plugin, cfg, rules.TokenConfig)
+		file, cacheEntry, err := buildCacheEntry(ref, plugins, extMap, cfg, rules.TokenConfig)
 		if err != nil {
 			return err
 		}
@@ -397,7 +555,13 @@ func runIndexSync(root string) error {
 	}
 
 	repoHead := currentRepoHead(root)
-	meta := store.NewMeta(cfg.IndexVersion, len(fileEntries), len(chunkEntries), len(postings), cfgHash, repoHead)
+	meta := store.NewMeta(config.IndexVersion, len(fileEntries), len(chunkEntries), len(postings), cfgHash, repoHead)
+	meta.Cache = &store.CacheMeta{
+		CacheVersion:  cachex.CacheVersion,
+		SchemaVersion: store.SchemaVersion,
+		ConfigHash:    cfgHash,
+		Profiles:      append([]string(nil), profiles...),
+	}
 	if err := store.SaveMeta(store.MetaPath(root), meta); err != nil {
 		return err
 	}
@@ -417,16 +581,27 @@ func outputStatus(resp StatusResponse, jsonOut bool) error {
 		enc := json.NewEncoder(os.Stdout)
 		return enc.Encode(resp)
 	}
-	fmt.Printf("Indexed: %v\nDirty: %v\nChanged files: %d\n", resp.Indexed, resp.Dirty, resp.ChangedFiles)
-	if resp.GitRepo && !resp.WorktreeClean && resp.GitDirtyRepodexOnly {
-		fmt.Printf("Git: working tree dirty due to .repodex only (commit index artifacts if you rely on portable index)\n")
-	} else if resp.GitRepo && !resp.WorktreeClean {
-		fmt.Printf("Git: working tree dirty (%d paths)\n", resp.GitDirtyPathCount)
+	if _, err := fmt.Printf("Indexed: %v\nDirty: %v\nChanged files: %d\n",
+		resp.Indexed, resp.Dirty, resp.ChangedFiles); err != nil {
+		return err
+	}
+	if !resp.GitWorktreeClean && resp.GitDirtyRepodexOnly {
+		if _, err := fmt.Printf("Git: working tree dirty due to .repodex only (commit index artifacts if you rely on portable index)\n"); err != nil {
+			return err
+		}
+	} else if !resp.GitWorktreeClean {
+		if _, err := fmt.Printf("Git: working tree dirty (%d paths)\n", resp.GitDirtyPathCount); err != nil {
+			return err
+		}
 	}
 	if resp.SyncPlan != nil {
-		fmt.Printf("Sync plan: mode=%s, why=%s\n", resp.SyncPlan.Mode, resp.SyncPlan.Why)
+		if _, err := fmt.Printf("Sync plan: mode=%s, why=%s\n", resp.SyncPlan.Mode, resp.SyncPlan.Why); err != nil {
+			return err
+		}
 		if resp.SyncPlan.Why == statusx.WhyGitChangedNonIndexable && resp.GitDirtyRepodexOnly {
-			fmt.Printf("Note: repo dirty only due to .repodex; commit index artifacts for portability.\n")
+			if _, err := fmt.Printf("Note: repo dirty only due to .repodex; commit index artifacts for portability.\n"); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
@@ -487,7 +662,20 @@ func computeStatusResolved(root string) (StatusResponse, error) {
 				meta = loaded
 			}
 		}
-		gitInfo := statusx.CollectGitInfo(root, meta.RepoHead)
+		userCfg, _, err := config.LoadUserConfig(cfgPath)
+		if err != nil {
+			return StatusResponse{}, err
+		}
+		cfg, profiles, err := config.ApplyOverrides(config.DefaultRuntimeConfig(), userCfg)
+		if err != nil {
+			return StatusResponse{}, err
+		}
+		rules, err := profile.BuildEffectiveRules(root, profiles, cfg)
+		if err != nil {
+			return StatusResponse{}, err
+		}
+
+		gitInfo := statusx.CollectGitInfo(root, meta.RepoHead, rules.IncludeExt)
 		if !gitInfo.Repo {
 			return StatusResponse{}, fmt.Errorf("repodex requires a git repository")
 		}
@@ -522,33 +710,38 @@ func computeStatusResolved(root string) (StatusResponse, error) {
 		return StatusResponse{}, err
 	}
 
-	gitInfo := statusx.CollectGitInfo(root, meta.RepoHead)
+	userCfg, _, err := config.LoadUserConfig(cfgPath)
+	if err != nil {
+		return StatusResponse{}, err
+	}
+	cfg, profiles, err := config.ApplyOverrides(config.DefaultRuntimeConfig(), userCfg)
+	if err != nil {
+		return StatusResponse{}, err
+	}
+	rules, err := profile.BuildEffectiveRules(root, profiles, cfg)
+	if err != nil {
+		return StatusResponse{}, err
+	}
+	cfgHash, err := combinedConfigHash(cfg, rules.RulesHash)
+	if err != nil {
+		return StatusResponse{}, err
+	}
+
+	gitInfo := statusx.CollectGitInfo(root, meta.RepoHead, rules.IncludeExt)
 	if !gitInfo.Repo {
 		return StatusResponse{}, fmt.Errorf("repodex requires a git repository")
 	}
 
-	cfg, cfgBytes, err := config.Load(cfgPath)
-	if err != nil {
-		return StatusResponse{}, err
-	}
-	rules, err := profile.BuildEffectiveRules(root, cfg)
-	if err != nil {
-		return StatusResponse{}, err
-	}
-	cfgHash := combinedConfigHash(cfgBytes, rules.RulesHash)
-
 	plan := statusx.BuildSyncPlan(meta, cfgHash, gitInfo)
 
 	resp := StatusResponse{
-		Indexed:        true,
-		IndexedAtUnix:  meta.IndexedAtUnix,
-		FileCount:      meta.FileCount,
-		ChunkCount:     meta.ChunkCount,
-		TermCount:      meta.TermCount,
-		Dirty:          plan.Mode != statusx.ModeNoop,
-		ChangedFiles:   plan.ChangedPathCount,
-		SchemaVersion:  meta.SchemaVersion,
-		RepodexVersion: meta.RepodexVersion,
+		Indexed:       true,
+		IndexedAtUnix: meta.IndexedAtUnix,
+		FileCount:     meta.FileCount,
+		ChunkCount:    meta.ChunkCount,
+		TermCount:     meta.TermCount,
+		Dirty:         plan.Mode != statusx.ModeNoop,
+		ChangedFiles:  plan.ChangedPathCount,
 	}
 	applyGitInfo(&resp, gitInfo)
 	resp.SyncPlan = plan
@@ -556,11 +749,6 @@ func computeStatusResolved(root string) (StatusResponse, error) {
 }
 
 func applyGitInfo(resp *StatusResponse, info statusx.GitInfo) {
-	resp.GitRepo = info.Repo
-	resp.RepoHead = info.BaseHead
-	resp.CurrentHead = info.CurrentHead
-	resp.WorktreeClean = info.WorktreeClean
-	resp.HeadMatches = info.Repo && info.BaseHead != "" && info.CurrentHead != "" && info.BaseHead == info.CurrentHead
 	resp.GitDirtyPathCount = info.DirtyPathCount
 	resp.GitDirtyRepodexOnly = info.DirtyRepodexOnly
 	resp.GitBaseHead = info.BaseHead
@@ -579,12 +767,23 @@ func applyGitInfo(resp *StatusResponse, info statusx.GitInfo) {
 	}
 }
 
-func combinedConfigHash(cfgBytes []byte, rulesHash uint64) uint64 {
-	buf := make([]byte, 8)
-	binary.LittleEndian.PutUint64(buf, rulesHash)
-	payload := append([]byte{}, cfgBytes...)
-	payload = append(payload, buf...)
-	return hash.Sum64(payload)
+func combinedConfigHash(cfg config.Config, rulesHash uint64) (uint64, error) {
+	state := struct {
+		Chunk     config.ChunkingConfig
+		Scan      config.ScanConfig
+		Limits    config.LimitsConfig
+		RulesHash uint64
+	}{
+		Chunk:     cfg.Chunk,
+		Scan:      cfg.Scan,
+		Limits:    cfg.Limits,
+		RulesHash: rulesHash,
+	}
+	bytes, err := json.Marshal(state)
+	if err != nil {
+		return 0, err
+	}
+	return hash.Sum64(bytes), nil
 }
 
 func runServeStdio(root string) error {
@@ -600,16 +799,114 @@ func runServeStdio(root string) error {
 	return serve.ServeStdio(root, statusFn, syncFn)
 }
 
-func runSearch(root string, q string, topK int) error {
+func runSearch(root string, q string, topK int, jsonOut bool, showScore bool, noFormat bool, explain bool, scope bool, color string, filterKind string, wordsOnly bool, matchCase bool, extFilter string, extFilterProvided bool) error {
 	if q == "" {
 		return fmt.Errorf("query cannot be empty")
 	}
-	results, err := search.Search(root, q, search.Options{TopK: topK})
+	if topK <= 0 {
+		topK = 5 // default top_k value
+	}
+	opts := search.Options{TopK: topK, Scope: scope, FilterKind: filterKind, WordsOnly: wordsOnly, MatchCase: matchCase}
+	var spec search.ExtFilterSpec
+	if extFilterProvided {
+		parsed, err := search.ParseExtFilter(extFilter)
+		if err != nil {
+			return fmt.Errorf("invalid ext filter: %v", err)
+		}
+		spec = parsed
+		opts.ExtFilter = &spec
+	}
+	report, err := search.SearchMixed(root, q, opts)
 	if err != nil {
 		return err
 	}
-	enc := json.NewEncoder(os.Stdout)
-	return enc.Encode(results)
+	if jsonOut {
+		enc := json.NewEncoder(os.Stdout)
+		return enc.Encode(report.Results)
+	}
+	extLabel := "default"
+	if extFilterProvided {
+		if len(spec.Only) > 0 {
+			extLabel = strings.Join(sortedKeys(spec.Only), ",")
+		} else {
+			trimmed := strings.TrimSpace(extFilter)
+			if trimmed != "" {
+				extLabel = trimmed
+			}
+		}
+	}
+	headerTopK := topK
+	if headerTopK > 20 {
+		headerTopK = 20
+	}
+	headerHits, headerOcc := format.SummarizeSearchResults(report.Results, format.SearchOptions{
+		Scope: scope,
+		TopK:  headerTopK,
+	})
+	header := fmt.Sprintf(">hits=%d topk=%d", headerHits, headerTopK)
+	if headerOcc > headerHits {
+		header += fmt.Sprintf(" occ=%d", headerOcc)
+	}
+	if extFilterProvided {
+		header += fmt.Sprintf(" ext=%s", extLabel)
+	}
+	flags := make([]string, 0, 4)
+	if filterKind == "dec" {
+		flags = append(flags, "dec")
+	}
+	if filterKind == "use" {
+		flags = append(flags, "use")
+	}
+	if wordsOnly {
+		flags = append(flags, "w")
+	}
+	if matchCase {
+		flags = append(flags, "cc")
+	}
+	if len(flags) > 0 {
+		header += " | " + strings.Join(flags, " ")
+	}
+	if _, err := fmt.Fprintln(os.Stdout, header); err != nil {
+		return err
+	}
+	if showScore {
+		search.RoundScores(report.Results)
+	}
+	colorMode, err := format.ParseColorMode(color)
+	if err != nil {
+		return err
+	}
+	noColor := os.Getenv("NO_COLOR") != ""
+	termDumb := strings.EqualFold(os.Getenv("TERM"), "dumb")
+	colorPolicy := format.ResolveColorPolicy(colorMode, noFormat, jsonOut, isTerminal(os.Stdout), noColor, termDumb)
+	return format.WriteSearchCompact(os.Stdout, report.Results, format.SearchOptions{
+		NoFormat:    noFormat,
+		WithScore:   showScore,
+		Explain:     explain,
+		Scope:       scope,
+		TopK:        headerTopK,
+		ColorPolicy: colorPolicy,
+	})
+}
+
+func sortedKeys(values map[string]struct{}) []string {
+	keys := make([]string, 0, len(values))
+	for key := range values {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	return keys
+}
+
+func isTerminal(f *os.File) bool {
+	if f == nil {
+		return false
+	}
+	info, err := f.Stat()
+	if err != nil {
+		return false
+	}
+	return info.Mode()&os.ModeCharDevice != 0
 }
 
 func runFetch(root string, ids []uint32, maxLines int) error {
@@ -622,6 +919,29 @@ func runFetch(root string, ids []uint32, maxLines int) error {
 	}
 	enc := json.NewEncoder(os.Stdout)
 	return enc.Encode(results)
+}
+
+func runVersion() error {
+	info := buildinfo.Read()
+	version := info.Version
+	if version == "" {
+		version = "unknown"
+	}
+	buildTime := info.BuildTime
+	if buildTime == "" {
+		buildTime = info.VcsTime
+	}
+	if buildTime == "" {
+		buildTime = "unknown"
+	}
+	commit := info.Commit
+	if commit == "" {
+		commit = "unknown"
+	}
+	if _, err := fmt.Printf("Version: %s\nBuild time: %s\nCommit: %s\n", version, buildTime, commit); err != nil {
+		return err
+	}
+	return nil
 }
 
 func currentRepoHead(root string) string {

@@ -1,0 +1,271 @@
+package app
+
+import (
+	"fmt"
+	"os"
+	"strings"
+	"testing"
+)
+
+func TestRunReadPathModePreviewDefault(t *testing.T) {
+	root := t.TempDir()
+	path := "sample.txt"
+	writeLineFile(t, root, path, 211)
+
+	req := readPathRequest{
+		Path: path,
+		Mode: readPathPreview,
+		Head: 100,
+		Tail: 100,
+	}
+	out, err := captureStdout(t, func() error {
+		return runReadPathMode(root, req)
+	})
+	if err != nil {
+		t.Fatalf("run read path: %v", err)
+	}
+
+	var expected strings.Builder
+	writeBuilder(t, &expected, ">lines=211 out=1-100,112-211 next=p:2\n")
+	appendExpectedLines(t, &expected, 1, 100)
+	writeBuilder(t, &expected, "… +11 lines …\n")
+	appendExpectedLines(t, &expected, 112, 211)
+	if out != expected.String() {
+		t.Fatalf("unexpected output: %q", out)
+	}
+}
+
+func TestRunReadPathModePreviewPagingMiddleOnly(t *testing.T) {
+	root := t.TempDir()
+	path := "sample.txt"
+	writeLineFile(t, root, path, 211)
+
+	req := readPathRequest{
+		Path:    path,
+		Mode:    readPathPreview,
+		Head:    100,
+		Tail:    100,
+		Page:    1,
+		PageSet: true,
+	}
+	out, err := captureStdout(t, func() error {
+		return runReadPathMode(root, req)
+	})
+	if err != nil {
+		t.Fatalf("run read path: %v", err)
+	}
+
+	var expected strings.Builder
+	writeBuilder(t, &expected, ">lines=211 out=101-111\n")
+	writeBuilder(t, &expected, "… +100 lines …\n")
+	appendExpectedLines(t, &expected, 101, 111)
+	writeBuilder(t, &expected, "… +100 lines …\n")
+	if out != expected.String() {
+		t.Fatalf("unexpected output: %q", out)
+	}
+}
+
+func TestRunReadPathModePreviewPagingEmpty(t *testing.T) {
+	root := t.TempDir()
+	path := "sample.txt"
+	writeLineFile(t, root, path, 211)
+
+	req := readPathRequest{
+		Path:    path,
+		Mode:    readPathPreview,
+		Head:    100,
+		Tail:    100,
+		Page:    2,
+		PageSet: true,
+	}
+	out, err := captureStdout(t, func() error {
+		return runReadPathMode(root, req)
+	})
+	if err != nil {
+		t.Fatalf("run read path: %v", err)
+	}
+
+	expected := ">lines=211 out=0-0\n"
+	if out != expected {
+		t.Fatalf("unexpected output: %q", out)
+	}
+}
+
+func TestRunReadPathModePreviewPagingLarge(t *testing.T) {
+	root := t.TempDir()
+	path := "sample.txt"
+	writeLineFile(t, root, path, 600)
+
+	req := readPathRequest{
+		Path:    path,
+		Mode:    readPathPreview,
+		Head:    100,
+		Tail:    100,
+		Page:    1,
+		PageSet: true,
+	}
+	out, err := captureStdout(t, func() error {
+		return runReadPathMode(root, req)
+	})
+	if err != nil {
+		t.Fatalf("run read path: %v", err)
+	}
+
+	var expected strings.Builder
+	writeBuilder(t, &expected, ">lines=600 out=101-500 next=p:3\n")
+	writeBuilder(t, &expected, "… +100 lines …\n")
+	appendExpectedLines(t, &expected, 101, 500)
+	writeBuilder(t, &expected, "… +100 lines …\n")
+	if out != expected.String() {
+		t.Fatalf("unexpected output: %q", out)
+	}
+}
+
+func TestRunReadPathModePreviewOverlap(t *testing.T) {
+	root := t.TempDir()
+	path := "sample.txt"
+	writeLineFile(t, root, path, 180)
+
+	req := readPathRequest{
+		Path: path,
+		Mode: readPathPreview,
+		Head: 100,
+		Tail: 100,
+	}
+	out, err := captureStdout(t, func() error {
+		return runReadPathMode(root, req)
+	})
+	if err != nil {
+		t.Fatalf("run read path: %v", err)
+	}
+
+	var expected strings.Builder
+	writeBuilder(t, &expected, ">lines=180 out=1-180\n")
+	appendExpectedLines(t, &expected, 1, 180)
+	if out != expected.String() {
+		t.Fatalf("unexpected output: %q", out)
+	}
+}
+
+func TestRunReadPathModeHeadOnly(t *testing.T) {
+	root := t.TempDir()
+	path := "sample.txt"
+	writeLineFile(t, root, path, 180)
+
+	req := readPathRequest{
+		Path: path,
+		Mode: readPathHeadOnly,
+		Head: 50,
+	}
+	out, err := captureStdout(t, func() error {
+		return runReadPathMode(root, req)
+	})
+	if err != nil {
+		t.Fatalf("run read path: %v", err)
+	}
+
+	var expected strings.Builder
+	writeBuilder(t, &expected, ">lines=180 out=1-50\n")
+	appendExpectedLines(t, &expected, 1, 50)
+	if out != expected.String() {
+		t.Fatalf("unexpected output: %q", out)
+	}
+}
+
+func TestRunReadPathModeTailOnly(t *testing.T) {
+	root := t.TempDir()
+	path := "sample.txt"
+	writeLineFile(t, root, path, 180)
+
+	req := readPathRequest{
+		Path: path,
+		Mode: readPathTailOnly,
+		Tail: 50,
+	}
+	out, err := captureStdout(t, func() error {
+		return runReadPathMode(root, req)
+	})
+	if err != nil {
+		t.Fatalf("run read path: %v", err)
+	}
+
+	var expected strings.Builder
+	writeBuilder(t, &expected, ">lines=180 out=131-180\n")
+	appendExpectedLines(t, &expected, 131, 180)
+	if out != expected.String() {
+		t.Fatalf("unexpected output: %q", out)
+	}
+}
+
+func TestRunReadPathModePreviewPageOneAlias(t *testing.T) {
+	root := t.TempDir()
+	path := "sample.txt"
+	writeLineFile(t, root, path, 211)
+
+	baseReq := readPathRequest{
+		Path: path,
+		Mode: readPathPreview,
+		Head: 100,
+		Tail: 100,
+	}
+	baseOut, err := captureStdout(t, func() error {
+		return runReadPathMode(root, baseReq)
+	})
+	if err != nil {
+		t.Fatalf("run read path: %v", err)
+	}
+
+	req, handled, err := parseReadPathArgsWithRoot(root, []string{path, "p:1"})
+	if err != nil {
+		t.Fatalf("parse read args: %v", err)
+	}
+	if !handled {
+		t.Fatalf("expected path read args to be handled")
+	}
+	pageOut, err := captureStdout(t, func() error {
+		return runReadPathMode(root, req)
+	})
+	if err != nil {
+		t.Fatalf("run read path: %v", err)
+	}
+	if pageOut != baseOut {
+		t.Fatalf("expected p:1 output to match default preview")
+	}
+}
+
+func TestParseReadPathArgsRangeSafety(t *testing.T) {
+	root := t.TempDir()
+	_, handled, err := parseReadPathArgsWithRoot(root, []string{"1-50", "sample.txt"})
+	if err != nil {
+		t.Fatalf("parse read args: %v", err)
+	}
+	if handled {
+		t.Fatalf("expected range-first fetch to skip path read mode")
+	}
+}
+
+func writeLineFile(t *testing.T, root, path string, total int) {
+	t.Helper()
+	lines := make([]string, 0, total)
+	for i := 1; i <= total; i++ {
+		lines = append(lines, fmt.Sprintf("line%d", i))
+	}
+	content := strings.Join(lines, "\n") + "\n"
+	if err := os.WriteFile(pathJoin(root, path), []byte(content), 0o644); err != nil {
+		t.Fatalf("write file: %v", err)
+	}
+}
+
+func appendExpectedLines(t *testing.T, builder *strings.Builder, start int, end int) {
+	t.Helper()
+	for i := start; i <= end; i++ {
+		writeBuilder(t, builder, "%d:line%d\n", i, i)
+	}
+}
+
+func writeBuilder(t *testing.T, builder *strings.Builder, format string, args ...any) {
+	t.Helper()
+	if _, err := fmt.Fprintf(builder, format, args...); err != nil {
+		t.Fatalf("write expected: %v", err)
+	}
+}

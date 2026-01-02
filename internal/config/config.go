@@ -2,19 +2,17 @@ package config
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
+	"strings"
 )
 
 // Config holds the root configuration for Repodex.
 type Config struct {
-	IndexVersion int                `json:"IndexVersion"`
-	ProjectType  string             `json:"ProjectType"`
-	IncludeExt   []string           `json:"IncludeExt"`
-	ExcludeDirs  []string           `json:"ExcludeDirs"`
-	Scan         ScanConfig         `json:"Scan"`
-	Chunk        ChunkingConfig     `json:"Chunk"`
-	Token        TokenizationConfig `json:"Token"`
-	Limits       LimitsConfig       `json:"Limits"`
+	Scan   ScanConfig
+	Chunk  ChunkingConfig
+	Token  TokenizationConfig
+	Limits LimitsConfig
 }
 
 // ChunkingConfig configures how files are chunked.
@@ -47,13 +45,36 @@ type LimitsConfig struct {
 	MaxSnippetBytes int `json:"MaxSnippetBytes"`
 }
 
-// DefaultConfig returns a Config populated with defaults.
-func DefaultConfig() Config {
+const IndexVersion = 1
+
+// UserConfig holds user overrides stored on disk.
+type UserConfig struct {
+	Profiles []string             `json:"profiles"`
+	Scan     *UserScanOverrides   `json:"scan,omitempty"`
+	Chunk    *UserChunkOverrides  `json:"chunk,omitempty"`
+	Limits   *UserLimitsOverrides `json:"limits,omitempty"`
+}
+
+// UserChunkOverrides describes chunking overrides for user config.
+type UserChunkOverrides struct {
+	MaxLines      *int `json:"maxLines,omitempty"`
+	OverlapLines  *int `json:"overlapLines,omitempty"`
+	MinChunkLines *int `json:"minChunkLines,omitempty"`
+}
+
+// UserScanOverrides describes scan overrides for user config.
+type UserScanOverrides struct {
+	MaxTextFileSizeBytes *int64 `json:"maxTextFileSizeBytes,omitempty"`
+}
+
+// UserLimitsOverrides describes output limit overrides for user config.
+type UserLimitsOverrides struct {
+	MaxSnippetBytes *int `json:"maxSnippetBytes,omitempty"`
+}
+
+// DefaultRuntimeConfig returns a Config populated with defaults.
+func DefaultRuntimeConfig() Config {
 	return Config{
-		IndexVersion: 1,
-		ProjectType:  "ts",
-		IncludeExt:   []string{".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"},
-		ExcludeDirs:  []string{"node_modules", "dist", "build", ".next", "coverage", ".git", "out"},
 		Scan: ScanConfig{
 			MaxTextFileSizeBytes: 1024 * 1024,
 		},
@@ -88,8 +109,8 @@ func defaultStopWords() []string {
 	}
 }
 
-// Save writes the config to the provided path in JSON format.
-func Save(path string, cfg Config) error {
+// SaveUserConfig writes the user config to disk.
+func SaveUserConfig(path string, cfg UserConfig) error {
 	data, err := json.MarshalIndent(cfg, "", "  ")
 	if err != nil {
 		return err
@@ -97,9 +118,9 @@ func Save(path string, cfg Config) error {
 	return os.WriteFile(path, data, 0o644)
 }
 
-// Load reads a Config from disk and returns the parsed config along with the raw bytes.
-func Load(path string) (Config, []byte, error) {
-	var cfg Config
+// LoadUserConfig reads a user config from disk and returns the parsed config along with raw bytes.
+func LoadUserConfig(path string) (UserConfig, []byte, error) {
+	var cfg UserConfig
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return cfg, nil, err
@@ -107,13 +128,52 @@ func Load(path string) (Config, []byte, error) {
 	if err := json.Unmarshal(data, &cfg); err != nil {
 		return cfg, nil, err
 	}
-	applyDefaults(&cfg)
 	return cfg, data, nil
 }
 
-// applyDefaults fills in any missing fields introduced in newer versions.
-func applyDefaults(cfg *Config) {
-	if cfg.Scan.MaxTextFileSizeBytes == 0 {
-		cfg.Scan.MaxTextFileSizeBytes = 1024 * 1024
+// ApplyOverrides merges a user config into runtime defaults.
+func ApplyOverrides(defaults Config, user UserConfig) (Config, []string, error) {
+	profiles := sanitizeProfiles(user.Profiles)
+	if len(profiles) == 0 {
+		return Config{}, nil, fmt.Errorf("profiles are required in .repodex.json")
 	}
+	cfg := defaults
+	if user.Scan != nil && user.Scan.MaxTextFileSizeBytes != nil {
+		cfg.Scan.MaxTextFileSizeBytes = *user.Scan.MaxTextFileSizeBytes
+	}
+	if user.Chunk != nil {
+		if user.Chunk.MaxLines != nil {
+			cfg.Chunk.MaxLines = *user.Chunk.MaxLines
+		}
+		if user.Chunk.OverlapLines != nil {
+			cfg.Chunk.OverlapLines = *user.Chunk.OverlapLines
+		}
+		if user.Chunk.MinChunkLines != nil {
+			cfg.Chunk.MinChunkLines = *user.Chunk.MinChunkLines
+		}
+	}
+	if user.Limits != nil && user.Limits.MaxSnippetBytes != nil {
+		cfg.Limits.MaxSnippetBytes = *user.Limits.MaxSnippetBytes
+	}
+	return cfg, profiles, nil
+}
+
+func sanitizeProfiles(values []string) []string {
+	if len(values) == 0 {
+		return nil
+	}
+	seen := make(map[string]struct{}, len(values))
+	out := make([]string, 0, len(values))
+	for _, v := range values {
+		trimmed := strings.TrimSpace(v)
+		if trimmed == "" {
+			continue
+		}
+		if _, ok := seen[trimmed]; ok {
+			continue
+		}
+		seen[trimmed] = struct{}{}
+		out = append(out, trimmed)
+	}
+	return out
 }

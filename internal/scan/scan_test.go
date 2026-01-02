@@ -10,6 +10,7 @@ import (
 
 	"github.com/memkit/repodex/internal/config"
 	"github.com/memkit/repodex/internal/index"
+	"github.com/memkit/repodex/internal/lang"
 	"github.com/memkit/repodex/internal/lang/ts"
 	"github.com/memkit/repodex/internal/profile"
 	"github.com/memkit/repodex/internal/scan"
@@ -33,27 +34,25 @@ func TestIndexingIsDeterministicAcrossRuns(t *testing.T) {
 		}
 	}
 
-	cfg := config.Config{
-		IncludeExt: []string{".ts"},
-		Chunk:      config.ChunkingConfig{MaxLines: 1, OverlapLines: 0, MinChunkLines: 1},
-		Token: config.TokenizationConfig{
-			MinTokenLen:            1,
-			MaxTokenLen:            64,
-			DropHexLen:             16,
-			TokenizeStringLiterals: true,
-			MaxFileBytesCode:       1024,
-		},
-		Scan:   config.ScanConfig{MaxTextFileSizeBytes: 2048},
-		Limits: config.LimitsConfig{MaxSnippetBytes: 200},
+	cfg := config.DefaultRuntimeConfig()
+	cfg.Chunk = config.ChunkingConfig{MaxLines: 1, OverlapLines: 0, MinChunkLines: 1}
+	cfg.Token = config.TokenizationConfig{
+		MinTokenLen:            1,
+		MaxTokenLen:            64,
+		DropHexLen:             16,
+		TokenizeStringLiterals: true,
+		MaxFileBytesCode:       1024,
 	}
+	cfg.Scan = config.ScanConfig{MaxTextFileSizeBytes: 2048}
+	cfg.Limits = config.LimitsConfig{MaxSnippetBytes: 200}
 
-	rules, err := profile.BuildEffectiveRules(root, cfg)
+	rules, err := profile.BuildEffectiveRules(root, []string{"ts_js", "node"}, cfg)
 	if err != nil {
 		t.Fatalf("rules: %v", err)
 	}
 	cfg.Token = rules.TokenConfig
 
-	firstScan, err := scan.Walk(root, cfg, rules)
+	firstScan, err := scan.Walk(root, rules)
 	if err != nil {
 		t.Fatalf("first walk: %v", err)
 	}
@@ -62,7 +61,7 @@ func TestIndexingIsDeterministicAcrossRuns(t *testing.T) {
 			t.Fatalf("unexpected map artifact indexed: %s", f.Path)
 		}
 	}
-	secondScan, err := scan.Walk(root, cfg, rules)
+	secondScan, err := scan.Walk(root, rules)
 	if err != nil {
 		t.Fatalf("second walk: %v", err)
 	}
@@ -75,12 +74,12 @@ func TestIndexingIsDeterministicAcrossRuns(t *testing.T) {
 		shuffled[i], shuffled[j] = shuffled[j], shuffled[i]
 	})
 
-	plugin := ts.TSPlugin{}
-	files1, chunks1, postings1, err := index.Build(firstScan, plugin, cfg)
+	plugins := []lang.LanguagePlugin{ts.TSPlugin{}}
+	files1, chunks1, postings1, err := index.Build(firstScan, plugins, nil, cfg)
 	if err != nil {
 		t.Fatalf("build from first scan: %v", err)
 	}
-	files2, chunks2, postings2, err := index.Build(shuffled, plugin, cfg)
+	files2, chunks2, postings2, err := index.Build(shuffled, plugins, nil, cfg)
 	if err != nil {
 		t.Fatalf("build from shuffled scan: %v", err)
 	}

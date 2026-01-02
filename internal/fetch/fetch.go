@@ -166,6 +166,15 @@ func resolvePath(rootReal string, chunkPath string) (string, error) {
 	return fullReal, nil
 }
 
+// ResolvePath resolves a repository-relative path while preventing path traversal.
+func ResolvePath(root string, path string) (string, error) {
+	rootReal, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return "", fmt.Errorf("resolve root: %w", err)
+	}
+	return resolvePath(rootReal, path)
+}
+
 func hasDotDotSegment(p string) bool {
 	// Treat both '/' and '\' as separators so we can reliably detect traversal
 	// attempts regardless of platform or client path formatting.

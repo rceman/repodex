@@ -50,6 +50,7 @@ func (t Tokenizer) WithPath(path string, chunkText string) []string {
 // Text tokenizes the provided text according to the tokenizer configuration.
 func (t Tokenizer) Text(text string) []string {
 	raw := t.scan(text, t.cfg.TokenizeStringLiterals)
+	raw = append(raw, scanDottedComposites(text, t.cfg.TokenizeStringLiterals, nil)...)
 	return t.normalize(raw)
 }
 
@@ -63,6 +64,7 @@ func (t Tokenizer) TextWithState(text string, st *StringScanState) []string {
 	if st == nil {
 		st = &StringScanState{}
 	}
+	stateCopy := *st
 	var tokens []string
 	var buf []rune
 	flush := func() {
@@ -103,6 +105,7 @@ func (t Tokenizer) TextWithState(text string, st *StringScanState) []string {
 		flush()
 	}
 	flush()
+	tokens = append(tokens, scanDottedComposites(text, false, &stateCopy)...)
 	return t.normalize(expandTokens(tokens))
 }
 
@@ -200,6 +203,118 @@ func expandTokens(tokens []string) []string {
 		expanded = append(expanded, parts...)
 	}
 	return expanded
+}
+
+func scanDottedComposites(text string, includeStrings bool, st *StringScanState) []string {
+	var composites []string
+	inString := false
+	var delim byte
+	escaped := false
+	if !includeStrings && st != nil {
+		inString = st.InString
+		delim = byte(st.Delim)
+		escaped = st.Escaped
+	}
+	i := 0
+	for i < len(text) {
+		b := text[i]
+		if !includeStrings {
+			if escaped {
+				escaped = false
+				i++
+				continue
+			}
+			if inString {
+				if b == '\\' {
+					escaped = true
+					i++
+					continue
+				}
+				if b == delim {
+					inString = false
+				}
+				i++
+				continue
+			}
+			switch b {
+			case '\'', '"', '`':
+				inString = true
+				delim = b
+				escaped = false
+				i++
+				continue
+			}
+		}
+		if isASCIIIdentStart(b) {
+			end, parts := scanDottedParts(text, i)
+			if len(parts) >= 2 {
+				composites = append(composites, dottedComposites(parts)...)
+				if end > i {
+					i = end
+					continue
+				}
+			}
+		}
+		i++
+	}
+	if !includeStrings && st != nil {
+		st.InString = inString
+		st.Delim = rune(delim)
+		st.Escaped = escaped
+	}
+	return composites
+}
+
+func scanDottedParts(text string, start int) (int, []string) {
+	if start >= len(text) {
+		return start + 1, nil
+	}
+	if !isASCIIIdentStart(text[start]) {
+		return start + 1, nil
+	}
+	i := start + 1
+	for i < len(text) && isASCIIIdentPart(text[i]) {
+		i++
+	}
+	parts := []string{text[start:i]}
+	end := i
+	for i < len(text) && text[i] == '.' {
+		dot := i
+		if dot+1 >= len(text) || !isASCIIIdentStart(text[dot+1]) {
+			return dot, parts
+		}
+		i = dot + 1
+		partStart := i
+		i++
+		for i < len(text) && isASCIIIdentPart(text[i]) {
+			i++
+		}
+		parts = append(parts, text[partStart:i])
+		end = i
+	}
+	return end, parts
+}
+
+func dottedComposites(parts []string) []string {
+	if len(parts) < 2 {
+		return nil
+	}
+	composites := make([]string, 0, len(parts))
+	composites = append(composites, strings.Join(parts, "."))
+	if len(parts) > 2 {
+		for i := 0; i < len(parts)-1; i++ {
+			composites = append(composites, parts[i]+"."+parts[i+1])
+		}
+	}
+	return composites
+}
+
+func isASCIIIdentStart(b byte) bool {
+	return (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || b == '_'
+}
+
+func isASCIIIdentPart(b byte) bool {
+	return isASCIIIdentStart(b) || (b >= '0' && b <= '9')
 }
 
 func splitIdentifier(tok string) []string {

@@ -1,0 +1,8 @@
+- Task: repodex usability suggestions
+- Timestamp: 2025-12-28 23:45:16
+- Cmd (exact):
+    - repodex q usage 20
+- Issues:
+    - Hard to tell which file types are indexed; docs look excluded without a clear signal.
+- Improvements:
+    - Add `repodex info` to show indexed extensions and active ignores.
