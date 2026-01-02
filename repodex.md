@@ -73,8 +73,8 @@ Output format:
 - Entries are sorted by start line, then name, then signature.
 
 Notes:
-- If signatures are long, parameters are shortened with `…` inside the parentheses.
-- For `struct`/`interface` types, the body is summarized and ends with `… }`.
+- Function and method parameters are shown in full.
+- For `struct`/`interface` types, the body is shown in full.
 
 ## Path-first read (`repodex <path> [p:<k>|N|-N]`)
 

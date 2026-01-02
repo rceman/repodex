@@ -28,12 +28,12 @@ func TestGoStructureExtractor(t *testing.T) {
 		end   int
 		sig   string
 	}{
-		"StatusResponse": {"type", 3, 6, "type StatusResponse struct { Indexed bool; FileCount int; … }"},
-		"Handler":        {"type", 8, 10, "type Handler interface { ServeHTTP(w int) error; … }"},
+		"StatusResponse": {"type", 3, 6, "type StatusResponse struct { Indexed bool; FileCount int }"},
+		"Handler":        {"type", 8, 10, "type Handler interface { ServeHTTP(w int) error }"},
 		"ID":             {"type", 12, 12, "type ID = string"},
-		"Plain":          {"func", 14, 16, "func Plain(a int) int { … }"},
-		"Server":         {"type", 18, 18, "type Server struct { … }"},
-		"Serve":          {"method", 20, 21, "func (s *Server) Serve() { … }"},
+		"Plain":          {"func", 14, 16, "func Plain(a int) int"},
+		"Server":         {"type", 18, 18, "type Server struct { }"},
+		"Serve":          {"method", 20, 21, "func (s *Server) Serve()"},
 	}
 
 	for _, entry := range entries {
@@ -94,20 +94,38 @@ func VeryLongFunctionName(paramOne VeryLongParameterTypeName, paramTwo AnotherVe
 	if structSig == "" || funcSig == "" {
 		t.Fatalf("expected entries for Huge and VeryLongFunctionName")
 	}
-	if !strings.HasSuffix(structSig, "… }") {
-		t.Fatalf("expected struct signature to end with ellipsis, got %s", structSig)
+	if !strings.Contains(structSig, "VeryLongFieldNameToTriggerShorteningOne int") {
+		t.Fatalf("expected struct signature to include field one, got %s", structSig)
 	}
-	if strings.Contains(structSig, "Shorten…") {
-		t.Fatalf("struct signature contains mid-token truncation: %s", structSig)
+	if !strings.Contains(structSig, "VeryLongFieldNameToTriggerShorteningTwo string") {
+		t.Fatalf("expected struct signature to include field two, got %s", structSig)
+	}
+	if !strings.Contains(structSig, "VeryLongFieldNameToTriggerShorteningThree []string") {
+		t.Fatalf("expected struct signature to include field three, got %s", structSig)
+	}
+	if !strings.Contains(structSig, "VeryLongFieldNameToTriggerShorteningFour map[string]int") {
+		t.Fatalf("expected struct signature to include field four, got %s", structSig)
+	}
+	if strings.Contains(structSig, "…") {
+		t.Fatalf("expected struct signature to avoid truncation, got %s", structSig)
 	}
 	if !strings.Contains(funcSig, "paramOne VeryLongParameterTypeName") {
 		t.Fatalf("expected function signature to keep initial params, got %s", funcSig)
 	}
-	if !strings.Contains(funcSig, "…") {
-		t.Fatalf("expected function signature to include ellipsis, got %s", funcSig)
+	if !strings.Contains(funcSig, "paramTwo AnotherVeryLongParameterTypeName") {
+		t.Fatalf("expected function signature to include paramTwo, got %s", funcSig)
 	}
-	if !strings.HasSuffix(funcSig, "{ … }") {
-		t.Fatalf("expected function signature to end with body placeholder, got %s", funcSig)
+	if !strings.Contains(funcSig, "paramThree YetAnotherVeryLongParameterTypeName") {
+		t.Fatalf("expected function signature to include paramThree, got %s", funcSig)
+	}
+	if !strings.Contains(funcSig, "paramFour map[string]VeryLongParameterTypeName") {
+		t.Fatalf("expected function signature to include paramFour, got %s", funcSig)
+	}
+	if strings.Contains(funcSig, ", …") || strings.Contains(funcSig, "(…") {
+		t.Fatalf("expected function signature to avoid parameter truncation, got %s", funcSig)
+	}
+	if strings.Contains(funcSig, "{") || strings.Contains(funcSig, "}") {
+		t.Fatalf("expected function signature to omit body, got %s", funcSig)
 	}
 	if strings.Contains(funcSig, "ParameterTypeName…") {
 		t.Fatalf("function signature contains mid-token truncation: %s", funcSig)

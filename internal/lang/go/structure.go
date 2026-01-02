@@ -8,12 +8,9 @@ import (
 	"go/printer"
 	"go/token"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/memkit/repodex/internal/lang"
 )
-
-const maxSignatureRunes = 200
 
 // GoStructureExtractor extracts top-level type, function, and method entries.
 type GoStructureExtractor struct{}
@@ -118,7 +115,7 @@ func renderFuncSignature(fset *token.FileSet, decl *ast.FuncDecl) (string, bool)
 			recv = recvText + " "
 		}
 	}
-	body := bodySuffix(decl.Body != nil)
+	body := bodySuffix()
 	base := fmt.Sprintf("func %s%s(", recv, decl.Name.Name)
 	results := renderResults(fset, decl.Type.Results)
 	params := renderParamTokens(fset, decl.Type.Params)
@@ -128,21 +125,7 @@ func renderFuncSignature(fset *token.FileSet, decl *ast.FuncDecl) (string, bool)
 		full += " " + results
 	}
 	full += body
-	full = normalizeSignature(full)
-	if fitsSignature(full) {
-		return full, true
-	}
-
-	if results != "" {
-		shortWithResults := base + buildParamsWithBudget(params, lenInRunes(base), lenInRunes(") "+results+body)) + ") " + results + body
-		shortWithResults = normalizeSignature(shortWithResults)
-		if fitsSignature(shortWithResults) {
-			return shortWithResults, true
-		}
-	}
-
-	short := base + buildParamsWithBudget(params, lenInRunes(base), lenInRunes(")"+body)) + ")" + body
-	return normalizeSignature(short), true
+	return normalizeSignature(full), true
 }
 
 func renderTypeSignature(fset *token.FileSet, spec *ast.TypeSpec) (string, bool) {
@@ -328,55 +311,10 @@ func renderReceiver(fset *token.FileSet, recv *ast.FieldList) (string, bool) {
 }
 
 func buildTypeBody(prefix string, items []string) string {
-	result := prefix + "… }"
-	current := make([]string, 0, len(items))
-	for _, item := range items {
-		next := append(current, item)
-		candidate := prefix + strings.Join(next, "; ") + "; … }"
-		if fitsSignature(candidate) {
-			current = next
-			result = candidate
-			continue
-		}
-		break
-	}
-	return result
+	return prefix + strings.Join(items, "; ") + " }"
 }
 
-func buildParamsWithBudget(params []string, baseLen, suffixLen int) string {
-	if len(params) == 0 {
-		return ""
-	}
-	used := make([]string, 0, len(params))
-	currentLen := baseLen
-	for i, param := range params {
-		sepLen := 0
-		if i > 0 {
-			sepLen = lenInRunes(", ")
-		}
-		paramLen := lenInRunes(param)
-		if currentLen+sepLen+paramLen+suffixLen <= maxSignatureRunes {
-			used = append(used, param)
-			currentLen += sepLen + paramLen
-			continue
-		}
-		break
-	}
-	if len(used) == len(params) {
-		return strings.Join(used, ", ")
-	}
-	if len(used) > 0 {
-		if currentLen+lenInRunes(", …")+suffixLen <= maxSignatureRunes {
-			return strings.Join(used, ", ") + ", …"
-		}
-	}
-	return "…"
-}
-
-func bodySuffix(hasBody bool) string {
-	if hasBody {
-		return " { … }"
-	}
+func bodySuffix() string {
 	return ""
 }
 
@@ -405,12 +343,4 @@ func normalizeSignature(raw string) string {
 	}
 	out := strings.TrimSpace(b.String())
 	return out
-}
-
-func fitsSignature(sig string) bool {
-	return utf8.RuneCountInString(sig) <= maxSignatureRunes
-}
-
-func lenInRunes(s string) int {
-	return utf8.RuneCountInString(s)
 }
