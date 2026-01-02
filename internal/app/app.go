@@ -194,6 +194,17 @@ func Run(args []string) int {
 			return 1
 		}
 		return 0
+	case "map":
+		repoRoot, err := resolveRepoRoot(".")
+		if err != nil {
+			_, _ = fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		if err := runMap(repoRoot); err != nil {
+			_, _ = fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		return 0
 	case "index":
 		repoRoot, err := resolveRepoRoot(".")
 		if err != nil {

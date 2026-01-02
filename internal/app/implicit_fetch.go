@@ -58,7 +58,7 @@ func parseImplicitFetchArgs(args []string) (implicitFetchRequest, bool, error) {
 
 func isExplicitCommand(cmd string) bool {
 	switch cmd {
-	case "q", "search", "fetch", "sync", "scan", "init", "serve", "status", "index", "version", "files", "list", "structure":
+	case "q", "search", "fetch", "sync", "scan", "init", "serve", "status", "index", "version", "files", "list", "structure", "map":
 		return true
 	default:
 		return false

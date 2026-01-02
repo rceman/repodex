@@ -252,6 +252,11 @@ func Parse(args []string) (Command, error) {
 			return Command{}, fmt.Errorf("usage: repodex structure <path>")
 		}
 		return Command{Action: "structure", Path: args[1]}, nil
+	case "map":
+		if len(args) != 1 {
+			return Command{}, fmt.Errorf("repodex map: no arguments supported in v1")
+		}
+		return Command{Action: "map"}, nil
 	case "files":
 		c := Command{Action: "files"}
 		i := 1
