@@ -25,12 +25,12 @@ func TestRunMap(t *testing.T) {
 	expected := "" +
 		"-go.mod\n" +
 		"-internal/app/app.go\n" +
-		"  3-5: type StatusResponse struct { Indexed bool }\n" +
-		"  7-9: func Run(args []string) int\n" +
+		"3-5: type StatusResponse struct { Indexed bool }\n" +
+		"7-9: func Run(args []string) int\n" +
 		"-internal/app/app_test.go\n" +
-		"  5-7: func TestRun(t *testing.T)\n" +
+		"5-7: func TestRun(t *testing.T)\n" +
 		"-internal/app/files.go\n" +
-		"  3-5: func normalizeGlob(glob string) string\n"
+		"3-5: func normalizeGlob(glob string) string\n"
 	if out != expected {
 		t.Fatalf("unexpected output:\n%s", out)
 	}

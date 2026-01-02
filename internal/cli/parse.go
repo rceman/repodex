@@ -12,7 +12,6 @@ type Command struct {
 	Subcommand        string
 	JSON              bool
 	Force             bool
-	Stdio             bool
 	Q                 string
 	Path              string
 	TopK              int
@@ -319,16 +318,6 @@ func Parse(args []string) (Command, error) {
 		default:
 			return Command{}, fmt.Errorf("unknown index subcommand %s", sub)
 		}
-	case "serve":
-		c := Command{Action: "serve"}
-		if len(args) == 2 && args[1] == "--stdio" {
-			c.Stdio = true
-			return c, nil
-		}
-		if len(args) == 1 {
-			return Command{}, fmt.Errorf("missing serve mode")
-		}
-		return Command{}, fmt.Errorf("unknown flag %s", args[1])
 	case "version":
 		if len(args) > 1 {
 			return Command{}, fmt.Errorf("unknown flag %s", args[1])

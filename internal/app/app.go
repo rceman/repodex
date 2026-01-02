@@ -23,7 +23,6 @@ import (
 	"github.com/memkit/repodex/internal/profile"
 	"github.com/memkit/repodex/internal/scan"
 	"github.com/memkit/repodex/internal/search"
-	"github.com/memkit/repodex/internal/serve"
 	"github.com/memkit/repodex/internal/statusx"
 	"github.com/memkit/repodex/internal/store"
 	"github.com/memkit/repodex/internal/textutil"
@@ -225,21 +224,6 @@ func Run(args []string) int {
 			}
 			return 0
 		}
-	case "serve":
-		repoRoot, err := resolveRepoRoot(".")
-		if err != nil {
-			_, _ = fmt.Fprintln(os.Stderr, err)
-			return 1
-		}
-		if cmd.Stdio {
-			if err := runServeStdio(repoRoot); err != nil {
-				_, _ = fmt.Fprintln(os.Stderr, err)
-				return 1
-			}
-			return 0
-		}
-		_, _ = fmt.Fprintln(os.Stderr, "serve supports --stdio only")
-		return 1
 	}
 	return 1
 }
@@ -795,19 +779,6 @@ func combinedConfigHash(cfg config.Config, rulesHash uint64) (uint64, error) {
 		return 0, err
 	}
 	return hash.Sum64(bytes), nil
-}
-
-func runServeStdio(root string) error {
-	statusFn := func() (interface{}, error) {
-		return computeStatusResolved(root)
-	}
-	syncFn := func() (interface{}, error) {
-		if err := runIndexSync(root); err != nil {
-			return nil, err
-		}
-		return computeStatusResolved(root)
-	}
-	return serve.ServeStdio(root, statusFn, syncFn)
 }
 
 func runSearch(root string, q string, topK int, jsonOut bool, showScore bool, noFormat bool, explain bool, scope bool, color string, filterKind string, wordsOnly bool, matchCase bool, extFilter string, extFilterProvided bool) error {
