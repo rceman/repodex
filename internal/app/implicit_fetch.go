@@ -169,19 +169,11 @@ func runFetchRange(root string, req implicitFetchRequest) error {
 		result.ReturnedFrom = uint32(req.Start)
 		result.ReturnedTo = uint32(returnedTo)
 		formatted := make([]string, 0, returnedTo-req.Start+1)
-		width := 0
-		if !req.JSONOut && req.Start != req.End {
-			width = len(strconv.Itoa(returnedTo))
-		}
 		for i := req.Start; i <= returnedTo; i++ {
 			if !req.JSONOut && req.Start == req.End {
 				formatted = append(formatted, lines[i-1])
 			} else {
-				if req.JSONOut || width == 0 {
-					formatted = append(formatted, fmt.Sprintf("%d:%s", i, lines[i-1]))
-				} else {
-					formatted = append(formatted, fmt.Sprintf("%*d:%s", width, i, lines[i-1]))
-				}
+				formatted = append(formatted, fmt.Sprintf("%d:%s", i, lines[i-1]))
 			}
 		}
 		result.Lines = formatted

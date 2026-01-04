@@ -47,8 +47,8 @@ func TestRunStructureFormatting(t *testing.T) {
 	}
 
 	expected := "" +
-		"    5-7: type S struct { A int }\n" +
-		"  50-51: func A()\n" +
+		"5-7: type S struct { A int }\n" +
+		"50-51: func A()\n" +
 		"150-151: func (s *S) B()\n"
 	if out != expected {
 		t.Fatalf("unexpected output:\n%s", out)

@@ -22,6 +22,11 @@ Agents must use snapshot commands only:
 - `repodex map snapshot` prints the current map and sets it as baseline
 - `repodex map snapshot sync` prints a one-time diff vs the baseline, then advances the baseline
 
+What you get:
+- `repodex map snapshot` outputs the full, current map for all files with every symbol and its `<start>-<end>` range.
+- Use those ranges directly with `repodex <start>-<end> <path>` to read a symbol without searching.
+  - Example: after snapshot, if you see `58-247: func Run(args []string) int` under `-internal/app/app.go`, read it with `repodex 58-247 internal/app/app.go`.
+
 When to run:
 - Start of session (or after /compact): `repodex map snapshot`
 - After a batch of edits, right before range-based reads: `repodex map snapshot sync`
@@ -90,10 +95,6 @@ Rules:
 - Fetch only what you need for the next decision.
 - Prefer scope ranges from search or from the map snapshot output.
 - Use single-line reads to confirm details.
-
-## Structure (`repodex structure <path>`)
-Use for a compact symbol map of a single file.
-Output: one line per entry: `<start>-<end>: <signature>`.
 
 ## Path-first read (`repodex <path> [p:<k>|N|-N]`)
 Use when you already know the file path.

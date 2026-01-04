@@ -44,18 +44,8 @@ func runStructure(root, path string) error {
 		return entries[i].Signature < entries[j].Signature
 	})
 
-	maxRangeLen := 0
 	for _, entry := range entries {
-		rangeCore := fmt.Sprintf("%d-%d", entry.StartLine, entry.EndLine)
-		if len(rangeCore) > maxRangeLen {
-			maxRangeLen = len(rangeCore)
-		}
-	}
-
-	for _, entry := range entries {
-		rangeCore := fmt.Sprintf("%d-%d", entry.StartLine, entry.EndLine)
-		rangeStr := fmt.Sprintf("%*s:", maxRangeLen, rangeCore)
-		if _, err := fmt.Fprintf(os.Stdout, "%s %s\n", rangeStr, entry.Signature); err != nil {
+		if _, err := fmt.Fprintf(os.Stdout, "%d-%d: %s\n", entry.StartLine, entry.EndLine, entry.Signature); err != nil {
 			return err
 		}
 	}
