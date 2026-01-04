@@ -3,6 +3,7 @@ package app
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/memkit/repodex/internal/config"
@@ -22,17 +23,96 @@ func TestRunMap(t *testing.T) {
 		t.Fatalf("run map: %v", err)
 	}
 
-	expected := "" +
-		"-go.mod\n" +
-		"-internal/app/app.go\n" +
-		"3-5: type StatusResponse struct { Indexed bool }\n" +
-		"7-9: func Run(args []string) int\n" +
-		"-internal/app/app_test.go\n" +
-		"5-7: func TestRun(t *testing.T)\n" +
-		"-internal/app/files.go\n" +
-		"3-5: func normalizeGlob(glob string) string\n"
+	expected := expectedMapOutput()
 	if out != expected {
 		t.Fatalf("unexpected output:\n%s", out)
+	}
+}
+
+func TestRunMapSnapshotCreatesFile(t *testing.T) {
+	root := t.TempDir()
+	writeMapFixtureFiles(t, root)
+	writeMapIndex(t, root)
+
+	out, err := captureStdout(t, func() error {
+		return runMapSnapshot(root)
+	})
+	if err != nil {
+		t.Fatalf("run map snapshot: %v", err)
+	}
+	if out != expectedMapOutput() {
+		t.Fatalf("unexpected output:\n%s", out)
+	}
+
+	data, err := os.ReadFile(store.MapSnapshotPath(root))
+	if err != nil {
+		t.Fatalf("read snapshot: %v", err)
+	}
+	if string(data) != expectedMapOutput() {
+		t.Fatalf("unexpected snapshot contents:\n%s", string(data))
+	}
+}
+
+func TestRunMapSnapshotSyncDiffAndAdvance(t *testing.T) {
+	root := t.TempDir()
+	writeSnapshotRepo(t, root, snapshotInitialLines())
+
+	out, err := captureStdout(t, func() error {
+		return runMapSnapshot(root)
+	})
+	if err != nil {
+		t.Fatalf("run map snapshot: %v", err)
+	}
+	if out != expectedSnapshotMapOutput() {
+		t.Fatalf("unexpected output:\n%s", out)
+	}
+
+	writeSnapshotRepo(t, root, snapshotUpdatedLines())
+	diffOut, err := captureStdout(t, func() error {
+		return runMapSnapshotSync(root)
+	})
+	if err != nil {
+		t.Fatalf("run map snapshot sync: %v", err)
+	}
+	expectedDiff := "" +
+		"@@ -internal/app/app.go\n" +
+		"- 6-7: func B()\n" +
+		"+ 6-7: func C()\n" +
+		"+ 9-10: func B()\n"
+	if diffOut != expectedDiff {
+		t.Fatalf("unexpected diff:\n%s", diffOut)
+	}
+
+	secondDiff, err := captureStdout(t, func() error {
+		return runMapSnapshotSync(root)
+	})
+	if err != nil {
+		t.Fatalf("run map snapshot sync: %v", err)
+	}
+	if secondDiff != "" {
+		t.Fatalf("expected no diff output, got %q", secondDiff)
+	}
+}
+
+func TestRunMapSnapshotSyncMissingSnapshot(t *testing.T) {
+	root := t.TempDir()
+	writeSnapshotRepo(t, root, snapshotInitialLines())
+
+	out, err := captureStdout(t, func() error {
+		return runMapSnapshotSync(root)
+	})
+	if err != nil {
+		t.Fatalf("run map snapshot sync: %v", err)
+	}
+	if out != "" {
+		t.Fatalf("expected no output, got %q", out)
+	}
+	data, err := os.ReadFile(store.MapSnapshotPath(root))
+	if err != nil {
+		t.Fatalf("read snapshot: %v", err)
+	}
+	if string(data) != expectedSnapshotMapOutput() {
+		t.Fatalf("unexpected snapshot contents:\n%s", string(data))
 	}
 }
 
@@ -57,20 +137,76 @@ func writeMapFile(t *testing.T, root, relPath, content string) {
 
 func writeMapIndex(t *testing.T, root string) {
 	t.Helper()
-	if err := os.MkdirAll(store.Dir(root), 0o755); err != nil {
-		t.Fatalf("mkdir store: %v", err)
-	}
-	meta := store.NewMeta(config.IndexVersion, 4, 0, 0, 0, "")
-	if err := store.SaveMeta(store.MetaPath(root), meta); err != nil {
-		t.Fatalf("write meta: %v", err)
-	}
 	files := []index.FileEntry{
 		{FileID: 2, Path: "internal/app/app.go"},
 		{FileID: 1, Path: "go.mod"},
 		{FileID: 4, Path: "internal/app/app_test.go"},
 		{FileID: 3, Path: "internal/app/files.go"},
 	}
+	writeIndexEntries(t, root, files)
+}
+
+func writeIndexEntries(t *testing.T, root string, files []index.FileEntry) {
+	t.Helper()
+	if err := os.MkdirAll(store.Dir(root), 0o755); err != nil {
+		t.Fatalf("mkdir store: %v", err)
+	}
+	meta := store.NewMeta(config.IndexVersion, len(files), 0, 0, 0, "")
+	if err := store.SaveMeta(store.MetaPath(root), meta); err != nil {
+		t.Fatalf("write meta: %v", err)
+	}
 	if err := index.Serialize(root, files, nil, map[string][]uint32{}); err != nil {
 		t.Fatalf("serialize index: %v", err)
 	}
+}
+
+func expectedMapOutput() string {
+	return "" +
+		"-go.mod\n" +
+		"-internal/app/app.go\n" +
+		"3-5: type StatusResponse struct { Indexed bool }\n" +
+		"7-9: func Run(args []string) int\n" +
+		"-internal/app/app_test.go\n" +
+		"5-7: func TestRun(t *testing.T)\n" +
+		"-internal/app/files.go\n" +
+		"3-5: func normalizeGlob(glob string) string\n"
+}
+
+func writeSnapshotRepo(t *testing.T, root string, lines []string) {
+	t.Helper()
+	content := strings.Join(lines, "\n") + "\n"
+	writeMapFile(t, root, "internal/app/app.go", content)
+	files := []index.FileEntry{
+		{FileID: 1, Path: "internal/app/app.go"},
+	}
+	writeIndexEntries(t, root, files)
+}
+
+func snapshotInitialLines() []string {
+	lines := make([]string, 8)
+	lines[0] = "package app"
+	lines[2] = "func A() {"
+	lines[3] = "}"
+	lines[5] = "func B() {"
+	lines[6] = "}"
+	return lines
+}
+
+func snapshotUpdatedLines() []string {
+	lines := make([]string, 10)
+	lines[0] = "package app"
+	lines[2] = "func A() {"
+	lines[3] = "}"
+	lines[5] = "func C() {"
+	lines[6] = "}"
+	lines[8] = "func B() {"
+	lines[9] = "}"
+	return lines
+}
+
+func expectedSnapshotMapOutput() string {
+	return "" +
+		"-internal/app/app.go\n" +
+		"3-4: func A()\n" +
+		"6-7: func B()\n"
 }

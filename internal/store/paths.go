@@ -25,6 +25,10 @@ func FilesPath(root string) string {
 	return filepath.Join(Dir(root), "files.dat")
 }
 
+func MapSnapshotPath(root string) string {
+	return filepath.Join(Dir(root), "map.snapshot")
+}
+
 func ChunksPath(root string) string {
 	return filepath.Join(Dir(root), "chunks.dat")
 }

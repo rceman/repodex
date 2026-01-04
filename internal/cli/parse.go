@@ -26,6 +26,7 @@ type Command struct {
 	FilesLimit        int
 	IDs               []uint32
 	MaxLines          int
+	MapMode           string
 	Score             bool
 	NoFormat          bool
 	Explain           bool
@@ -252,10 +253,19 @@ func Parse(args []string) (Command, error) {
 		}
 		return Command{Action: "structure", Path: args[1]}, nil
 	case "map":
-		if len(args) != 1 {
-			return Command{}, fmt.Errorf("repodex map: no arguments supported in v1")
+		if len(args) == 1 {
+			return Command{Action: "map"}, nil
 		}
-		return Command{Action: "map"}, nil
+		if args[1] != "snapshot" {
+			return Command{}, fmt.Errorf("usage: repodex map [snapshot [sync]]")
+		}
+		if len(args) == 2 {
+			return Command{Action: "map", MapMode: "snapshot"}, nil
+		}
+		if len(args) == 3 && args[2] == "sync" {
+			return Command{Action: "map", MapMode: "snapshot_sync"}, nil
+		}
+		return Command{}, fmt.Errorf("usage: repodex map [snapshot [sync]]")
 	case "files":
 		c := Command{Action: "files"}
 		i := 1

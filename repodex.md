@@ -1,110 +1,115 @@
 # Repodex (agents): navigation + issues-only feedback
-
 Repodex is the primary navigation tool for agents in this repo. Prefer it over ad-hoc grep and full file reads.
 
 ## Mandatory workflow
-
-1) Search: `repodex q <query...> [top_k] [dec|use] [w] [cc] [ext:<spec>]`
-2) Read:   `repodex <line_or_range> <path>`
-3) Edits:  `repodex sync`
+1) Baseline: `repodex map snapshot` (start of session or after /compact)
+2) Search: `repodex q <query...> [dec|use] [w] [cc] [ext:<spec>]`
+3) Read: `repodex <line_or_range> <path>`
+4) Edits: apply changes
+5) Map: `repodex map snapshot sync` only when you need fresh ranges for range-based reads after edits
+6) Index: `repodex sync` before the next search (`repodex q`) after edits (only if you plan to search again)
 
 Hard constraints:
 - Avoid full file reads unless strictly necessary.
 - Avoid ad-hoc ripgrep/grep by default.
+- Before any post-edit search (`repodex q`), run `repodex sync` to refresh the index.
+- Do not run `repodex map snapshot sync` after every small edit. Run it once after a batch of edits and only when you need fresh ranges.
 - After completing a task, run `make install`.
 - For Go tests, use `make test` only. Do not run `go test ./...` directly.
 
-## Search (`repodex q`)
+## Map snapshot (mandatory)
+Agents must use snapshot commands only:
+- `repodex map snapshot` prints the current map and sets it as baseline
+- `repodex map snapshot sync` prints a one-time diff vs the baseline, then advances the baseline
 
+When to run:
+- Start of session (or after /compact): `repodex map snapshot`
+- After a batch of edits, right before range-based reads: `repodex map snapshot sync`
+
+Notes:
+- If there is no baseline yet, `snapshot sync` creates it and prints nothing.
+- There is no `snapshot show` command by design.
+- After printing a non-empty diff, `snapshot sync` replaces the baseline with the current map.
+
+Diff format:
+- `@@ -<path>` starts a section for a changed file
+- `- <entryLine>` means the baseline had this exact entry line, current map does not
+- `+ <entryLine>` means this exact entry line appears in the current map
+- File removed: only `- ...` lines. File added: only `+ ...` lines.
+
+Meaning of `<start>-<end>`:
+- Line range of the declaration in that file (start line to end line).
+- Use it as a ready-to-fetch range: `repodex <start>-<end> <path>`.
+
+### Example (illustrative)
+Snapshot:
+```
+-internal/app/demo.go
+58-229: func Run(args []string) int
+-internal/app/banana.go
+15-41: func runFiles(root string, limit int) error
+```
+
+Current map:
+```
+-internal/app/demo.go
+58-240: func Run(args []string) int
+325-352: func precomputed(entry cachex.CacheEntry) error
+-internal/app/banana.go
+15-41: func runFiles(root string, limit int) error
+```
+
+Then `repodex map snapshot sync` prints:
+```
+@@ -internal/app/demo.go
+- 58-229: func Run(args []string) int
++ 58-240: func Run(args []string) int
++ 325-352: func precomputed(entry cachex.CacheEntry) error
+```
+
+## Search (`repodex q`)
 Tail args:
-- `top_k` (optional trailing int): increase if too few results (example: `15`)
 - Filters (Go): `dec` = declarations only, `use` = call sites only
 - Modifiers: `w` = exact identifier match (no substrings), `cc` = case-sensitive (default is case-insensitive)
-- Extension filter: `ext:<spec>` controls which file extensions are searched (does not change default behavior unless provided)
+- Extension filter: `ext:<spec>` controls which extensions are searched (default behavior unchanged unless provided)
 
-### `ext:<spec>` rules
-
-Only-mode (search only these extensions):
-- `ext:md`
-- `ext:md,txt`
-
-Modify default extensions:
-- `ext:+md`   add `md` to default search
-- `ext:-md`   exclude `md` from default search
-- combine: `ext:+md,-txt`
-
-Notes:
-- Extensions can be written as `md` or `.md` (treated the same).
-- `ext:` is a tail token. Put it at the end of the command.
-
-Common patterns (add `cc` for case-sensitive):
-- `repodex q Parse dec w` — declarations only
-- `repodex q Parse use w` — usages only
-- `repodex q Parse` (or `repodex q Parse 15`) — broad search
-- Docs search: add `ext:md` to focus on documentation, example `repodex q "repodex files" ext:md`
-
-Docs/examples (explicit):
-- `repodex q usage ext:md` — search only markdown files
-- `repodex q usage ext:+md` — search default code + markdown
+`ext:<spec>` rules:
+- only: `ext:md` or `ext:md,txt`
+- modify default: `ext:+md` (add), `ext:-md` (exclude), combine: `ext:+md,-txt`
+- `md` and `.md` are treated the same
+- `ext:` is a tail token, put it at the end
 
 Output interpretation:
-- Results are grouped by path (`-<path>`).
-- Hits may include `start-end: ...` or `start-end@line: ...`.
-- Treat `start-end` as ready-to-fetch. Fetch that range first (example: `repodex <start-end> internal/app/app.go`).
+- Results are grouped by file header `-<path>`.
+- Hit ranges can look like `start-end: ...` or `start-end@line: ...`.
+- Treat `start-end` as ready-to-fetch: `repodex <start-end> <path>`.
 
 ## Read (`repodex <range> <path>`)
-
-Examples:
-- `repodex 61 internal/app/app.go`
-- `repodex 688-721 internal/app/app.go`
-
+Examples: `repodex 61 internal/app/app.go`, `repodex 688-721 internal/app/app.go`
 Rules:
 - Fetch only what you need for the next decision.
-- Prefer scope ranges (start-end) from search output.
-- Use single-line fetch to confirm exact details.
+- Prefer scope ranges from search or from the map snapshot output.
+- Use single-line reads to confirm details.
 
 ## Structure (`repodex structure <path>`)
-
-Use when you want a quick, compact symbol map for a single file.
-
-Output format:
-- One line per entry: `<start>-<end>: <signature>`
-- Entries include top-level Go `type` declarations plus functions and methods.
-- Entries are sorted by start line, then name, then signature.
-
-Notes:
-- Function and method parameters are shown in full.
-- For `struct`/`interface` types, the body is shown in full.
+Use for a compact symbol map of a single file.
+Output: one line per entry: `<start>-<end>: <signature>`.
 
 ## Path-first read (`repodex <path> [p:<k>|N|-N]`)
-
 Use when you already know the file path.
-
-Header notes:
-- Header format: `>lines=<T> out=<ranges> [next=p:<k>]`.
-- If the header contains `next=p:<num>`, the file is not fully visible.
-- To continue, rerun the same path-first read with `p:<num>` (example: `p:2`).
+Header: `>lines=<T> out=<ranges> [next=p:<k>]` (if `next=` is present, rerun with `p:<k>`).
 
 Examples:
-- `repodex task.md` (preview: head 100 and tail 100, same as `p:1`)
-- `repodex task.md p:2` (first continuation page with skip markers)
+- `repodex task.md` (same as `p:1`)
+- `repodex task.md p:2`
 - `repodex task.md 50` (head-only)
 - `repodex task.md -50` (tail-only)
 
 ## Files (`repodex files`)
-
-List indexed paths without a filesystem scan.
-
-Examples:
-- `repodex files`
-- `repodex files internal/**/*.go`
-- `repodex files --ext go,md --limit 50`
+Examples: `repodex files`, `repodex files internal/**/*.go`, `repodex files --ext go,md --limit 50`
 
 ## Feedback (issues-only, append-only)
-
 File: `repodex_feedback.md`
-
-When to write:
 - If you used repodex and encountered any issue, append ONE entry before finishing.
 - If you used repodex and had no issues, do not add an entry.
 

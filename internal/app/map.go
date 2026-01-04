@@ -1,7 +1,9 @@
 package app
 
 import (
+	"bufio"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -14,45 +16,202 @@ import (
 )
 
 func runMap(root string) error {
-	if _, err := store.LoadMeta(store.MetaPath(root)); err != nil {
+	content, err := buildMap(root)
+	if err != nil {
 		return err
+	}
+	_, err = io.WriteString(os.Stdout, content)
+	return err
+}
+
+func runMapSnapshot(root string) error {
+	content, err := buildMap(root)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(store.Dir(root), 0o755); err != nil {
+		return err
+	}
+	if err := os.WriteFile(store.MapSnapshotPath(root), []byte(content), 0o644); err != nil {
+		return err
+	}
+	_, err = io.WriteString(os.Stdout, content)
+	return err
+}
+
+func runMapSnapshotSync(root string) error {
+	content, err := buildMap(root)
+	if err != nil {
+		return err
+	}
+	snapshotPath := store.MapSnapshotPath(root)
+	snapshot, err := os.ReadFile(snapshotPath)
+	if err != nil {
+		if os.IsNotExist(err) {
+			if err := os.MkdirAll(store.Dir(root), 0o755); err != nil {
+				return err
+			}
+			return os.WriteFile(snapshotPath, []byte(content), 0o644)
+		}
+		return err
+	}
+	diff, err := buildMapDiff(string(snapshot), content)
+	if err != nil {
+		return err
+	}
+	if diff == "" {
+		return nil
+	}
+	if _, err := io.WriteString(os.Stdout, diff); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(store.Dir(root), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(snapshotPath, []byte(content), 0o644)
+}
+
+func buildMap(root string) (string, error) {
+	if _, err := store.LoadMeta(store.MetaPath(root)); err != nil {
+		return "", err
 	}
 	entries, err := index.LoadFileEntries(store.FilesPath(root))
 	if err != nil {
-		return err
+		return "", err
 	}
 	paths := make([]string, 0, len(entries))
 	for _, entry := range entries {
 		paths = append(paths, entry.Path)
 	}
 	sort.Strings(paths)
+
+	var builder strings.Builder
 	for _, path := range paths {
-		if _, err := fmt.Fprintf(os.Stdout, "-%s\n", path); err != nil {
-			return err
+		if _, err := fmt.Fprintf(&builder, "-%s\n", path); err != nil {
+			return "", err
 		}
 		if !strings.HasSuffix(path, ".go") {
 			continue
 		}
 		src, err := os.ReadFile(filepath.Join(root, path))
 		if err != nil {
-			return err
+			return "", err
 		}
 		entries, err := golang.GoStructureExtractor{}.Structure(path, src)
 		if err != nil {
-			return err
+			return "", err
 		}
-		if err := writeStructureEntries(entries); err != nil {
+		if err := writeStructureEntries(&builder, entries); err != nil {
+			return "", err
+		}
+	}
+	return builder.String(), nil
+}
+
+func writeStructureEntries(w io.Writer, entries []lang.StructureEntry) error {
+	for _, entry := range entries {
+		if _, err := fmt.Fprintf(w, "%d-%d: %s\n", entry.StartLine, entry.EndLine, entry.Signature); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func writeStructureEntries(entries []lang.StructureEntry) error {
-	for _, entry := range entries {
-		if _, err := fmt.Fprintf(os.Stdout, "%d-%d: %s\n", entry.StartLine, entry.EndLine, entry.Signature); err != nil {
-			return err
+func buildMapDiff(oldMap, newMap string) (string, error) {
+	oldParsed, err := parseMapText(oldMap)
+	if err != nil {
+		return "", err
+	}
+	newParsed, err := parseMapText(newMap)
+	if err != nil {
+		return "", err
+	}
+
+	paths := make([]string, 0, len(oldParsed)+len(newParsed))
+	seen := make(map[string]struct{})
+	for path := range oldParsed {
+		seen[path] = struct{}{}
+	}
+	for path := range newParsed {
+		seen[path] = struct{}{}
+	}
+	for path := range seen {
+		paths = append(paths, path)
+	}
+	sort.Strings(paths)
+
+	var builder strings.Builder
+	for _, path := range paths {
+		removed, added := diffEntryLines(oldParsed[path], newParsed[path])
+		if len(removed) == 0 && len(added) == 0 {
+			continue
+		}
+		if _, err := fmt.Fprintf(&builder, "@@ -%s\n", path); err != nil {
+			return "", err
+		}
+		for _, line := range removed {
+			if _, err := fmt.Fprintf(&builder, "- %s\n", line); err != nil {
+				return "", err
+			}
+		}
+		for _, line := range added {
+			if _, err := fmt.Fprintf(&builder, "+ %s\n", line); err != nil {
+				return "", err
+			}
 		}
 	}
-	return nil
+	return builder.String(), nil
+}
+
+func parseMapText(text string) (map[string][]string, error) {
+	out := make(map[string][]string)
+	scanner := bufio.NewScanner(strings.NewReader(text))
+	current := ""
+	for scanner.Scan() {
+		line := scanner.Text()
+		if line == "" {
+			continue
+		}
+		if strings.HasPrefix(line, "-") {
+			current = strings.TrimPrefix(line, "-")
+			if _, ok := out[current]; !ok {
+				out[current] = nil
+			}
+			continue
+		}
+		if current == "" {
+			continue
+		}
+		out[current] = append(out[current], line)
+	}
+	if err := scanner.Err(); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func diffEntryLines(oldLines, newLines []string) ([]string, []string) {
+	oldSet := make(map[string]struct{}, len(oldLines))
+	for _, line := range oldLines {
+		oldSet[line] = struct{}{}
+	}
+	newSet := make(map[string]struct{}, len(newLines))
+	for _, line := range newLines {
+		newSet[line] = struct{}{}
+	}
+	removed := make([]string, 0)
+	for _, line := range oldLines {
+		if _, ok := newSet[line]; !ok {
+			removed = append(removed, line)
+		}
+	}
+	added := make([]string, 0)
+	for _, line := range newLines {
+		if _, ok := oldSet[line]; !ok {
+			added = append(added, line)
+		}
+	}
+	sort.Strings(removed)
+	sort.Strings(added)
+	return removed, added
 }

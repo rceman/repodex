@@ -199,11 +199,29 @@ func Run(args []string) int {
 			_, _ = fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
-		if err := runMap(repoRoot); err != nil {
-			_, _ = fmt.Fprintln(os.Stderr, err)
+		switch cmd.MapMode {
+		case "":
+			if err := runMap(repoRoot); err != nil {
+				_, _ = fmt.Fprintln(os.Stderr, err)
+				return 1
+			}
+			return 0
+		case "snapshot":
+			if err := runMapSnapshot(repoRoot); err != nil {
+				_, _ = fmt.Fprintln(os.Stderr, err)
+				return 1
+			}
+			return 0
+		case "snapshot_sync":
+			if err := runMapSnapshotSync(repoRoot); err != nil {
+				_, _ = fmt.Fprintln(os.Stderr, err)
+				return 1
+			}
+			return 0
+		default:
+			_, _ = fmt.Fprintln(os.Stderr, "unknown map mode")
 			return 1
 		}
-		return 0
 	case "index":
 		repoRoot, err := resolveRepoRoot(".")
 		if err != nil {
