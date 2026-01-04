@@ -26,6 +26,8 @@ What you get:
 - `repodex map snapshot` outputs the full, current map for all files with every symbol and its `<start>-<end>` range.
 - Use those ranges directly with `repodex <start>-<end> <path>` to read a symbol without searching.
   - Example: after snapshot, if you see `58-247: func Run(args []string) int` under `-internal/app/app.go`, read it with `repodex 58-247 internal/app/app.go`.
+- If a symbol range is available from the map, treat it as the bounds. You may read a smaller slice inside those bounds to save tokens (e.g., first 20 lines, or a tight sub-range), but do not go outside or guess bounds.
+  - Template: `repodex <start>-<start+N> <path>` to get the opening, or `repodex <midStart>-<midEnd> <path>` for a focused block, then expand only if needed.
 
 When to run:
 - Start of session (or after /compact): `repodex map snapshot`
@@ -94,6 +96,7 @@ Examples: `repodex 61 internal/app/app.go`, `repodex 688-721 internal/app/app.go
 Rules:
 - Fetch only what you need for the next decision.
 - Prefer scope ranges from search or from the map snapshot output.
+- When a symbol range exists in the map snapshot, use it as the bounds and slice only what you need inside it.
 - Use single-line reads to confirm details.
 
 ## Path-first read (`repodex <path> [p:<k>|N|-N]`)
