@@ -15,7 +15,7 @@ Repodex is the primary navigation tool for agents in this repo. Prefer it over a
 Hard constraints:
 * Avoid full file reads unless strictly necessary.
 * If you already read and edited a file, do not re-read the full file. Use minimal ranges only when needed to confirm current content.
-* Prefer `repodex q` for code search. Use `rg` only if `repodex q` cannot answer the query.
+* Always use `repodex q` for code search. Only use other tools (for example `rg`) if `repodex q` cannot answer the query.
 * When reading with `repodex <range> <path>`, do not exceed known map bounds. If you need adjacent content, request a separate range.
 * Before any post-edit search (`repodex q`), run `repodex sync` to refresh the index.
 * Do not run `repodex map snapshot` more than once per session unless baseline is missing or after /compact.
