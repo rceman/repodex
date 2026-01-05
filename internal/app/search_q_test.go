@@ -1,0 +1,139 @@
+package app
+
+import "testing"
+
+func TestRenderQPageFixture(t *testing.T) {
+	idxEntries := []qEntry{
+		{Path: "internal/app/app.go", Line: 910, Text: `[R1] return fmt.Errorf("git failed")`},
+		{Path: "internal/app/git.go", Line: 44, Text: `[R1] const gitFailMsg = "git failed"`},
+		{Path: "internal/format/search.go", Line: 262, Text: `[R1] // "git failed" should be printed as a single entry`},
+		{Path: "internal/search/search.go", Line: 312, Text: `[R1] // git failed: fallback to literal scan`},
+		{Path: "cmd/repodex/main.go", Line: 77, Text: `[R1] case "git": // failed is handled elsewhere`},
+		{Path: "internal/app/app.go", Line: 912, Text: `[R1] log.Printf("git operation failed: %v", err)`},
+		{Path: "internal/app/app.go", Line: 940, Text: `[R1] if strings.Contains(msg, "failed") && strings.Contains(msg, "git") {}`},
+		{Path: "internal/app/git.go", Line: 61, Text: `[R1] if gitCmdFailed { return errors.New("failed git cmd") }`},
+		{Path: "internal/search/index.go", Line: 128, Text: `[R1] if err != nil { return fmt.Errorf("index failed") }`},
+		{Path: "internal/search/search.go", Line: 550, Text: `[R1] GitBaseHead string ` + "`json:\"git_base_head,omitempty\"`"},
+		{Path: "internal/zzz/misc.go", Line: 10, Text: `[R1] var gitX = "git"`},
+		{Path: "internal/zzz/misc.go", Line: 11, Text: `[R1] return errors.New("failed")`},
+		{Path: "internal/zzz/misc.go", Line: 20, Text: `[R1] // git`},
+		{Path: "internal/app/search_q_test.go", Line: 171, Text: `[R2] return fmt.Errorf("git failed")`},
+		{Path: "internal/search/search_test.go", Line: 122, Text: `[R2] return fmt.Errorf("git failed")`},
+		{Path: "internal/app/search_q_test.go", Line: 193, Text: `[R2] if !strings.Contains(out, "git failed") { t.Fatal("git failed") }`},
+		{Path: "internal/search/search_test.go", Line: 140, Text: `[R2] t.Run("git failed case", func(t *testing.T) {})`},
+		{Path: "internal/search/search_test.go", Line: 188, Text: `[R2] require.Contains(t, got, "git failed")`},
+		{Path: "internal/app/search_q_test.go", Line: 218, Text: `[R2] "git operation failed",`},
+		{Path: "internal/search/search_test.go", Line: 201, Text: `[R2] require.Contains(t, got, "failed git")`},
+		{Path: "internal/zzz/misc_test.go", Line: 5, Text: `[R2] t.Log("git")`},
+		{Path: "internal/zzz/misc_test.go", Line: 6, Text: `[R2] t.Log("failed")`},
+		{Path: "internal/zzz/misc_test.go", Line: 7, Text: `[R2] t.Log("git only")`},
+	}
+
+	grepEntries := []qEntry{
+		{Path: "internal/app/app.go", Line: 910, Text: `[R1] return fmt.Errorf("git failed")`},
+		{Path: "internal/app/git.go", Line: 45, Text: `[R1] fmt.Println("git failed")`},
+		{Path: "internal/format/search.go", Line: 263, Text: `[R1] // example: "git failed"`},
+		{Path: "internal/search/search.go", Line: 313, Text: `[R1] // note: "git failed" literal mode`},
+		// Token-like entry that must be excluded by phrase-only grep.
+		{Path: "internal/gitx/gitx.go", Line: 17, Text: `[R1] return out, fmt.Errorf("git %s failed: %w", err)`},
+		{Path: "internal/app/search_q_test.go", Line: 171, Text: `[R2] return fmt.Errorf("git failed")`},
+		{Path: "internal/app/search_q_test.go", Line: 194, Text: `[R2] require.Contains(t, out, "git failed")`},
+		{Path: "internal/search/search_test.go", Line: 122, Text: `[R2] return fmt.Errorf("git failed")`},
+		{Path: "internal/search/search_test.go", Line: 141, Text: `[R2] t.Run("git failed", func(t *testing.T) {})`},
+		{Path: "internal/search/search_test.go", Line: 189, Text: `[R2] require.Equal(t, "git failed", got)`},
+		{Path: "README.md", Line: 19, Text: `[R3] Example: repodex q "git failed"`},
+	}
+
+	idxExts := map[string]struct{}{
+		"go": {},
+	}
+
+	cases := []struct {
+		page int
+		want string
+	}{
+		{
+			page: 1,
+			want: "" +
+				">hits=30 next=p:2\n" +
+				">idx 1-6/20\n" +
+				"-internal/app/git.go\n" +
+				"44: [R1] const gitFailMsg = \"git failed\"\n" +
+				"-internal/format/search.go\n" +
+				"262: [R1] // \"git failed\" should be printed as a single entry\n" +
+				"-internal/search/search.go\n" +
+				"312: [R1] // git failed: fallback to literal scan\n" +
+				"-cmd/repodex/main.go\n" +
+				"77: [R1] case \"git\": // failed is handled elsewhere\n" +
+				"-internal/app/app.go\n" +
+				"912: [R1] log.Printf(\"git operation failed: %v\", err)\n" +
+				"940: [R1] if strings.Contains(msg, \"failed\") && strings.Contains(msg, \"git\") {}\n" +
+				">grep 1-6/10\n" +
+				"-internal/app/app.go\n" +
+				"910: [R1] return fmt.Errorf(\"git failed\")\n" +
+				"-internal/app/git.go\n" +
+				"45: [R1] fmt.Println(\"git failed\")\n" +
+				"-internal/format/search.go\n" +
+				"263: [R1] // example: \"git failed\"\n" +
+				"-internal/search/search.go\n" +
+				"313: [R1] // note: \"git failed\" literal mode\n" +
+				"-internal/app/search_q_test.go\n" +
+				"171: [R2] return fmt.Errorf(\"git failed\")\n" +
+				"194: [R2] require.Contains(t, out, \"git failed\")\n",
+		},
+		{
+			page: 2,
+			want: "" +
+				">hits=30 next=p:3\n" +
+				">idx 7-14/20\n" +
+				"-internal/app/git.go\n" +
+				"61: [R1] if gitCmdFailed { return errors.New(\"failed git cmd\") }\n" +
+				"-internal/search/index.go\n" +
+				"128: [R1] if err != nil { return fmt.Errorf(\"index failed\") }\n" +
+				"-internal/search/search.go\n" +
+				"550: [R1] GitBaseHead string `json:\"git_base_head,omitempty\"`\n" +
+				"-internal/zzz/misc.go\n" +
+				"10: [R1] var gitX = \"git\"\n" +
+				"11: [R1] return errors.New(\"failed\")\n" +
+				"20: [R1] // git\n" +
+				"-internal/app/search_q_test.go\n" +
+				"193: [R2] if !strings.Contains(out, \"git failed\") { t.Fatal(\"git failed\") }\n" +
+				"-internal/search/search_test.go\n" +
+				"140: [R2] t.Run(\"git failed case\", func(t *testing.T) {})\n" +
+				">grep 7-10/10\n" +
+				"-internal/search/search_test.go\n" +
+				"122: [R2] return fmt.Errorf(\"git failed\")\n" +
+				"141: [R2] t.Run(\"git failed\", func(t *testing.T) {})\n" +
+				"189: [R2] require.Equal(t, \"git failed\", got)\n" +
+				"-README.md\n" +
+				"19: [R3] Example: repodex q \"git failed\"\n",
+		},
+		{
+			page: 3,
+			want: "" +
+				">hits=30\n" +
+				">idx 15-20/20\n" +
+				"-internal/search/search_test.go\n" +
+				"188: [R2] require.Contains(t, got, \"git failed\")\n" +
+				"-internal/app/search_q_test.go\n" +
+				"218: [R2] \"git operation failed\",\n" +
+				"-internal/search/search_test.go\n" +
+				"201: [R2] require.Contains(t, got, \"failed git\")\n" +
+				"-internal/zzz/misc_test.go\n" +
+				"5: [R2] t.Log(\"git\")\n" +
+				"6: [R2] t.Log(\"failed\")\n" +
+				"7: [R2] t.Log(\"git only\")\n" +
+				">grep 0/10\n",
+		},
+	}
+
+	for _, tc := range cases {
+		out, err := renderQPage("git failed", tc.page, idxEntries, grepEntries, idxExts)
+		if err != nil {
+			t.Fatalf("render page %d: %v", tc.page, err)
+		}
+		if out != tc.want {
+			t.Fatalf("unexpected output for page %d:\n%s", tc.page, out)
+		}
+	}
+}

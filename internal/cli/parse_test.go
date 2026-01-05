@@ -98,6 +98,31 @@ func TestParseQRejectsFlags(t *testing.T) {
 	}
 }
 
+func TestParseQWithPage(t *testing.T) {
+	cmd, err := Parse([]string{"q", "git", "failed", "p:2"})
+	if err != nil {
+		t.Fatalf("parse failed: %v", err)
+	}
+	if cmd.Q != "git failed" {
+		t.Fatalf("unexpected query %q", cmd.Q)
+	}
+	if cmd.Page != 2 {
+		t.Fatalf("expected page 2, got %d", cmd.Page)
+	}
+}
+
+func TestParseQRejectsInvalidPage(t *testing.T) {
+	if _, err := Parse([]string{"q", "git", "p:0"}); err == nil {
+		t.Fatalf("expected invalid page error")
+	}
+}
+
+func TestParseQRejectsDuplicatePage(t *testing.T) {
+	if _, err := Parse([]string{"q", "git", "p:2", "p:3"}); err == nil {
+		t.Fatalf("expected duplicate page error")
+	}
+}
+
 func TestParseQWithExtFilterTail(t *testing.T) {
 	cmd, err := Parse([]string{"q", "usage", "ext:md"})
 	if err != nil {

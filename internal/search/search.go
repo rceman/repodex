@@ -31,7 +31,7 @@ type Options struct {
 
 func normalizeTopK(topK int) int {
 	if topK <= 0 {
-		return 20
+		return 0
 	}
 	if topK > 20 {
 		return 20
@@ -106,6 +106,9 @@ func Search(root string, q string, opts Options) ([]Result, error) {
 
 // SearchWithIndex executes a keyword search using provided index data.
 func SearchWithIndex(root string, cfg config.Config, chunks []index.ChunkEntry, chunkMap map[uint32]index.ChunkEntry, terms map[string]index.TermInfo, postings []uint32, q string, opts Options) ([]Result, error) {
+	if opts.MaxPerFile <= 0 {
+		opts.MaxPerFile = 2
+	}
 	results, _, err := SearchWithIndexSummary(root, cfg, chunks, chunkMap, terms, postings, q, opts)
 	return results, err
 }
@@ -114,9 +117,6 @@ func SearchWithIndex(root string, cfg config.Config, chunks []index.ChunkEntry, 
 func SearchWithIndexSummary(root string, cfg config.Config, chunks []index.ChunkEntry, chunkMap map[uint32]index.ChunkEntry, terms map[string]index.TermInfo, postings []uint32, q string, opts Options) ([]Result, int, error) {
 	topK := normalizeTopK(opts.TopK)
 	maxPerFile := opts.MaxPerFile
-	if maxPerFile <= 0 {
-		maxPerFile = 2
-	}
 
 	tok := tokenize.New(cfg.Token)
 	tokens := scanQueryTerms(q, cfg.Token, false)
@@ -213,26 +213,28 @@ func SearchWithIndexSummary(root string, cfg config.Config, chunks []index.Chunk
 
 	if root != "" {
 		candidateK := topK
-		if opts.FilterKind == "dec" || opts.FilterKind == "use" || opts.WordsOnly {
+		if candidateK > 0 && (opts.FilterKind == "dec" || opts.FilterKind == "use" || opts.WordsOnly) {
 			candidateK = candidatePoolSize(topK)
 		}
 		rerankTop(root, tok, results, uniqueTerms, maxPerFile, candidateK)
 	}
 
 	candidateK := topK
-	if opts.FilterKind == "dec" || opts.FilterKind == "use" || opts.WordsOnly {
+	if candidateK > 0 && (opts.FilterKind == "dec" || opts.FilterKind == "use" || opts.WordsOnly) {
 		candidateK = candidatePoolSize(topK)
 	}
 
 	filtered := make([]Result, 0, len(results))
 	perFileCount := make(map[string]int)
 	for _, r := range results {
-		if perFileCount[r.Path] >= maxPerFile {
-			continue
+		if maxPerFile > 0 {
+			if perFileCount[r.Path] >= maxPerFile {
+				continue
+			}
+			perFileCount[r.Path]++
 		}
-		perFileCount[r.Path]++
 		filtered = append(filtered, r)
-		if len(filtered) >= candidateK {
+		if candidateK > 0 && len(filtered) >= candidateK {
 			break
 		}
 	}
@@ -245,7 +247,7 @@ func SearchWithIndexSummary(root string, cfg config.Config, chunks []index.Chunk
 
 	filtered = applyGoFilters(root, filtered, q, opts)
 	totalHits := len(filtered)
-	if len(filtered) > topK && !opts.Scope {
+	if topK > 0 && len(filtered) > topK && !opts.Scope {
 		filtered = filtered[:topK]
 	}
 
@@ -621,11 +623,4 @@ func computeChunkMatchStats(lines []string, start, end int, termSet map[string]s
 	}
 
 	return bestLine, len(chunkSeen)
-}
-
-// RoundScores rounds result scores to two decimal places for display.
-func RoundScores(results []Result) {
-	for i := range results {
-		results[i].Score = math.Round(results[i].Score*100) / 100
-	}
 }

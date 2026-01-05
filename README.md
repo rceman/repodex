@@ -7,7 +7,7 @@ Small CLI for indexing TypeScript/TSX or Go codebases and serving simple search/
 - `repodex init [--force]` - create `.repodex/` with default config and ignore (auto-detects profiles when possible).
 - `repodex status [--json]` - show whether the index exists and if it is dirty.
 - `repodex sync` - rebuild the on-disk index.
-- `repodex q <query...> [dec|use] [w] [cc] [ext:<spec>]` - run ranked keyword search with a short alias.
+- `repodex q <query...> [dec|use] [w] [cc] [ext:<spec>] [p:<k>]` - run ranked keyword search with a short alias.
   - `dec` limits results to Go function declarations, `use` limits to Go call sites.
   - `w` matches whole identifiers only, `cc` matches case (default is case-insensitive substring).
   - Example: `repodex q Parse dec w cc ext:go`

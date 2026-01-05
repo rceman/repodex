@@ -19,6 +19,7 @@ type Command struct {
 	MatchCase         bool
 	ExtFilter         string
 	ExtFilterProvided bool
+	Page              int
 	FilesGlob         string
 	FilesExt          string
 	FilesExtProvided  bool
@@ -77,8 +78,22 @@ func Parse(args []string) (Command, error) {
 			}
 		}
 		filtered := make([]string, 0, len(rest))
+		pageSet := false
 		for _, token := range rest {
 			lower := strings.ToLower(token)
+			if strings.HasPrefix(lower, "p:") {
+				raw := strings.TrimPrefix(token, "p:")
+				page, err := strconv.Atoi(raw)
+				if err != nil || page < 1 {
+					return Command{}, fmt.Errorf("invalid p:%s", raw)
+				}
+				if pageSet {
+					return Command{}, fmt.Errorf("duplicate page argument p:%d", page)
+				}
+				c.Page = page
+				pageSet = true
+				continue
+			}
 			if strings.HasPrefix(lower, "ext:") {
 				c.ExtFilter = token[len("ext:"):]
 				c.ExtFilterProvided = true

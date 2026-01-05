@@ -13,7 +13,6 @@ import (
 	"github.com/memkit/repodex/internal/cli"
 	"github.com/memkit/repodex/internal/config"
 	"github.com/memkit/repodex/internal/fetch"
-	"github.com/memkit/repodex/internal/format"
 	"github.com/memkit/repodex/internal/gitx"
 	"github.com/memkit/repodex/internal/hash"
 	"github.com/memkit/repodex/internal/ignore"
@@ -22,7 +21,6 @@ import (
 	"github.com/memkit/repodex/internal/lang/factory"
 	"github.com/memkit/repodex/internal/profile"
 	"github.com/memkit/repodex/internal/scan"
-	"github.com/memkit/repodex/internal/search"
 	"github.com/memkit/repodex/internal/statusx"
 	"github.com/memkit/repodex/internal/store"
 	"github.com/memkit/repodex/internal/textutil"
@@ -148,7 +146,7 @@ func Run(args []string) int {
 			_, _ = fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
-		if err := runSearch(repoRoot, cmd.Q, cmd.FilterKind, cmd.WordsOnly, cmd.MatchCase, cmd.ExtFilter, cmd.ExtFilterProvided); err != nil {
+		if err := runSearch(repoRoot, cmd.Q, cmd.FilterKind, cmd.WordsOnly, cmd.MatchCase, cmd.ExtFilter, cmd.ExtFilterProvided, cmd.Page); err != nil {
 			_, _ = fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
@@ -796,33 +794,6 @@ func combinedConfigHash(cfg config.Config, rulesHash uint64) (uint64, error) {
 		return 0, err
 	}
 	return hash.Sum64(bytes), nil
-}
-
-func runSearch(root string, q string, filterKind string, wordsOnly bool, matchCase bool, extFilter string, extFilterProvided bool) error {
-	if q == "" {
-		return fmt.Errorf("query cannot be empty")
-	}
-	topK := 5
-	opts := search.Options{TopK: topK, Scope: false, FilterKind: filterKind, WordsOnly: wordsOnly, MatchCase: matchCase}
-	var spec search.ExtFilterSpec
-	if extFilterProvided {
-		parsed, err := search.ParseExtFilter(extFilter)
-		if err != nil {
-			return fmt.Errorf("invalid ext filter: %v", err)
-		}
-		spec = parsed
-		opts.ExtFilter = &spec
-	}
-	report, err := search.SearchMixed(root, q, opts)
-	if err != nil {
-		return err
-	}
-	headerHits := format.SummarizeSearchResults(report.Results, format.SearchOptions{TopK: topK})
-	header := fmt.Sprintf(">hits=%d", headerHits)
-	if _, err := fmt.Fprintln(os.Stdout, header); err != nil {
-		return err
-	}
-	return format.WriteSearchCompact(os.Stdout, report.Results, format.SearchOptions{TopK: topK})
 }
 
 func isTerminal(f *os.File) bool {

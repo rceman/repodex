@@ -8,16 +8,19 @@ Repodex is the primary navigation tool for agents in this repo. Prefer it over a
 2. Search: `repodex q <query...> [dec|use] [w] [cc] [ext:<spec>]`
 3. Read: `repodex <line_or_range> <path>`
 4. Edits: apply changes
-5. Map: `repodex map snapshot sync` only after edits, right before the next range-based read, after a batch of edits
+5. Map: `repodex map snapshot sync` after a batch of edits, right before the next range-based read, or at the start of the next task if edits happened and no sync was run
 6. Index: `repodex sync` before the next search (`repodex q`) after edits (only if you plan to search again)
+7. Reminder: if you edited files and did not run `repodex map snapshot sync`, start the next task with it before the first range read
 
 Hard constraints:
 * Avoid full file reads unless strictly necessary.
-* Avoid ad-hoc ripgrep/grep by default.
+* If you already read and edited a file, do not re-read the full file. Use minimal ranges only when needed to confirm current content.
+* Prefer `repodex q` for code search. Use `rg` only if `repodex q` cannot answer the query.
+* When reading with `repodex <range> <path>`, do not exceed known map bounds. If you need adjacent content, request a separate range.
 * Before any post-edit search (`repodex q`), run `repodex sync` to refresh the index.
 * Do not run `repodex map snapshot` more than once per session unless baseline is missing or after /compact.
 * Do not start a new baseline for each subtask; baseline is per session.
-* Do not run `repodex map snapshot sync` after every small edit. Run it once after a batch of edits and only when you need fresh ranges.
+* Do not run `repodex map snapshot sync` after every small edit. Run it once after a batch of edits, right before the next range-based read, or at the start of the next task if edits happened and no sync was run.
 * After completing a task, run `make install`.
 * For Go tests, use `make test` only. Do not run `go test ./...` directly.
 
@@ -30,6 +33,7 @@ Important:
 When to run:
 * Start of session (or after `/compact`, or if baseline is missing): `repodex map snapshot`
 * After a batch of edits, right before range-based reads: `repodex map snapshot sync`
+* Start of the next task if edits happened in the previous task and no sync was run: `repodex map snapshot sync`
 
 Notes:
 * If baseline is missing, `snapshot sync` creates it and prints nothing (no diff).
@@ -76,6 +80,7 @@ Tail args:
 - Filters (Go): `dec` = declarations only, `use` = call sites only
 - Modifiers: `w` = exact identifier match (no substrings), `cc` = case-sensitive (default is case-insensitive)
 - Extension filter: `ext:<spec>` controls which extensions are searched (default behavior unchanged unless provided)
+- Page: `p:<k>` selects page `k` (default is page 1)
 
 `ext:<spec>` rules:
 - only: `ext:md` or `ext:md,txt`
@@ -84,8 +89,10 @@ Tail args:
 - `ext:` is a tail token, put it at the end
 
 Output interpretation:
+- Header: `>hits=<N> [next=p:<k>]` where `next=` appears only if more results remain after the current page.
+- Sections: `>idx a-b/total` and `>grep a-b/total` (or `0/total` when a page shows none, `0/0` when total is zero).
 - Results are grouped by file header `-<path>`.
-- Hit lines look like `<line>: ...`.
+- Each file header appears once, followed by one or more `<line>: <text>` hits.
 - Use the line as a pointer and rely on map snapshot ranges for full symbol reads.
 
 ## Read (`repodex <range> <path>`)
