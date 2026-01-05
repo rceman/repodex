@@ -148,8 +148,7 @@ func Run(args []string) int {
 			_, _ = fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
-		scope := !cmd.NoScope
-		if err := runSearch(repoRoot, cmd.Q, cmd.TopK, cmd.JSON, cmd.Score, cmd.NoFormat, cmd.Explain, scope, cmd.Color, cmd.FilterKind, cmd.WordsOnly, cmd.MatchCase, cmd.ExtFilter, cmd.ExtFilterProvided); err != nil {
+		if err := runSearch(repoRoot, cmd.Q, cmd.FilterKind, cmd.WordsOnly, cmd.MatchCase, cmd.ExtFilter, cmd.ExtFilterProvided); err != nil {
 			_, _ = fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
@@ -799,14 +798,12 @@ func combinedConfigHash(cfg config.Config, rulesHash uint64) (uint64, error) {
 	return hash.Sum64(bytes), nil
 }
 
-func runSearch(root string, q string, topK int, jsonOut bool, showScore bool, noFormat bool, explain bool, scope bool, color string, filterKind string, wordsOnly bool, matchCase bool, extFilter string, extFilterProvided bool) error {
+func runSearch(root string, q string, filterKind string, wordsOnly bool, matchCase bool, extFilter string, extFilterProvided bool) error {
 	if q == "" {
 		return fmt.Errorf("query cannot be empty")
 	}
-	if topK <= 0 {
-		topK = 5 // default top_k value
-	}
-	opts := search.Options{TopK: topK, Scope: scope, FilterKind: filterKind, WordsOnly: wordsOnly, MatchCase: matchCase}
+	topK := 5
+	opts := search.Options{TopK: topK, Scope: false, FilterKind: filterKind, WordsOnly: wordsOnly, MatchCase: matchCase}
 	var spec search.ExtFilterSpec
 	if extFilterProvided {
 		parsed, err := search.ParseExtFilter(extFilter)
@@ -820,79 +817,12 @@ func runSearch(root string, q string, topK int, jsonOut bool, showScore bool, no
 	if err != nil {
 		return err
 	}
-	if jsonOut {
-		enc := json.NewEncoder(os.Stdout)
-		return enc.Encode(report.Results)
-	}
-	extLabel := "default"
-	if extFilterProvided {
-		if len(spec.Only) > 0 {
-			extLabel = strings.Join(sortedKeys(spec.Only), ",")
-		} else {
-			trimmed := strings.TrimSpace(extFilter)
-			if trimmed != "" {
-				extLabel = trimmed
-			}
-		}
-	}
-	headerTopK := topK
-	if headerTopK > 20 {
-		headerTopK = 20
-	}
-	headerHits := format.SummarizeSearchResults(report.Results, format.SearchOptions{
-		Scope: scope,
-		TopK:  headerTopK,
-	})
-	header := fmt.Sprintf(">hits=%d topk=%d", headerHits, headerTopK)
-	if extFilterProvided {
-		header += fmt.Sprintf(" ext=%s", extLabel)
-	}
-	flags := make([]string, 0, 4)
-	if filterKind == "dec" {
-		flags = append(flags, "dec")
-	}
-	if filterKind == "use" {
-		flags = append(flags, "use")
-	}
-	if wordsOnly {
-		flags = append(flags, "w")
-	}
-	if matchCase {
-		flags = append(flags, "cc")
-	}
-	if len(flags) > 0 {
-		header += " | " + strings.Join(flags, " ")
-	}
+	headerHits := format.SummarizeSearchResults(report.Results, format.SearchOptions{TopK: topK})
+	header := fmt.Sprintf(">hits=%d", headerHits)
 	if _, err := fmt.Fprintln(os.Stdout, header); err != nil {
 		return err
 	}
-	if showScore {
-		search.RoundScores(report.Results)
-	}
-	colorMode, err := format.ParseColorMode(color)
-	if err != nil {
-		return err
-	}
-	noColor := os.Getenv("NO_COLOR") != ""
-	termDumb := strings.EqualFold(os.Getenv("TERM"), "dumb")
-	colorPolicy := format.ResolveColorPolicy(colorMode, noFormat, jsonOut, isTerminal(os.Stdout), noColor, termDumb)
-	return format.WriteSearchCompact(os.Stdout, report.Results, format.SearchOptions{
-		NoFormat:    noFormat,
-		WithScore:   showScore,
-		Explain:     explain,
-		Scope:       scope,
-		TopK:        headerTopK,
-		ColorPolicy: colorPolicy,
-	})
-}
-
-func sortedKeys(values map[string]struct{}) []string {
-	keys := make([]string, 0, len(values))
-	for key := range values {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-	return keys
+	return format.WriteSearchCompact(os.Stdout, report.Results, format.SearchOptions{TopK: topK})
 }
 
 func isTerminal(f *os.File) bool {

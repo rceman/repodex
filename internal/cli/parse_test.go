@@ -13,9 +13,6 @@ func TestParseQSingleWord(t *testing.T) {
 	if cmd.Q != "RunSearch" {
 		t.Fatalf("unexpected query %q", cmd.Q)
 	}
-	if cmd.TopK != 0 {
-		t.Fatalf("expected default top_k, got %d", cmd.TopK)
-	}
 }
 
 func TestParseQMultiWordDefaultTopK(t *testing.T) {
@@ -29,24 +26,11 @@ func TestParseQMultiWordDefaultTopK(t *testing.T) {
 	if cmd.Q != "git failed" {
 		t.Fatalf("unexpected query %q", cmd.Q)
 	}
-	if cmd.TopK != 0 {
-		t.Fatalf("expected default top_k, got %d", cmd.TopK)
-	}
 }
 
-func TestParseQMultiWordWithTopK(t *testing.T) {
-	cmd, err := Parse([]string{"q", "git", "failed", "15"})
-	if err != nil {
-		t.Fatalf("parse failed: %v", err)
-	}
-	if cmd.Action != "search" {
-		t.Fatalf("expected action search, got %q", cmd.Action)
-	}
-	if cmd.Q != "git failed" {
-		t.Fatalf("unexpected query %q", cmd.Q)
-	}
-	if cmd.TopK != 15 {
-		t.Fatalf("expected top_k 15, got %d", cmd.TopK)
+func TestParseQRejectsTrailingNumber(t *testing.T) {
+	if _, err := Parse([]string{"q", "git", "failed", "15"}); err == nil {
+		t.Fatalf("expected trailing number error")
 	}
 }
 
@@ -92,19 +76,25 @@ func TestParseQWithMatchCase(t *testing.T) {
 	}
 }
 
-func TestParseQTopKBeforeFilter(t *testing.T) {
-	cmd, err := Parse([]string{"q", "git", "failed", "15", "use"})
+func TestParseQRejectsTrailingNumberWithFilter(t *testing.T) {
+	if _, err := Parse([]string{"q", "git", "failed", "15", "use"}); err == nil {
+		t.Fatalf("expected trailing number error")
+	}
+}
+
+func TestParseQNumericQuery(t *testing.T) {
+	cmd, err := Parse([]string{"q", "404"})
 	if err != nil {
 		t.Fatalf("parse failed: %v", err)
 	}
-	if cmd.Q != "git failed" {
+	if cmd.Q != "404" {
 		t.Fatalf("unexpected query %q", cmd.Q)
 	}
-	if cmd.TopK != 15 {
-		t.Fatalf("expected top_k 15, got %d", cmd.TopK)
-	}
-	if cmd.FilterKind != "use" {
-		t.Fatalf("expected filter use, got %q", cmd.FilterKind)
+}
+
+func TestParseQRejectsFlags(t *testing.T) {
+	if _, err := Parse([]string{"q", "--json", "foo"}); err == nil {
+		t.Fatalf("expected flag error")
 	}
 }
 
@@ -122,18 +112,8 @@ func TestParseQWithExtFilterTail(t *testing.T) {
 }
 
 func TestParseQWithExtFilterMiddle(t *testing.T) {
-	cmd, err := Parse([]string{"q", "ext:md", "usage", "20"})
-	if err != nil {
-		t.Fatalf("parse failed: %v", err)
-	}
-	if cmd.Q != "usage" {
-		t.Fatalf("unexpected query %q", cmd.Q)
-	}
-	if cmd.TopK != 20 {
-		t.Fatalf("expected top_k 20, got %d", cmd.TopK)
-	}
-	if !cmd.ExtFilterProvided || cmd.ExtFilter != "md" {
-		t.Fatalf("unexpected ext filter: %q", cmd.ExtFilter)
+	if _, err := Parse([]string{"q", "ext:md", "usage", "20"}); err == nil {
+		t.Fatalf("expected trailing number error")
 	}
 }
 

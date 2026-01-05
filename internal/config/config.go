@@ -49,27 +49,7 @@ const IndexVersion = 1
 
 // UserConfig holds user overrides stored on disk.
 type UserConfig struct {
-	Profiles []string             `json:"profiles"`
-	Scan     *UserScanOverrides   `json:"scan,omitempty"`
-	Chunk    *UserChunkOverrides  `json:"chunk,omitempty"`
-	Limits   *UserLimitsOverrides `json:"limits,omitempty"`
-}
-
-// UserChunkOverrides describes chunking overrides for user config.
-type UserChunkOverrides struct {
-	MaxLines      *int `json:"maxLines,omitempty"`
-	OverlapLines  *int `json:"overlapLines,omitempty"`
-	MinChunkLines *int `json:"minChunkLines,omitempty"`
-}
-
-// UserScanOverrides describes scan overrides for user config.
-type UserScanOverrides struct {
-	MaxTextFileSizeBytes *int64 `json:"maxTextFileSizeBytes,omitempty"`
-}
-
-// UserLimitsOverrides describes output limit overrides for user config.
-type UserLimitsOverrides struct {
-	MaxSnippetBytes *int `json:"maxSnippetBytes,omitempty"`
+	Profiles []string `json:"profiles"`
 }
 
 // DefaultRuntimeConfig returns a Config populated with defaults.
@@ -137,25 +117,7 @@ func ApplyOverrides(defaults Config, user UserConfig) (Config, []string, error) 
 	if len(profiles) == 0 {
 		return Config{}, nil, fmt.Errorf("profiles are required in .repodex.json")
 	}
-	cfg := defaults
-	if user.Scan != nil && user.Scan.MaxTextFileSizeBytes != nil {
-		cfg.Scan.MaxTextFileSizeBytes = *user.Scan.MaxTextFileSizeBytes
-	}
-	if user.Chunk != nil {
-		if user.Chunk.MaxLines != nil {
-			cfg.Chunk.MaxLines = *user.Chunk.MaxLines
-		}
-		if user.Chunk.OverlapLines != nil {
-			cfg.Chunk.OverlapLines = *user.Chunk.OverlapLines
-		}
-		if user.Chunk.MinChunkLines != nil {
-			cfg.Chunk.MinChunkLines = *user.Chunk.MinChunkLines
-		}
-	}
-	if user.Limits != nil && user.Limits.MaxSnippetBytes != nil {
-		cfg.Limits.MaxSnippetBytes = *user.Limits.MaxSnippetBytes
-	}
-	return cfg, profiles, nil
+	return defaults, profiles, nil
 }
 
 func sanitizeProfiles(values []string) []string {

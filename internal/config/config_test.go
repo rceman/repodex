@@ -15,19 +15,19 @@ func TestApplyOverridesRequiresProfiles(t *testing.T) {
 	}
 }
 
-func TestApplyOverridesAllowsZeroValues(t *testing.T) {
-	zero := 0
+func TestApplyOverridesReturnsDefaults(t *testing.T) {
 	userCfg := UserConfig{
 		Profiles: []string{"ts_js"},
-		Chunk: &UserChunkOverrides{
-			OverlapLines: &zero,
-		},
 	}
-	cfg, _, err := ApplyOverrides(DefaultRuntimeConfig(), userCfg)
+	defaults := DefaultRuntimeConfig()
+	cfg, profiles, err := ApplyOverrides(defaults, userCfg)
 	if err != nil {
 		t.Fatalf("apply overrides: %v", err)
 	}
-	if cfg.Chunk.OverlapLines != 0 {
-		t.Fatalf("expected overlap lines to be 0, got %d", cfg.Chunk.OverlapLines)
+	if len(profiles) != 1 || profiles[0] != "ts_js" {
+		t.Fatalf("unexpected profiles: %v", profiles)
+	}
+	if cfg.Chunk.OverlapLines != defaults.Chunk.OverlapLines {
+		t.Fatalf("expected defaults to be preserved")
 	}
 }

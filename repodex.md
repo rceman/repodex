@@ -2,51 +2,48 @@
 Repodex is the primary navigation tool for agents in this repo. Prefer it over ad-hoc grep and full file reads.
 
 ## Mandatory workflow
-1) Baseline: `repodex map snapshot` (start of session or after /compact)
-2) Search: `repodex q <query...> [dec|use] [w] [cc] [ext:<spec>]`
-3) Read: `repodex <line_or_range> <path>`
-4) Edits: apply changes
-5) Map: `repodex map snapshot sync` only when you need fresh ranges for range-based reads after edits
-6) Index: `repodex sync` before the next search (`repodex q`) after edits (only if you plan to search again)
+1. Baseline (once per session): `repodex map snapshot`
+   * Run only at session start, or after /compact, or if baseline is missing.
+   * Do not run `repodex map snapshot` again just because you started a new subtask in the same session.
+2. Search: `repodex q <query...> [dec|use] [w] [cc] [ext:<spec>]`
+3. Read: `repodex <line_or_range> <path>`
+4. Edits: apply changes
+5. Map: `repodex map snapshot sync` only after edits, right before the next range-based read, after a batch of edits
+6. Index: `repodex sync` before the next search (`repodex q`) after edits (only if you plan to search again)
 
 Hard constraints:
-- Avoid full file reads unless strictly necessary.
-- Avoid ad-hoc ripgrep/grep by default.
-- Before any post-edit search (`repodex q`), run `repodex sync` to refresh the index.
-- Do not run `repodex map snapshot sync` after every small edit. Run it once after a batch of edits and only when you need fresh ranges.
-- After completing a task, run `make install`.
-- For Go tests, use `make test` only. Do not run `go test ./...` directly.
+* Avoid full file reads unless strictly necessary.
+* Avoid ad-hoc ripgrep/grep by default.
+* Before any post-edit search (`repodex q`), run `repodex sync` to refresh the index.
+* Do not run `repodex map snapshot` more than once per session unless baseline is missing or after /compact.
+* Do not start a new baseline for each subtask; baseline is per session.
+* Do not run `repodex map snapshot sync` after every small edit. Run it once after a batch of edits and only when you need fresh ranges.
+* After completing a task, run `make install`.
+* For Go tests, use `make test` only. Do not run `go test ./...` directly.
 
 ## Map snapshot (mandatory)
-Agents must use snapshot commands only:
-- `repodex map snapshot` prints the current map and sets it as baseline
-- `repodex map snapshot sync` prints a one-time diff vs the baseline, then advances the baseline
-
-What you get:
-- `repodex map snapshot` outputs the full, current map for all files with every symbol and its `<start>-<end>` range.
-- Use those ranges directly with `repodex <start>-<end> <path>` to read a symbol without searching.
-  - Example: after snapshot, if you see `58-247: func Run(args []string) int` under `-internal/app/app.go`, read it with `repodex 58-247 internal/app/app.go`.
-- If a symbol range is available from the map, treat it as the bounds. You may read a smaller slice inside those bounds to save tokens (e.g., first 20 lines, or a tight sub-range), but do not go outside or guess bounds.
-  - Template: `repodex <start>-<start+N> <path>` to get the opening, or `repodex <midStart>-<midEnd> <path>` for a focused block, then expand only if needed.
+Important:
+* `repodex map snapshot` is a baseline reset. Use it only when baseline is missing, or at session start, or after `/compact`.
+* Do not run `repodex map snapshot` before every subtask in the same session. Keep the existing baseline.
+* If you just want fresh ranges, do not re-baseline. Use `repodex map snapshot sync` after edits and only when you need fresh ranges; it advances the existing baseline and preserves continuity.
 
 When to run:
-- Start of session (or after /compact): `repodex map snapshot`
-- After a batch of edits, right before range-based reads: `repodex map snapshot sync`
+* Start of session (or after `/compact`, or if baseline is missing): `repodex map snapshot`
+* After a batch of edits, right before range-based reads: `repodex map snapshot sync`
 
 Notes:
-- If there is no baseline yet, `snapshot sync` creates it and prints nothing.
-- There is no `snapshot show` command by design.
-- After printing a non-empty diff, `snapshot sync` replaces the baseline with the current map.
+* If baseline is missing, `snapshot sync` creates it and prints nothing (no diff).
+* After printing a non-empty diff, `snapshot sync` replaces the baseline with the current map (baseline advances).
 
 Diff format:
-- `@@ -<path>` starts a section for a changed file
-- `- <entryLine>` means the baseline had this exact entry line, current map does not
-- `+ <entryLine>` means this exact entry line appears in the current map
-- File removed: only `- ...` lines. File added: only `+ ...` lines.
+* `@@ -<path>` starts a section for a changed file (path is printed in the same form as the map file header).
+* `- <entryLine>` means the baseline had this exact entry line, current map does not
+* `+ <entryLine>` means this exact entry line appears in the current map
+* File removed: only `- ...` lines. File added: only `+ ...` lines.
 
 Meaning of `<start>-<end>`:
-- Line range of the declaration in that file (start line to end line).
-- Use it as a ready-to-fetch range: `repodex <start>-<end> <path>`.
+* Line range of the declaration in that file (start line to end line).
+* Use it as a ready-to-fetch range: `repodex <start>-<end> <path>`.
 
 ### Example (illustrative)
 Snapshot:
@@ -88,14 +85,14 @@ Tail args:
 
 Output interpretation:
 - Results are grouped by file header `-<path>`.
-- Hit ranges can look like `start-end: ...` or `start-end@line: ...`.
-- Treat `start-end` as ready-to-fetch: `repodex <start-end> <path>`.
+- Hit lines look like `<line>: ...`.
+- Use the line as a pointer and rely on map snapshot ranges for full symbol reads.
 
 ## Read (`repodex <range> <path>`)
 Examples: `repodex 61 internal/app/app.go`, `repodex 688-721 internal/app/app.go`
 Rules:
 - Fetch only what you need for the next decision.
-- Prefer scope ranges from search or from the map snapshot output.
+- Prefer ranges from the map snapshot output.
 - When a symbol range exists in the map snapshot, use it as the bounds and slice only what you need inside it.
 - Use single-line reads to confirm details.
 

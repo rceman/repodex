@@ -14,7 +14,6 @@ type Command struct {
 	Force             bool
 	Q                 string
 	Path              string
-	TopK              int
 	FilterKind        string
 	WordsOnly         bool
 	MatchCase         bool
@@ -27,12 +26,6 @@ type Command struct {
 	IDs               []uint32
 	MaxLines          int
 	MapMode           string
-	Score             bool
-	NoFormat          bool
-	Explain           bool
-	Scope             bool
-	NoScope           bool
-	Color             string
 }
 
 // Parse converts argv into a Command description.
@@ -73,11 +66,16 @@ func Parse(args []string) (Command, error) {
 		}
 		return Command{Action: "sync"}, nil
 	case "q":
-		c := Command{Action: "search", Color: "auto"}
+		c := Command{Action: "search"}
 		if len(args) < 2 {
 			return Command{}, fmt.Errorf("missing query")
 		}
 		rest := args[1:]
+		for _, token := range rest {
+			if strings.HasPrefix(token, "--") {
+				return Command{}, fmt.Errorf("flags are not supported for q: %s", token)
+			}
+		}
 		filtered := make([]string, 0, len(rest))
 		for _, token := range rest {
 			lower := strings.ToLower(token)
@@ -106,18 +104,13 @@ func Parse(args []string) (Command, error) {
 				rest = rest[:len(rest)-1]
 			default:
 				rest = rest[:]
-				goto parseTopK
+				goto parseQuery
 			}
 		}
-	parseTopK:
+	parseQuery:
 		if len(rest) >= 2 {
-			val, err := strconv.Atoi(rest[len(rest)-1])
-			if err == nil {
-				if val < 0 {
-					return Command{}, fmt.Errorf("top_k must be non-negative")
-				}
-				c.TopK = val
-				rest = rest[:len(rest)-1]
+			if _, err := strconv.Atoi(rest[len(rest)-1]); err == nil {
+				return Command{}, fmt.Errorf("trailing numeric argument is not supported for q; quote it if it is part of the query")
 			}
 		}
 		c.Q = strings.Join(rest, " ")
