@@ -132,7 +132,7 @@ func WriteSearchCompact(w io.Writer, results []search.Result, opt SearchOptions)
 	writer := bufio.NewWriter(w)
 	colorEnabled := opt.ColorPolicy.Enabled && !opt.NoFormat
 
-	lines, _, _ := summarizeSearchResults(results, opt)
+	lines, _ := summarizeSearchResults(results, opt)
 	lastPath := ""
 	for _, hit := range lines {
 		isTest := strings.HasSuffix(hit.Path, "_test.go")
@@ -157,9 +157,8 @@ func WriteSearchCompact(w io.Writer, results []search.Result, opt SearchOptions)
 		}
 		codeLine := hit.CodeLine
 		isDef := strings.HasPrefix(codeLine, "func ")
-		isScopeDef := opt.Scope && hit.ScopeStartLine > 0 && line == hit.ScopeStartLine && isDef
-		if opt.Scope {
-			isDef = isScopeDef
+		if opt.Scope && hit.ScopeStartLine > 0 && line != hit.ScopeStartLine {
+			isDef = false
 		}
 		if opt.NoFormat {
 			codeLine = escapeNoFormatLine(codeLine)
@@ -176,31 +175,12 @@ func WriteSearchCompact(w io.Writer, results []search.Result, opt SearchOptions)
 				codeLine = ansiWrap(true, ansiDim, codeLine, ansiReset)
 			}
 		}
-		if opt.Scope {
-			token := ""
-			if hit.ScopeStartLine > 0 && hit.ScopeEndLine > 0 {
-				if isScopeDef {
-					token = fmt.Sprintf("%d-%d:", hit.ScopeStartLine, hit.ScopeEndLine)
-				} else {
-					token = fmt.Sprintf("%d-%d@%d:", hit.ScopeStartLine, hit.ScopeEndLine, line)
-				}
-			} else {
-				token = fmt.Sprintf("%d:", line)
-			}
-			if colorEnabled {
-				token = ansiWrap(true, ansiDim, token, ansiReset)
-			}
-			if _, err := fmt.Fprintf(writer, "%s %s", token, codeLine); err != nil {
-				return err
-			}
-		} else {
-			lineToken := fmt.Sprintf("%d:", line)
-			if colorEnabled {
-				lineToken = ansiWrap(true, ansiDim, lineToken, ansiReset)
-			}
-			if _, err := fmt.Fprintf(writer, "%s %s", lineToken, codeLine); err != nil {
-				return err
-			}
+		lineToken := fmt.Sprintf("%d:", line)
+		if colorEnabled {
+			lineToken = ansiWrap(true, ansiDim, lineToken, ansiReset)
+		}
+		if _, err := fmt.Fprintf(writer, "%s %s", lineToken, codeLine); err != nil {
+			return err
 		}
 		if opt.Explain && len(hit.Why) > 0 {
 			why := append([]string(nil), hit.Why...)
@@ -218,20 +198,15 @@ func WriteSearchCompact(w io.Writer, results []search.Result, opt SearchOptions)
 		if _, err := writer.WriteString("\n"); err != nil {
 			return err
 		}
-		if hit.Occurrences > 1 {
-			if _, err := writer.WriteString(fmt.Sprintf("… +%d occ\n", hit.Occurrences-1)); err != nil {
-				return err
-			}
-		}
 	}
 
 	return writer.Flush()
 }
 
-// SummarizeSearchResults returns the number of printed hit lines and total occurrences.
-func SummarizeSearchResults(results []search.Result, opt SearchOptions) (int, int) {
-	_, hits, occ := summarizeSearchResults(results, opt)
-	return hits, occ
+// SummarizeSearchResults returns the number of printed hit lines.
+func SummarizeSearchResults(results []search.Result, opt SearchOptions) int {
+	_, hits := summarizeSearchResults(results, opt)
+	return hits
 }
 
 type compactHit struct {
@@ -243,11 +218,10 @@ type compactHit struct {
 	CodeLine       string
 	Why            []string
 	Score          float64
-	Occurrences    int
 	NormLine       string
 }
 
-func summarizeSearchResults(results []search.Result, opt SearchOptions) ([]compactHit, int, int) {
+func summarizeSearchResults(results []search.Result, opt SearchOptions) ([]compactHit, int) {
 	if !opt.Scope {
 		hits := len(results)
 		if opt.TopK > 0 && hits > opt.TopK {
@@ -270,91 +244,48 @@ func summarizeSearchResults(results []search.Result, opt SearchOptions) ([]compa
 				CodeLine:       codeLine,
 				Why:            hit.Why,
 				Score:          hit.Score,
-				Occurrences:    1,
 			})
 		}
-		return lines, hits, hits
+		return lines, hits
 	}
 
-	type scopeKey struct {
-		path  string
-		start uint32
-		end   uint32
-		line  string
-	}
-	type occKey struct {
-		scope scopeKey
-		line  uint32
-	}
-	seen := make(map[scopeKey]*compactHit, len(results))
-	occSeen := make(map[occKey]struct{}, len(results))
+	entries := make([]compactHit, 0, len(results))
 	for _, hit := range results {
-		lines := hit.MatchLines
+		matchLines := hit.MatchLines
 		texts := hit.MatchTexts
-		if len(lines) == 0 || len(lines) != len(texts) {
+		if len(matchLines) == 0 || len(matchLines) != len(texts) {
 			line := hit.MatchLine
 			if line == 0 {
 				line = hit.StartLine
 			}
-			lines = []uint32{line}
+			matchLines = []uint32{line}
 			texts = []string{hit.Snippet}
 		}
-		for i, line := range lines {
+		for i, line := range matchLines {
 			codeLine := baseCodeLine(texts[i])
-			norm := normalizeLineKey(codeLine)
-			key := scopeKey{
-				path:  hit.Path,
-				start: hit.ScopeStartLine,
-				end:   hit.ScopeEndLine,
-				line:  norm,
-			}
-			okey := occKey{scope: key, line: line}
-			if _, ok := occSeen[okey]; ok {
-				continue
-			}
-			occSeen[okey] = struct{}{}
-			entry, ok := seen[key]
-			if !ok {
-				seen[key] = &compactHit{
-					Path:           hit.Path,
-					StartLine:      hit.StartLine,
-					ScopeStartLine: hit.ScopeStartLine,
-					ScopeEndLine:   hit.ScopeEndLine,
-					Line:           line,
-					CodeLine:       codeLine,
-					Why:            hit.Why,
-					Score:          hit.Score,
-					Occurrences:    1,
-					NormLine:       norm,
-				}
-				continue
-			}
-			entry.Occurrences++
-			if line != 0 && (entry.Line == 0 || line < entry.Line) {
-				entry.Line = line
-				entry.CodeLine = codeLine
-				entry.Why = hit.Why
-			}
-			if hit.Score > entry.Score {
-				entry.Score = hit.Score
-			}
+			entries = append(entries, compactHit{
+				Path:           hit.Path,
+				StartLine:      hit.StartLine,
+				ScopeStartLine: hit.ScopeStartLine,
+				ScopeEndLine:   hit.ScopeEndLine,
+				Line:           line,
+				CodeLine:       codeLine,
+				Why:            hit.Why,
+				Score:          hit.Score,
+				NormLine:       normalizeLineKey(codeLine),
+			})
 		}
 	}
 
-	lines := make([]compactHit, 0, len(seen))
-	for _, entry := range seen {
-		lines = append(lines, *entry)
-	}
-
-	sort.SliceStable(lines, func(i, j int) bool {
-		if lines[i].Score != lines[j].Score {
-			return lines[i].Score > lines[j].Score
+	sort.SliceStable(entries, func(i, j int) bool {
+		if entries[i].Score != entries[j].Score {
+			return entries[i].Score > entries[j].Score
 		}
-		if lines[i].Path != lines[j].Path {
-			return lines[i].Path < lines[j].Path
+		if entries[i].Path != entries[j].Path {
+			return entries[i].Path < entries[j].Path
 		}
-		scopeStartI := lines[i].ScopeStartLine
-		scopeStartJ := lines[j].ScopeStartLine
+		scopeStartI := entries[i].ScopeStartLine
+		scopeStartJ := entries[j].ScopeStartLine
 		if scopeStartI == 0 {
 			scopeStartI = ^uint32(0)
 		}
@@ -364,8 +295,8 @@ func summarizeSearchResults(results []search.Result, opt SearchOptions) ([]compa
 		if scopeStartI != scopeStartJ {
 			return scopeStartI < scopeStartJ
 		}
-		scopeEndI := lines[i].ScopeEndLine
-		scopeEndJ := lines[j].ScopeEndLine
+		scopeEndI := entries[i].ScopeEndLine
+		scopeEndJ := entries[j].ScopeEndLine
 		if scopeEndI == 0 {
 			scopeEndI = ^uint32(0)
 		}
@@ -375,21 +306,16 @@ func summarizeSearchResults(results []search.Result, opt SearchOptions) ([]compa
 		if scopeEndI != scopeEndJ {
 			return scopeEndI < scopeEndJ
 		}
-		if lines[i].Line != lines[j].Line {
-			return lines[i].Line < lines[j].Line
+		if entries[i].Line != entries[j].Line {
+			return entries[i].Line < entries[j].Line
 		}
-		return lines[i].NormLine < lines[j].NormLine
+		return entries[i].NormLine < entries[j].NormLine
 	})
 
-	if opt.TopK > 0 && len(lines) > opt.TopK {
-		lines = lines[:opt.TopK]
+	if opt.TopK > 0 && len(entries) > opt.TopK {
+		entries = entries[:opt.TopK]
 	}
-
-	occ := 0
-	for _, entry := range lines {
-		occ += entry.Occurrences
-	}
-	return lines, len(lines), occ
+	return entries, len(entries)
 }
 
 func baseCodeLine(snippet string) string {

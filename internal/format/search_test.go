@@ -200,9 +200,9 @@ func TestWriteSearchCompactScopeOutput(t *testing.T) {
 
 	want := "" +
 		"-file.go\n" +
-		"10-20: func run() {}\n" +
-		"10-20@15: run()\n" +
-		"… +1 occ\n" +
+		"10: func run() {}\n" +
+		"15: run()\n" +
+		"18: run()\n" +
 		"30: outside()\n"
 
 	got := buf.String()

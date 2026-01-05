@@ -839,14 +839,11 @@ func runSearch(root string, q string, topK int, jsonOut bool, showScore bool, no
 	if headerTopK > 20 {
 		headerTopK = 20
 	}
-	headerHits, headerOcc := format.SummarizeSearchResults(report.Results, format.SearchOptions{
+	headerHits := format.SummarizeSearchResults(report.Results, format.SearchOptions{
 		Scope: scope,
 		TopK:  headerTopK,
 	})
 	header := fmt.Sprintf(">hits=%d topk=%d", headerHits, headerTopK)
-	if headerOcc > headerHits {
-		header += fmt.Sprintf(" occ=%d", headerOcc)
-	}
 	if extFilterProvided {
 		header += fmt.Sprintf(" ext=%s", extLabel)
 	}
