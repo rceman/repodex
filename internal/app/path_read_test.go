@@ -112,7 +112,7 @@ func TestRunReadPathModePreviewPagingLarge(t *testing.T) {
 	}
 
 	var expected strings.Builder
-	writeBuilder(t, &expected, ">lines=600 out=101-500 next=p:3\n")
+	writeBuilder(t, &expected, ">lines=600 out=101-500\n")
 	writeBuilder(t, &expected, "… +100 lines …\n")
 	appendExpectedLines(t, &expected, 101, 500)
 	writeBuilder(t, &expected, "… +100 lines …\n")

@@ -310,7 +310,10 @@ func readPathHeaderRanges(req readPathRequest, total int) ([]lineRange, string) 
 		}
 		if req.PageSet && req.Page > 0 {
 			if previewPageCount(total, req.Head, req.Tail, pageIdx+1) > 0 {
-				return ranges, fmt.Sprintf("p:%d", pageIdx+2)
+				nextStart, nextEnd := previewPageRange(total, req.Head, req.Tail, pageIdx+1)
+				if nextStart <= nextEnd && !rangeContained(ranges, nextStart, nextEnd) {
+					return ranges, fmt.Sprintf("p:%d", pageIdx+2)
+				}
 			}
 			return ranges, ""
 		}
@@ -319,6 +322,15 @@ func readPathHeaderRanges(req readPathRequest, total int) ([]lineRange, string) 
 		}
 		return ranges, ""
 	}
+}
+
+func rangeContained(ranges []lineRange, start int, end int) bool {
+	for _, r := range ranges {
+		if start >= r.Start && end <= r.End {
+			return true
+		}
+	}
+	return false
 }
 
 func previewHeadRange(total int, head int, page int) (int, int) {
