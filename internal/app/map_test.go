@@ -23,7 +23,7 @@ func TestRunMap(t *testing.T) {
 		t.Fatalf("run map: %v", err)
 	}
 
-	expected := expectedMapOutput()
+	expected := expectedMapSnapshotOutput()
 	if out != expected {
 		t.Fatalf("unexpected output:\n%s", out)
 	}
@@ -40,7 +40,7 @@ func TestRunMapSnapshotCreatesFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("run map snapshot: %v", err)
 	}
-	if out != expectedMapOutput() {
+	if out != expectedMapSnapshotOutput() {
 		t.Fatalf("unexpected output:\n%s", out)
 	}
 
@@ -63,7 +63,7 @@ func TestRunMapSnapshotSyncDiffAndAdvance(t *testing.T) {
 	if err != nil {
 		t.Fatalf("run map snapshot: %v", err)
 	}
-	if out != expectedSnapshotMapOutput() {
+	if out != expectedMapSnapshotOutputFrom(expectedSnapshotMapOutput()) {
 		t.Fatalf("unexpected output:\n%s", out)
 	}
 
@@ -182,6 +182,14 @@ func expectedMapOutput() string {
 		"4-7: class Foo\n" +
 		"5-6: public function Bar($x)\n" +
 		"9-10: function Top($a, $b)\n"
+}
+
+func expectedMapSnapshotOutput() string {
+	return expectedMapSnapshotOutputFrom(expectedMapOutput())
+}
+
+func expectedMapSnapshotOutputFrom(content string) string {
+	return ">map_hash=" + mapHash16(content) + "\n" + content
 }
 
 func writeSnapshotRepo(t *testing.T, root string, lines []string) {

@@ -2,6 +2,8 @@ package app
 
 import (
 	"bufio"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"os"
@@ -22,6 +24,9 @@ func runMap(root string) error {
 	if err != nil {
 		return err
 	}
+	if _, err := fmt.Fprintf(os.Stdout, ">map_hash=%s\n", mapHash16(content)); err != nil {
+		return err
+	}
 	_, err = io.WriteString(os.Stdout, content)
 	return err
 }
@@ -35,6 +40,9 @@ func runMapSnapshot(root string) error {
 		return err
 	}
 	if err := os.WriteFile(store.MapSnapshotPath(root), []byte(content), 0o644); err != nil {
+		return err
+	}
+	if _, err := fmt.Fprintf(os.Stdout, ">map_hash=%s\n", mapHash16(content)); err != nil {
 		return err
 	}
 	_, err = io.WriteString(os.Stdout, content)
@@ -121,6 +129,11 @@ func buildMap(root string) (string, error) {
 		}
 	}
 	return builder.String(), nil
+}
+
+func mapHash16(content string) string {
+	sum := sha256.Sum256([]byte(content))
+	return hex.EncodeToString(sum[:])[:16]
 }
 
 func writeStructureEntries(w io.Writer, entries []lang.StructureEntry) error {
