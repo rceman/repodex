@@ -12,7 +12,6 @@ import (
 	"github.com/memkit/repodex/internal/cachex"
 	"github.com/memkit/repodex/internal/cli"
 	"github.com/memkit/repodex/internal/config"
-	"github.com/memkit/repodex/internal/fetch"
 	"github.com/memkit/repodex/internal/gitx"
 	"github.com/memkit/repodex/internal/hash"
 	"github.com/memkit/repodex/internal/ignore"
@@ -151,17 +150,6 @@ func Run(args []string) int {
 			return 1
 		}
 		return 0
-	case "fetch":
-		repoRoot, err := resolveRepoRoot(".")
-		if err != nil {
-			_, _ = fmt.Fprintln(os.Stderr, err)
-			return 1
-		}
-		if err := runFetch(repoRoot, cmd.IDs, cmd.MaxLines); err != nil {
-			_, _ = fmt.Fprintln(os.Stderr, err)
-			return 1
-		}
-		return 0
 	case "files":
 		repoRoot, err := resolveRepoRoot(".")
 		if err != nil {
@@ -186,6 +174,17 @@ func Run(args []string) int {
 			return 1
 		}
 		if err := runStructure(repoRoot, cmd.Path); err != nil {
+			_, _ = fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		return 0
+	case "hash":
+		repoRoot, err := resolveRepoRoot(".")
+		if err != nil {
+			_, _ = fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		if err := runHash(repoRoot, cmd.Path); err != nil {
 			_, _ = fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
@@ -805,18 +804,6 @@ func isTerminal(f *os.File) bool {
 		return false
 	}
 	return info.Mode()&os.ModeCharDevice != 0
-}
-
-func runFetch(root string, ids []uint32, maxLines int) error {
-	if len(ids) == 0 {
-		return fmt.Errorf("at least one id is required")
-	}
-	results, err := fetch.Fetch(root, ids, maxLines)
-	if err != nil {
-		return err
-	}
-	enc := json.NewEncoder(os.Stdout)
-	return enc.Encode(results)
 }
 
 func runVersion() error {

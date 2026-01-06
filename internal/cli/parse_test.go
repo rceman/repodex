@@ -195,6 +195,28 @@ func TestParseListUsage(t *testing.T) {
 	}
 }
 
+func TestParseHash(t *testing.T) {
+	cmd, err := Parse([]string{"hash", "internal/app/app.go"})
+	if err != nil {
+		t.Fatalf("parse failed: %v", err)
+	}
+	if cmd.Action != "hash" {
+		t.Fatalf("expected action hash, got %q", cmd.Action)
+	}
+	if cmd.Path != "internal/app/app.go" {
+		t.Fatalf("unexpected path %q", cmd.Path)
+	}
+}
+
+func TestParseHashUsage(t *testing.T) {
+	if _, err := Parse([]string{"hash"}); err == nil {
+		t.Fatalf("expected error")
+	}
+	if _, err := Parse([]string{"hash", "a.go", "extra"}); err == nil {
+		t.Fatalf("expected error")
+	}
+}
+
 func TestParseFilesDefaults(t *testing.T) {
 	cmd, err := Parse([]string{"files"})
 	if err != nil {

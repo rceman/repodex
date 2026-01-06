@@ -24,8 +24,6 @@ type Command struct {
 	FilesExt          string
 	FilesExtProvided  bool
 	FilesLimit        int
-	IDs               []uint32
-	MaxLines          int
 	MapMode           string
 }
 
@@ -133,49 +131,6 @@ func Parse(args []string) (Command, error) {
 			return Command{}, fmt.Errorf("missing query")
 		}
 		return c, nil
-	case "fetch":
-		c := Command{Action: "fetch"}
-		i := 1
-		for i < len(args) {
-			switch args[i] {
-			case "--ids":
-				if i+1 >= len(args) {
-					return Command{}, fmt.Errorf("missing value for --ids")
-				}
-				raw := strings.Split(args[i+1], ",")
-				for _, r := range raw {
-					r = strings.TrimSpace(r)
-					if r == "" {
-						continue
-					}
-					id, err := strconv.ParseUint(r, 10, 32)
-					if err != nil {
-						return Command{}, fmt.Errorf("invalid id %s", r)
-					}
-					c.IDs = append(c.IDs, uint32(id))
-				}
-				i += 2
-			case "--max_lines":
-				if i+1 >= len(args) {
-					return Command{}, fmt.Errorf("missing value for --max_lines")
-				}
-				val, err := strconv.Atoi(args[i+1])
-				if err != nil {
-					return Command{}, fmt.Errorf("invalid max_lines %s", args[i+1])
-				}
-				if val < 0 {
-					return Command{}, fmt.Errorf("max_lines must be non-negative")
-				}
-				c.MaxLines = val
-				i += 2
-			default:
-				return Command{}, fmt.Errorf("unknown flag %s", args[i])
-			}
-		}
-		if len(c.IDs) == 0 {
-			return Command{}, fmt.Errorf("missing required --ids")
-		}
-		return c, nil
 	case "list":
 		if len(args) != 2 {
 			return Command{}, fmt.Errorf("usage: repodex list <path>")
@@ -186,6 +141,11 @@ func Parse(args []string) (Command, error) {
 			return Command{}, fmt.Errorf("usage: repodex structure <path>")
 		}
 		return Command{Action: "structure", Path: args[1]}, nil
+	case "hash":
+		if len(args) != 2 {
+			return Command{}, fmt.Errorf("usage: repodex hash <path>")
+		}
+		return Command{Action: "hash", Path: args[1]}, nil
 	case "map":
 		if len(args) == 1 {
 			return Command{Action: "map"}, nil

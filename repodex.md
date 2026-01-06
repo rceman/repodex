@@ -114,6 +114,10 @@ Examples:
 - `repodex task.md 50` (head-only)
 - `repodex task.md -50` (tail-only)
 
+## Hash (`repodex hash <path>`)
+Use to confirm a file has not changed since the last read or edit.
+Output is a single hex hash line.
+
 ## Files (`repodex files`)
 Examples: `repodex files`, `repodex files internal/**/*.go`, `repodex files --ext go,md --limit 50`
 
