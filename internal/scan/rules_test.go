@@ -101,6 +101,31 @@ func TestIgnoreNegationRestoresInclusion(t *testing.T) {
 	}
 }
 
+func TestPreviewAllowRestoresInclusion(t *testing.T) {
+	root := t.TempDir()
+	target := filepath.Join(root, "vendor", "games", "api-interface", "dist", "php", "keep.php")
+	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	if err := os.WriteFile(target, []byte("<?php function keep() {}"), 0o644); err != nil {
+		t.Fatalf("write target: %v", err)
+	}
+
+	cfg := newTestConfig()
+	cfg.Scan.PreviewAllow = []string{"vendor/games/api-interface/dist/php"}
+	rules, err := profile.BuildEffectiveRules(root, []string{"php"}, cfg)
+	if err != nil {
+		t.Fatalf("rules: %v", err)
+	}
+	results, err := Walk(root, rules)
+	if err != nil {
+		t.Fatalf("walk: %v", err)
+	}
+	if len(results) != 1 || results[0].Path != "vendor/games/api-interface/dist/php/keep.php" {
+		t.Fatalf("expected vendor allow file, got %+v", results)
+	}
+}
+
 func TestNestedDirIgnoreMatchesAnywhere(t *testing.T) {
 	root := t.TempDir()
 	target := filepath.Join(root, "apps", "foo", "node_modules", "a.ts")
@@ -170,6 +195,27 @@ func TestRulesHashInvalidation(t *testing.T) {
 	}
 	if rules1.RulesHash == rules2.RulesHash {
 		t.Fatalf("expected rules hash to change after repodexignore update")
+	}
+}
+
+func TestRulesHashChangesWithPreviewAllow(t *testing.T) {
+	root := t.TempDir()
+	allowDir := filepath.Join(root, "vendor", "allow")
+	if err := os.MkdirAll(allowDir, 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	cfg := newTestConfig()
+	rules1, err := profile.BuildEffectiveRules(root, []string{"php"}, cfg)
+	if err != nil {
+		t.Fatalf("rules1: %v", err)
+	}
+	cfg.Scan.PreviewAllow = []string{"vendor/allow"}
+	rules2, err := profile.BuildEffectiveRules(root, []string{"php"}, cfg)
+	if err != nil {
+		t.Fatalf("rules2: %v", err)
+	}
+	if rules1.RulesHash == rules2.RulesHash {
+		t.Fatalf("expected rules hash to change after vendor allow update")
 	}
 }
 

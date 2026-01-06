@@ -4,6 +4,9 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/memkit/repodex/internal/config"
+	"github.com/memkit/repodex/internal/store"
 )
 
 func TestRunStructureUnsupportedFile(t *testing.T) {
@@ -12,6 +15,7 @@ func TestRunStructureUnsupportedFile(t *testing.T) {
 	if err := os.WriteFile(pathJoin(root, path), []byte("plain"), 0o644); err != nil {
 		t.Fatalf("write file: %v", err)
 	}
+	writeStructureConfig(t, root)
 
 	err := runStructure(root, path)
 	if err == nil {
@@ -38,6 +42,7 @@ func TestRunStructureFormatting(t *testing.T) {
 	if err := os.WriteFile(pathJoin(root, path), []byte(content), 0o644); err != nil {
 		t.Fatalf("write file: %v", err)
 	}
+	writeStructureConfig(t, root)
 
 	out, err := captureStdout(t, func() error {
 		return runStructure(root, path)
@@ -52,5 +57,38 @@ func TestRunStructureFormatting(t *testing.T) {
 		"150-151: func (s *S) B()\n"
 	if out != expected {
 		t.Fatalf("unexpected output:\n%s", out)
+	}
+}
+
+func TestRunStructurePHPFormatting(t *testing.T) {
+	root := t.TempDir()
+	path := "sample.php"
+	content := "<?php\nnamespace Sample;\n\nclass Foo {\n\tpublic function Bar($x) {\n\t}\n}\n\nfunction Top($a, $b) {\n}\n"
+	if err := os.WriteFile(pathJoin(root, path), []byte(content), 0o644); err != nil {
+		t.Fatalf("write file: %v", err)
+	}
+	writeStructureConfig(t, root)
+
+	out, err := captureStdout(t, func() error {
+		return runStructure(root, path)
+	})
+	if err != nil {
+		t.Fatalf("run structure: %v", err)
+	}
+
+	expected := "" +
+		"2-2: namespace Sample;\n" +
+		"4-7: class Foo\n" +
+		"5-6: public function Bar($x)\n" +
+		"9-10: function Top($a, $b)\n"
+	if out != expected {
+		t.Fatalf("unexpected output:\n%s", out)
+	}
+}
+
+func writeStructureConfig(t *testing.T, root string) {
+	t.Helper()
+	if err := config.SaveUserConfig(store.ConfigPath(root), config.UserConfig{Profiles: []string{"go"}}); err != nil {
+		t.Fatalf("write config: %v", err)
 	}
 }

@@ -26,6 +26,11 @@ func BuildEffectiveRules(root string, profiles []string, cfg config.Config) (Eff
 	if errors.Is(err, os.ErrNotExist) {
 		scanIgnore = buildDefaultIgnore(resolved)
 	}
+	previewAllow, err := ResolvePreviewAllow(root, cfg.Scan.PreviewAllow)
+	if err != nil {
+		return EffectiveRules{}, err
+	}
+	scanIgnore = applyPreviewAllow(scanIgnore, previewAllow)
 
 	includeExt := mergeIncludeExt(resolved)
 	if len(includeExt) == 0 {
@@ -37,7 +42,7 @@ func BuildEffectiveRules(root string, profiles []string, cfg config.Config) (Eff
 		MaxTextFileSizeBytes: cfg.Scan.MaxTextFileSizeBytes,
 	}
 
-	rulesHash, err := computeRulesHash(profiles, scanIgnore, includeExt, scanSettings, tokenRules, tokenCfg)
+	rulesHash, err := computeRulesHash(profiles, scanIgnore, includeExt, scanSettings, tokenRules, tokenCfg, previewAllow.Paths)
 	if err != nil {
 		return EffectiveRules{}, err
 	}
@@ -47,6 +52,7 @@ func BuildEffectiveRules(root string, profiles []string, cfg config.Config) (Eff
 		IncludeExt:   includeExt,
 		Tokenize:     tokenRules,
 		TokenConfig:  tokenCfg,
+		PreviewAllow: previewAllow,
 		Profiles:     append([]string(nil), profiles...),
 		ScanSettings: scanSettings,
 		RulesHash:    rulesHash,
@@ -172,7 +178,7 @@ func loadScanIgnore(root string) ([]string, error) {
 	return patterns, nil
 }
 
-func computeRulesHash(profiles []string, scanIgnore []string, includeExt []string, scanSettings ScanSettings, tokenize TokenizeRules, tokenCfg config.TokenizationConfig) (uint64, error) {
+func computeRulesHash(profiles []string, scanIgnore []string, includeExt []string, scanSettings ScanSettings, tokenize TokenizeRules, tokenCfg config.TokenizationConfig, previewAllow []string) (uint64, error) {
 	state := struct {
 		SchemaVersion int
 		Profiles      []string
@@ -181,6 +187,7 @@ func computeRulesHash(profiles []string, scanIgnore []string, includeExt []strin
 		ScanSettings  ScanSettings
 		Tokenize      TokenizeRules
 		TokenConfig   config.TokenizationConfig
+		PreviewAllow  []string
 	}{
 		SchemaVersion: SchemaVersion,
 		Profiles:      append([]string(nil), profiles...),
@@ -189,6 +196,7 @@ func computeRulesHash(profiles []string, scanIgnore []string, includeExt []strin
 		ScanSettings:  scanSettings,
 		Tokenize:      tokenize,
 		TokenConfig:   tokenCfg,
+		PreviewAllow:  append([]string(nil), previewAllow...),
 	}
 
 	bytes, err := json.Marshal(state)

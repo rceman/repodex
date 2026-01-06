@@ -10,12 +10,20 @@ import (
 	"github.com/memkit/repodex/internal/fetch"
 	"github.com/memkit/repodex/internal/lang"
 	golang "github.com/memkit/repodex/internal/lang/go"
+	php "github.com/memkit/repodex/internal/lang/php"
 )
 
 func runStructure(root, path string) error {
 	fullPath, err := fetch.ResolvePath(root, path)
 	if err != nil {
 		return err
+	}
+	allow, err := loadPreviewAllow(root)
+	if err != nil {
+		return err
+	}
+	if isVendorPath(path) && !allow.PreviewAllowed(path) {
+		return fmt.Errorf("structure: vendor path not allowed: %s", path)
 	}
 	src, err := os.ReadFile(fullPath)
 	if err != nil {
@@ -27,6 +35,8 @@ func runStructure(root, path string) error {
 	switch ext {
 	case ".go":
 		entries, err = golang.GoStructureExtractor{}.Structure(path, src)
+	case ".php":
+		entries, err = php.PHPStructureExtractor{}.Structure(path, src)
 	default:
 		return fmt.Errorf("structure: unsupported file type: %s", path)
 	}

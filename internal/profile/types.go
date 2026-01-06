@@ -53,6 +53,7 @@ type EffectiveRules struct {
 	IncludeExt   []string
 	Tokenize     TokenizeRules
 	TokenConfig  config.TokenizationConfig
+	PreviewAllow PreviewAllow
 	Profiles     []string
 	ScanSettings ScanSettings
 	RulesHash    uint64

@@ -131,6 +131,9 @@ func collectWithExts(root string, rules profile.EffectiveRules, includeExts []st
 
 		if d.IsDir() {
 			if matcher.shouldIgnore(rel, true) {
+				if rules.PreviewAllow.PreviewAllowsPrefix(rel) {
+					return nil
+				}
 				return filepath.SkipDir
 			}
 			return nil

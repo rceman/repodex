@@ -12,6 +12,8 @@ import (
 	"github.com/memkit/repodex/internal/index"
 	"github.com/memkit/repodex/internal/lang"
 	golang "github.com/memkit/repodex/internal/lang/go"
+	php "github.com/memkit/repodex/internal/lang/php"
+	"github.com/memkit/repodex/internal/profile"
 	"github.com/memkit/repodex/internal/store"
 )
 
@@ -79,6 +81,10 @@ func buildMap(root string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	allow, err := loadPreviewAllow(root)
+	if err != nil {
+		return "", err
+	}
 	paths := make([]string, 0, len(entries))
 	for _, entry := range entries {
 		paths = append(paths, entry.Path)
@@ -87,22 +93,31 @@ func buildMap(root string) (string, error) {
 
 	var builder strings.Builder
 	for _, path := range paths {
+		if shouldSkipVendor(path, allow) {
+			continue
+		}
 		if _, err := fmt.Fprintf(&builder, "-%s\n", path); err != nil {
 			return "", err
 		}
-		if !strings.HasSuffix(path, ".go") {
-			continue
-		}
-		src, err := os.ReadFile(filepath.Join(root, path))
-		if err != nil {
-			return "", err
-		}
-		entries, err := golang.GoStructureExtractor{}.Structure(path, src)
-		if err != nil {
-			return "", err
-		}
-		if err := writeStructureEntries(&builder, entries); err != nil {
-			return "", err
+		ext := strings.ToLower(filepath.Ext(path))
+		switch ext {
+		case ".go", ".php":
+			src, err := os.ReadFile(filepath.Join(root, path))
+			if err != nil {
+				return "", err
+			}
+			var entries []lang.StructureEntry
+			if ext == ".go" {
+				entries, err = golang.GoStructureExtractor{}.Structure(path, src)
+			} else {
+				entries, err = php.PHPStructureExtractor{}.Structure(path, src)
+			}
+			if err != nil {
+				return "", err
+			}
+			if err := writeStructureEntries(&builder, entries); err != nil {
+				return "", err
+			}
 		}
 	}
 	return builder.String(), nil
@@ -115,6 +130,21 @@ func writeStructureEntries(w io.Writer, entries []lang.StructureEntry) error {
 		}
 	}
 	return nil
+}
+
+func shouldSkipVendor(path string, allow profile.PreviewAllow) bool {
+	if !isVendorPath(path) {
+		return false
+	}
+	return !allow.PreviewAllowed(path)
+}
+
+func isVendorPath(path string) bool {
+	normalized := filepath.ToSlash(path)
+	if strings.HasPrefix(normalized, "vendor/") {
+		return true
+	}
+	return strings.Contains(normalized, "/vendor/")
 }
 
 func buildMapDiff(oldMap, newMap string) (string, error) {

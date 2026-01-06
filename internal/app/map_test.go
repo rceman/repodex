@@ -121,7 +121,9 @@ func writeMapFixtureFiles(t *testing.T, root string) {
 	writeMapFile(t, root, "internal/app/app.go", "package app\n\ntype StatusResponse struct {\n\tIndexed bool\n}\n\nfunc Run(args []string) int {\n\treturn 0\n}\n")
 	writeMapFile(t, root, "internal/app/files.go", "package app\n\nfunc normalizeGlob(glob string) string {\n\treturn glob\n}\n")
 	writeMapFile(t, root, "internal/app/app_test.go", "package app\n\nimport \"testing\"\n\nfunc TestRun(t *testing.T) {\n\t_ = t\n}\n")
+	writeMapFile(t, root, "internal/app/sample.php", "<?php\nnamespace Sample;\n\nclass Foo {\n\tpublic function Bar($x) {\n\t}\n}\n\nfunction Top($a, $b) {\n}\n")
 	writeMapFile(t, root, "go.mod", "module example.com/testrepo\n\ngo 1.22\n")
+	writeMapFile(t, root, "vendor/lib.php", "<?php\nfunction Vendor() {}\n")
 }
 
 func writeMapFile(t *testing.T, root, relPath, content string) {
@@ -137,11 +139,16 @@ func writeMapFile(t *testing.T, root, relPath, content string) {
 
 func writeMapIndex(t *testing.T, root string) {
 	t.Helper()
+	if err := config.SaveUserConfig(store.ConfigPath(root), config.UserConfig{Profiles: []string{"go"}}); err != nil {
+		t.Fatalf("write config: %v", err)
+	}
 	files := []index.FileEntry{
 		{FileID: 2, Path: "internal/app/app.go"},
 		{FileID: 1, Path: "go.mod"},
 		{FileID: 4, Path: "internal/app/app_test.go"},
 		{FileID: 3, Path: "internal/app/files.go"},
+		{FileID: 5, Path: "internal/app/sample.php"},
+		{FileID: 6, Path: "vendor/lib.php"},
 	}
 	writeIndexEntries(t, root, files)
 }
@@ -169,13 +176,21 @@ func expectedMapOutput() string {
 		"-internal/app/app_test.go\n" +
 		"5-7: func TestRun(t *testing.T)\n" +
 		"-internal/app/files.go\n" +
-		"3-5: func normalizeGlob(glob string) string\n"
+		"3-5: func normalizeGlob(glob string) string\n" +
+		"-internal/app/sample.php\n" +
+		"2-2: namespace Sample;\n" +
+		"4-7: class Foo\n" +
+		"5-6: public function Bar($x)\n" +
+		"9-10: function Top($a, $b)\n"
 }
 
 func writeSnapshotRepo(t *testing.T, root string, lines []string) {
 	t.Helper()
 	content := strings.Join(lines, "\n") + "\n"
 	writeMapFile(t, root, "internal/app/app.go", content)
+	if err := config.SaveUserConfig(store.ConfigPath(root), config.UserConfig{Profiles: []string{"go"}}); err != nil {
+		t.Fatalf("write config: %v", err)
+	}
 	files := []index.FileEntry{
 		{FileID: 1, Path: "internal/app/app.go"},
 	}

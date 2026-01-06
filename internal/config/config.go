@@ -38,6 +38,7 @@ type TokenizationConfig struct {
 // ScanConfig controls scanning behavior.
 type ScanConfig struct {
 	MaxTextFileSizeBytes int64 `json:"MaxTextFileSizeBytes"`
+	PreviewAllow         []string
 }
 
 // LimitsConfig controls output limits.
@@ -49,7 +50,8 @@ const IndexVersion = 1
 
 // UserConfig holds user overrides stored on disk.
 type UserConfig struct {
-	Profiles []string `json:"profiles"`
+	Profiles     []string `json:"profiles"`
+	PreviewAllow []string `json:"preview_allow"`
 }
 
 // DefaultRuntimeConfig returns a Config populated with defaults.
@@ -117,7 +119,13 @@ func ApplyOverrides(defaults Config, user UserConfig) (Config, []string, error) 
 	if len(profiles) == 0 {
 		return Config{}, nil, fmt.Errorf("profiles are required in .repodex.json")
 	}
-	return defaults, profiles, nil
+	allow, err := sanitizePreviewAllow(user.PreviewAllow)
+	if err != nil {
+		return Config{}, nil, err
+	}
+	cfg := defaults
+	cfg.Scan.PreviewAllow = allow
+	return cfg, profiles, nil
 }
 
 func sanitizeProfiles(values []string) []string {
@@ -138,4 +146,39 @@ func sanitizeProfiles(values []string) []string {
 		out = append(out, trimmed)
 	}
 	return out
+}
+
+func sanitizePreviewAllow(values []string) ([]string, error) {
+	if len(values) == 0 {
+		return nil, nil
+	}
+	seen := make(map[string]struct{}, len(values))
+	out := make([]string, 0, len(values))
+	for _, raw := range values {
+		item := strings.TrimSpace(raw)
+		if item == "" {
+			continue
+		}
+		item = strings.ReplaceAll(item, "\\", "/")
+		item = strings.TrimPrefix(item, "./")
+		item = strings.TrimPrefix(item, "/")
+		item = strings.TrimSuffix(item, "/")
+		if item == "" {
+			continue
+		}
+		if strings.Contains(item, ":") {
+			return nil, fmt.Errorf("preview_allow must be relative to repo root: %s", item)
+		}
+		for _, part := range strings.Split(item, "/") {
+			if part == ".." {
+				return nil, fmt.Errorf("preview_allow cannot contain '..': %s", item)
+			}
+		}
+		if _, ok := seen[item]; ok {
+			continue
+		}
+		seen[item] = struct{}{}
+		out = append(out, item)
+	}
+	return out, nil
 }

@@ -8,6 +8,7 @@ import (
 var registry = []Profile{
 	newNodeProfile(),
 	newTSJSProfile(),
+	newPHPProfile(),
 	newGoProfile(),
 }
 
