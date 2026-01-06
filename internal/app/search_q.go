@@ -220,7 +220,8 @@ func renderQPage(query string, page int, idxEntries []qEntry, grepEntries []qEnt
 		page = 1
 	}
 	filteredGrep := filterGrepEntries(query, grepEntries)
-	dedupedIdx := dedupIdxEntries(idxEntries, filteredGrep)
+	filteredIdx := filterIdxEntries(query, idxEntries)
+	dedupedIdx := dedupIdxEntries(filteredIdx, filteredGrep)
 	orderedIdx := orderStream(query, dedupedIdx, idxExts)
 	orderedGrep := orderStream(query, filteredGrep, idxExts)
 
@@ -507,6 +508,28 @@ func filterGrepEntries(query string, entries []qEntry) []qEntry {
 		}
 	}
 	return out
+}
+
+func filterIdxEntries(query string, entries []qEntry) []qEntry {
+	if !isIdentifierQuery(query) {
+		return entries
+	}
+	needle := strings.ToLower(strings.TrimSpace(query))
+	out := make([]qEntry, 0, len(entries))
+	for _, entry := range entries {
+		if strings.Contains(strings.ToLower(entry.Text), needle) {
+			out = append(out, entry)
+		}
+	}
+	return out
+}
+
+func isIdentifierQuery(query string) bool {
+	trimmed := strings.TrimSpace(query)
+	if trimmed == "" {
+		return false
+	}
+	return !strings.ContainsAny(trimmed, " \t")
 }
 
 func lineMatchesTerms(line string, terms []string, wordsOnly bool, matchCase bool) bool {

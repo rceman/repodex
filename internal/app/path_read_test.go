@@ -5,6 +5,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/memkit/repodex/internal/hash"
 )
 
 func TestRunReadPathModePreviewDefault(t *testing.T) {
@@ -233,6 +235,34 @@ func TestRunReadPathModePreviewPageOneAlias(t *testing.T) {
 	}
 }
 
+func TestRunReadPathModeInfoHeader(t *testing.T) {
+	root := t.TempDir()
+	path := "sample.txt"
+	writeLineFile(t, root, path, 211)
+
+	req, handled, err := parseReadPathArgsWithRoot(root, []string{path, "info"})
+	if err != nil {
+		t.Fatalf("parse read args: %v", err)
+	}
+	if !handled {
+		t.Fatalf("expected path read args to be handled")
+	}
+	if req.Mode != readPathInfo {
+		t.Fatalf("expected info mode")
+	}
+	out, err := captureStdout(t, func() error {
+		return runReadPathMode(root, req)
+	})
+	if err != nil {
+		t.Fatalf("run read path: %v", err)
+	}
+	hashHex := fileHashHexTest(t, root, path)
+	want := fmt.Sprintf(">lines=211 pages=2 hash=%s\n", hashHex)
+	if out != want {
+		t.Fatalf("unexpected output: %q", out)
+	}
+}
+
 func TestParseReadPathArgsRangeSafety(t *testing.T) {
 	root := t.TempDir()
 	_, handled, err := parseReadPathArgsWithRoot(root, []string{"1-50", "sample.txt"})
@@ -268,4 +298,20 @@ func writeBuilder(t *testing.T, builder *strings.Builder, format string, args ..
 	if _, err := fmt.Fprintf(builder, format, args...); err != nil {
 		t.Fatalf("write expected: %v", err)
 	}
+}
+
+func fileHashHexTest(t *testing.T, root string, path string) string {
+	t.Helper()
+	file, err := os.Open(pathJoin(root, path))
+	if err != nil {
+		t.Fatalf("open file: %v", err)
+	}
+	defer func() {
+		_ = file.Close()
+	}()
+	sum, err := hash.Sum64Reader(file)
+	if err != nil {
+		t.Fatalf("hash file: %v", err)
+	}
+	return fmt.Sprintf("%016x", sum)
 }

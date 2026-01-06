@@ -31,6 +31,7 @@ Hard constraints:
 * If you already read and edited a file, do not re-read the full file. Use minimal ranges only when needed to confirm current content.
 * Always use `repodex q` for code search. Only use other tools (for example `rg`) if `repodex q` cannot answer the query.
 * When reading with `repodex <range> <path>`, do not exceed known map bounds. If you need adjacent content, request a separate range.
+* Before any `repodex <range> <path>`, you must know exact bounds from map snapshot or `repodex <path> info`. No guessing ranges.
 * Before any post-edit search (`repodex q`), run `repodex sync` to refresh the index.
 * Do not run `repodex map snapshot` more than once per session unless baseline is missing or after /compact.
 * Do not start a new baseline for each subtask; baseline is per session.
@@ -119,12 +120,14 @@ Rules:
 - Use single-line reads to confirm details.
 - Output prepends `>etag=<hex>` on the first line for plain range reads.
 
-## Path-first read (`repodex <path> [p:<k>|N|-N]`)
+## Path-first read (`repodex <path> [info|p:<k>|N|-N]`)
 Use when you already know the file path.
-Header: `>lines=<T> out=<ranges> [next=p:<k>]` (if `next=` is present, rerun with `p:<k>`).
+Header (default): `>lines=<T> out=<ranges> [next=p:<k>]` (if `next=` is present, rerun with `p:<k>`).
+Header (`info`): `>lines=<T> pages=<N> hash=<hex>` with no content output.
 
 Examples:
 - `repodex task.md` (same as `p:1`)
+- `repodex task.md info`
 - `repodex task.md p:2`
 - `repodex task.md 50` (head-only)
 - `repodex task.md -50` (tail-only)

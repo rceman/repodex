@@ -137,3 +137,51 @@ func TestRenderQPageFixture(t *testing.T) {
 		}
 	}
 }
+
+func TestRenderQPageFixtureMaxPerFile(t *testing.T) {
+	idxEntries := []qEntry{
+		{Path: "internal/app/app.go", Line: 34, Text: `[R1] FileCount     int   ` + "`json:\"file_count\"`"},
+		{Path: "internal/app/app.go", Line: 251, Text: `[R1] if exists, err := fileExistsOk(dir); err != nil {}`},
+		{Path: "internal/search/search.go", Line: 23, Text: `[R1] MaxPerFile  int`},
+		{Path: "internal/search/search.go", Line: 71, Text: `[R1] maxPerFile := opts.MaxPerFile`},
+		{Path: "internal/search/search.go", Line: 98, Text: `[R1] MaxPerFile:  maxPerFile,`},
+		{Path: "internal/app/search_q.go", Line: 138, Text: `[R1] MaxPerFile:  0,`},
+	}
+
+	grepEntries := []qEntry{
+		{Path: "internal/app/app.go", Line: 34, Text: `[R1] FileCount     int   ` + "`json:\"file_count\"`"},
+		{Path: "internal/app/search_q.go", Line: 139, Text: `[R1] MaxPerFile:  0,`},
+		{Path: "internal/search/search.go", Line: 24, Text: `[R1] MaxPerFile  int`},
+		{Path: "internal/search/search.go", Line: 72, Text: `[R1] maxPerFile := opts.MaxPerFile`},
+		{Path: "internal/search/search.go", Line: 99, Text: `[R1] MaxPerFile:  maxPerFile,`},
+	}
+
+	idxExts := map[string]struct{}{
+		"go": {},
+	}
+
+	want := "" +
+		">hits=8\n" +
+		">idx 1-4/4\n" +
+		"-internal/app/search_q.go\n" +
+		"138: [R1] MaxPerFile:  0,\n" +
+		"-internal/search/search.go\n" +
+		"23: [R1] MaxPerFile  int\n" +
+		"71: [R1] maxPerFile := opts.MaxPerFile\n" +
+		"98: [R1] MaxPerFile:  maxPerFile,\n" +
+		">grep 1-4/4\n" +
+		"-internal/app/search_q.go\n" +
+		"139: [R1] MaxPerFile:  0,\n" +
+		"-internal/search/search.go\n" +
+		"24: [R1] MaxPerFile  int\n" +
+		"72: [R1] maxPerFile := opts.MaxPerFile\n" +
+		"99: [R1] MaxPerFile:  maxPerFile,\n"
+
+	out, err := renderQPage("MaxPerFile", 1, idxEntries, grepEntries, idxExts)
+	if err != nil {
+		t.Fatalf("render page: %v", err)
+	}
+	if out != want {
+		t.Fatalf("unexpected output:\n%s", out)
+	}
+}

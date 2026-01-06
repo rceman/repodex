@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/memkit/repodex/internal/fetch"
+	"github.com/memkit/repodex/internal/hash"
 )
 
 type readPathMode int
@@ -18,6 +19,7 @@ const (
 	readPathPreview readPathMode = iota
 	readPathHeadOnly
 	readPathTailOnly
+	readPathInfo
 )
 
 type readPathRequest struct {
@@ -84,6 +86,10 @@ func parseReadPathArgsWithRoot(root string, args []string) (readPathRequest, boo
 	tailArgs := args[1:]
 	if len(tailArgs) == 1 {
 		token := tailArgs[0]
+		if token == "info" {
+			req.Mode = readPathInfo
+			return req, true, nil
+		}
 		if strings.HasPrefix(token, "p:") {
 			rawPage := strings.TrimPrefix(token, "p:")
 			page, err := parseNonNegativeInt(rawPage)
@@ -169,12 +175,28 @@ func runReadPathMode(root string, req readPathRequest) error {
 		return err
 	}
 	if total == 0 {
-		_, err := fmt.Fprintln(os.Stdout, ">lines=0")
+		if req.Mode == readPathInfo {
+			hashHex, err := fileHashHex(fullPath)
+			if err != nil {
+				return err
+			}
+			_, err = fmt.Fprintf(os.Stdout, ">lines=0 pages=0 hash=%s\n", hashHex)
+			return err
+		}
+		_, err = fmt.Fprintln(os.Stdout, ">lines=0")
 		return err
 	}
 
 	headerRanges, next := readPathHeaderRanges(req, total)
 	header := buildReadPathHeader(total, headerRanges, next)
+	if req.Mode == readPathInfo {
+		hashHex, err := fileHashHex(fullPath)
+		if err != nil {
+			return err
+		}
+		pages := previewTotalPages(total, req.Head, req.Tail)
+		header = fmt.Sprintf(">lines=%d pages=%d hash=%s", total, pages, hashHex)
+	}
 	if _, err := fmt.Fprintln(os.Stdout, header); err != nil {
 		return err
 	}
@@ -251,9 +273,34 @@ func runReadPathMode(root string, req readPathRequest) error {
 			return err
 		}
 		return printLines(lines)
+	case readPathInfo:
+		return nil
 	default:
 		return nil
 	}
+}
+
+func fileHashHex(path string) (string, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer func() {
+		_ = file.Close()
+	}()
+	sum, err := hash.Sum64Reader(file)
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("%016x", sum), nil
+}
+
+func previewTotalPages(total int, head int, tail int) int {
+	pages := 1
+	for page := 1; previewPageCount(total, head, tail, page) > 0; page++ {
+		pages++
+	}
+	return pages
 }
 
 func buildReadPathHeader(total int, ranges []lineRange, next string) string {
@@ -278,7 +325,7 @@ func readPathHeaderRanges(req readPathRequest, total int) ([]lineRange, string) 
 			start = 1
 		}
 		return []lineRange{{Start: start, End: total}}, ""
-	default:
+	case readPathPreview, readPathInfo:
 		pageIdx := 0
 		if req.PageSet {
 			pageIdx = req.Page
@@ -321,6 +368,8 @@ func readPathHeaderRanges(req readPathRequest, total int) ([]lineRange, string) 
 			return ranges, "p:2"
 		}
 		return ranges, ""
+	default:
+		return nil, ""
 	}
 }
 
