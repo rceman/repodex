@@ -259,13 +259,10 @@ func TestParseFilesDefaults(t *testing.T) {
 	if cmd.FilesExtProvided || cmd.FilesExt != "" {
 		t.Fatalf("unexpected ext %q", cmd.FilesExt)
 	}
-	if cmd.FilesLimit != 0 {
-		t.Fatalf("unexpected limit %d", cmd.FilesLimit)
-	}
 }
 
 func TestParseFilesWithFlagsAndGlob(t *testing.T) {
-	cmd, err := Parse([]string{"files", "--ext", "go,md", "internal/**/*.go", "--limit", "12"})
+	cmd, err := Parse([]string{"files", "ext:go,md", "internal/**/*.go"})
 	if err != nil {
 		t.Fatalf("parse failed: %v", err)
 	}
@@ -275,13 +272,10 @@ func TestParseFilesWithFlagsAndGlob(t *testing.T) {
 	if !cmd.FilesExtProvided || cmd.FilesExt != "go,md" {
 		t.Fatalf("unexpected ext %q", cmd.FilesExt)
 	}
-	if cmd.FilesLimit != 12 {
-		t.Fatalf("unexpected limit %d", cmd.FilesLimit)
-	}
 }
 
 func TestParseFilesFlagsBeforeGlob(t *testing.T) {
-	cmd, err := Parse([]string{"files", "--limit", "2", "--ext", ".go", "cmd/**"})
+	cmd, err := Parse([]string{"files", "ext:.go", "cmd/**"})
 	if err != nil {
 		t.Fatalf("parse failed: %v", err)
 	}
@@ -291,13 +285,10 @@ func TestParseFilesFlagsBeforeGlob(t *testing.T) {
 	if !cmd.FilesExtProvided || cmd.FilesExt != ".go" {
 		t.Fatalf("unexpected ext %q", cmd.FilesExt)
 	}
-	if cmd.FilesLimit != 2 {
-		t.Fatalf("unexpected limit %d", cmd.FilesLimit)
-	}
 }
 
 func TestParseFilesInvalidLimit(t *testing.T) {
-	if _, err := Parse([]string{"files", "--limit", "0"}); err == nil {
+	if _, err := Parse([]string{"files", "--limit", "2"}); err == nil {
 		t.Fatalf("expected error")
 	}
 }

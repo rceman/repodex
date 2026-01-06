@@ -1,6 +1,12 @@
 package app
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/memkit/repodex/internal/index"
+)
 
 func TestParseFilesExtsNormalization(t *testing.T) {
 	exts, err := parseFilesExts(".Go, md")
@@ -34,14 +40,14 @@ func TestFilterIndexedPathsWithGlob(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse failed: %v", err)
 	}
-	filtered, err := filterIndexedPaths(paths, exts, "internal/**/*.go", 0)
+	filtered, err := filterIndexedPaths(paths, exts, "internal/**/*.go")
 	if err != nil {
 		t.Fatalf("filter failed: %v", err)
 	}
 	if len(filtered) != 1 || filtered[0] != "internal/app/app.go" {
 		t.Fatalf("unexpected filtered result: %v", filtered)
 	}
-	filtered, err = filterIndexedPaths(paths, exts, "cmd/**", 0)
+	filtered, err = filterIndexedPaths(paths, exts, "cmd/**")
 	if err != nil {
 		t.Fatalf("filter failed: %v", err)
 	}
@@ -50,17 +56,14 @@ func TestFilterIndexedPathsWithGlob(t *testing.T) {
 	}
 }
 
-func TestFilterIndexedPathsSortingAndLimit(t *testing.T) {
+func TestFilterIndexedPathsKeepsMatches(t *testing.T) {
 	paths := []string{"b.go", "a.go", "c.go"}
-	filtered, err := filterIndexedPaths(paths, nil, "", 2)
+	filtered, err := filterIndexedPaths(paths, nil, "")
 	if err != nil {
 		t.Fatalf("filter failed: %v", err)
 	}
-	if len(filtered) != 2 {
-		t.Fatalf("expected 2 results, got %d", len(filtered))
-	}
-	if filtered[0] != "a.go" || filtered[1] != "b.go" {
-		t.Fatalf("unexpected order: %v", filtered)
+	if len(filtered) != 3 {
+		t.Fatalf("expected 3 results, got %d", len(filtered))
 	}
 }
 
@@ -70,11 +73,70 @@ func TestFilterIndexedPathsExtExcludesNoExt(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse failed: %v", err)
 	}
-	filtered, err := filterIndexedPaths(paths, exts, "", 0)
+	filtered, err := filterIndexedPaths(paths, exts, "")
 	if err != nil {
 		t.Fatalf("filter failed: %v", err)
 	}
 	if len(filtered) != 1 || filtered[0] != "README.md" {
 		t.Fatalf("unexpected filtered result: %v", filtered)
+	}
+}
+
+func TestExpandFilesGlobDir(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "internal", "profile")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	out, err := expandFilesGlob(root, "internal/profile")
+	if err != nil {
+		t.Fatalf("expand glob: %v", err)
+	}
+	if out != "internal/profile/**" {
+		t.Fatalf("unexpected glob %q", out)
+	}
+}
+
+func TestExpandFilesGlobFile(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "readme.md")
+	if err := os.WriteFile(path, []byte("ok"), 0o644); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	out, err := expandFilesGlob(root, "readme.md")
+	if err != nil {
+		t.Fatalf("expand glob: %v", err)
+	}
+	if out != "readme.md" {
+		t.Fatalf("unexpected glob %q", out)
+	}
+}
+
+func TestRunFilesWithLinesAndDirGlob(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "dir"), 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	files := []index.FileEntry{
+		{FileID: 1, Path: "dir/a.go"},
+		{FileID: 2, Path: "dir/b.go"},
+	}
+	chunks := []index.ChunkEntry{
+		{ChunkID: 1, FileID: 1, Path: "dir/a.go", StartLine: 1, EndLine: 10},
+		{ChunkID: 2, FileID: 1, Path: "dir/a.go", StartLine: 11, EndLine: 20},
+		{ChunkID: 3, FileID: 2, Path: "dir/b.go", StartLine: 1, EndLine: 5},
+	}
+	if err := index.Serialize(root, files, chunks, map[string][]uint32{}); err != nil {
+		t.Fatalf("serialize: %v", err)
+	}
+	out, err := captureStdout(t, func() error {
+		return runFiles(root, "dir", "", false)
+	})
+	if err != nil {
+		t.Fatalf("run files: %v", err)
+	}
+	expected := "5:dir/b.go\n20:dir/a.go\n"
+	if out != expected {
+		t.Fatalf("unexpected output: %q", out)
 	}
 }

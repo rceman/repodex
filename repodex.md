@@ -142,7 +142,10 @@ Use to confirm a file has not changed since the last read or edit.
 Output is a single hex hash line.
 
 ## Files (`repodex files`)
-Examples: `repodex files`, `repodex files internal/**/*.go`, `repodex files --ext go,md --limit 50`
+Examples: `repodex files`, `repodex files internal/**/*.go`, `repodex files internal/profile`, `repodex files ext:go,md`
+Notes:
+- If a single path argument is a directory, it expands to `<dir>/**`.
+- Output format is `<line_count>:<path>` sorted by line count (asc), then path (asc).
 
 ## Feedback (issues-only, append-only)
 File: `repodex_feedback.md`

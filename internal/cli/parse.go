@@ -24,7 +24,6 @@ type Command struct {
 	FilesGlob         string
 	FilesExt          string
 	FilesExtProvided  bool
-	FilesLimit        int
 	MapMode           string
 }
 
@@ -171,31 +170,11 @@ func Parse(args []string) (Command, error) {
 		i := 1
 		for i < len(args) {
 			arg := args[i]
-			if strings.HasPrefix(arg, "--") {
-				switch arg {
-				case "--ext":
-					if i+1 >= len(args) {
-						return Command{}, fmt.Errorf("missing value for --ext")
-					}
-					c.FilesExt = args[i+1]
-					c.FilesExtProvided = true
-					i += 2
-				case "--limit":
-					if i+1 >= len(args) {
-						return Command{}, fmt.Errorf("missing value for --limit")
-					}
-					val, err := strconv.Atoi(args[i+1])
-					if err != nil {
-						return Command{}, fmt.Errorf("invalid limit %s", args[i+1])
-					}
-					if val <= 0 {
-						return Command{}, fmt.Errorf("limit must be positive")
-					}
-					c.FilesLimit = val
-					i += 2
-				default:
-					return Command{}, fmt.Errorf("unknown flag %s", arg)
-				}
+			lower := strings.ToLower(arg)
+			if strings.HasPrefix(lower, "ext:") {
+				c.FilesExt = arg[len("ext:"):]
+				c.FilesExtProvided = true
+				i++
 				continue
 			}
 			if c.FilesGlob != "" {

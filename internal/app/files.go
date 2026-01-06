@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	pathpkg "path"
+	"path/filepath"
 	"sort"
 	"strings"
 
@@ -12,8 +13,12 @@ import (
 	"github.com/memkit/repodex/internal/store"
 )
 
-func runFiles(root string, glob string, extSpec string, extProvided bool, limit int) error {
+func runFiles(root string, glob string, extSpec string, extProvided bool) error {
 	entries, err := index.LoadFileEntries(store.FilesPath(root))
+	if err != nil {
+		return err
+	}
+	glob, err = expandFilesGlob(root, glob)
 	if err != nil {
 		return err
 	}
@@ -28,19 +33,39 @@ func runFiles(root string, glob string, extSpec string, extProvided bool, limit 
 	for _, entry := range entries {
 		paths = append(paths, entry.Path)
 	}
-	filtered, err := filterIndexedPaths(paths, extSet, glob, limit)
+	filtered, err := filterIndexedPaths(paths, extSet, glob)
 	if err != nil {
 		return err
 	}
+	chunks, err := index.LoadChunkEntries(store.ChunksPath(root))
+	if err != nil {
+		return err
+	}
+	lineCounts := collectLineCounts(chunks)
+	list := make([]fileLine, 0, len(filtered))
 	for _, path := range filtered {
-		if _, err := fmt.Fprintln(os.Stdout, path); err != nil {
+		list = append(list, fileLine{path: path, lines: lineCounts[path]})
+	}
+	sort.Slice(list, func(i, j int) bool {
+		if list[i].lines != list[j].lines {
+			return list[i].lines < list[j].lines
+		}
+		return list[i].path < list[j].path
+	})
+	for _, item := range list {
+		if _, err := fmt.Fprintf(os.Stdout, "%d:%s\n", item.lines, item.path); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func filterIndexedPaths(paths []string, extSet map[string]struct{}, glob string, limit int) ([]string, error) {
+type fileLine struct {
+	path  string
+	lines uint32
+}
+
+func filterIndexedPaths(paths []string, extSet map[string]struct{}, glob string) ([]string, error) {
 	normalizedGlob := ""
 	if glob != "" {
 		normalizedGlob = normalizeGlob(glob)
@@ -61,11 +86,44 @@ func filterIndexedPaths(paths []string, extSet map[string]struct{}, glob string,
 		}
 		out = append(out, item)
 	}
-	sort.Strings(out)
-	if limit > 0 && len(out) > limit {
-		out = out[:limit]
-	}
 	return out, nil
+}
+
+func expandFilesGlob(root, glob string) (string, error) {
+	if glob == "" || hasGlobWildcard(glob) {
+		return glob, nil
+	}
+	trimmed := strings.TrimSuffix(glob, "/")
+	if trimmed == "" {
+		return glob, nil
+	}
+	full := filepath.Join(root, filepath.FromSlash(trimmed))
+	info, err := os.Stat(full)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return glob, nil
+		}
+		return "", err
+	}
+	if !info.IsDir() {
+		return glob, nil
+	}
+	normalized := normalizeGlob(trimmed)
+	return normalized + "/**", nil
+}
+
+func hasGlobWildcard(glob string) bool {
+	return strings.ContainsAny(glob, "*?[")
+}
+
+func collectLineCounts(chunks []index.ChunkEntry) map[string]uint32 {
+	out := make(map[string]uint32, len(chunks))
+	for _, ch := range chunks {
+		if ch.EndLine > out[ch.Path] {
+			out[ch.Path] = ch.EndLine
+		}
+	}
+	return out
 }
 
 func normalizeGlob(glob string) string {
