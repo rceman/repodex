@@ -22,6 +22,7 @@ Hard constraints:
 * Do not start a new baseline for each subtask; baseline is per session.
 * Do not run `repodex map snapshot sync` after every small edit. Run it once after a batch of edits, right before the next range-based read, or at the start of the next task if edits happened and no sync was run.
 * After completing a task, run `make install`.
+* After `make install`, run `repodex sync` to keep the index consistent with the working tree.
 * For Go tests, use `make test` only. Do not run `go test ./...` directly.
 
 ## Map snapshot (mandatory)
