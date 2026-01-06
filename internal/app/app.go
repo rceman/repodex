@@ -189,6 +189,26 @@ func Run(args []string) int {
 			return 1
 		}
 		return 0
+	case "etag":
+		repoRoot, err := resolveRepoRoot(".")
+		if err != nil {
+			_, _ = fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		start, end, ok, err := parseLineRange(cmd.Range)
+		if err != nil {
+			_, _ = fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		if !ok {
+			_, _ = fmt.Fprintln(os.Stderr, "invalid line range")
+			return 1
+		}
+		if err := runETag(repoRoot, cmd.Path, start, end); err != nil {
+			_, _ = fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		return 0
 	case "map":
 		repoRoot, err := resolveRepoRoot(".")
 		if err != nil {

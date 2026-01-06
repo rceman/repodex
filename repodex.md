@@ -7,10 +7,24 @@ Repodex is the primary navigation tool for agents in this repo. Prefer it over a
    * Do not run `repodex map snapshot` again just because you started a new subtask in the same session.
 2. Search: `repodex q <query...> [dec|use] [w] [cc] [ext:<spec>]`
 3. Read: `repodex <line_or_range> <path>`
-4. Edits: apply changes
-5. Map: `repodex map snapshot sync` after a batch of edits, right before the next range-based read, or at the start of the next task if edits happened and no sync was run
-6. Index: `repodex sync` before the next search (`repodex q`) after edits (only if you plan to search again)
-7. Reminder: if you edited files and did not run `repodex map snapshot sync`, start the next task with it before the first range read
+   * The first output line is canonical and contains: `>etag=<...>`.
+   * If you plan to reuse the fragment later, store:
+     * `path` (the command argument),
+     * `range` (the command argument),
+     * `etag` (from the `>etag=` header).
+4. Reuse gate (before relying on remembered content):
+   * Run `repodex etag <path> <range>` using the same `path` and `range` you stored.
+   * If the returned `>etag=` matches the stored `etag`, you may reuse the remembered fragment without rereading.
+   * If it does not match, do not reuse the remembered fragment. Reread with `repodex <range> <path>` and update the stored `etag`.
+5. Edits: apply changes
+   * Any remembered fragments from an edited file are not trustworthy until they pass the reuse gate or are reread.
+   * After edits, the agent may run `repodex etag <path> <new_range>` to record fresh `>etag=` values for the new ranges it plans to reuse later.
+   * Optional checkpoint: after editing a file, the agent may record `repodex hash <path>` as a file-level checkpoint. If it later needs to rely on multiple remembered fragments from the same file, it may compare the current file hash to the checkpoint to decide whether multiple fragment-level `repodex etag` checks are still necessary. This checkpoint does not replace the reuse gate for any specific fragment unless that fragment was reread.
+6. Map: `repodex map snapshot sync` after a batch of edits, right before the next range-based read, or at the start of the next task if edits happened and no sync was run.
+7. Index: `repodex sync` before the next search (`repodex q`) after edits (only if you plan to search again).
+8. Reminder: if you edited files and did not run `repodex map snapshot sync`, start the next task with it before the first range read.
+Optional (recommended) rule for fewer reads:
+* If you read adjacent ranges (for example `100-200` then `201-300`), treat them as one combined range (`100-300`) and store a single `(range, etag)` tuple for the combined range.
 
 Hard constraints:
 * Avoid full file reads unless strictly necessary.
@@ -103,6 +117,7 @@ Rules:
 - Prefer ranges from the map snapshot output.
 - When a symbol range exists in the map snapshot, use it as the bounds and slice only what you need inside it.
 - Use single-line reads to confirm details.
+- Output prepends `>etag=<hex>` on the first line for plain range reads.
 
 ## Path-first read (`repodex <path> [p:<k>|N|-N]`)
 Use when you already know the file path.
@@ -113,6 +128,10 @@ Examples:
 - `repodex task.md p:2`
 - `repodex task.md 50` (head-only)
 - `repodex task.md -50` (tail-only)
+
+## ETag (`repodex etag <path> <range>`)
+Use to validate a specific file fragment without re-reading it.
+Output is a single 16-hex line.
 
 ## Hash (`repodex hash <path>`)
 Use to confirm a file has not changed since the last read or edit.

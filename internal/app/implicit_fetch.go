@@ -6,8 +6,6 @@ import (
 	"os"
 	"strconv"
 	"strings"
-
-	"github.com/memkit/repodex/internal/fetch"
 )
 
 type implicitFetchRequest struct {
@@ -58,7 +56,7 @@ func parseImplicitFetchArgs(args []string) (implicitFetchRequest, bool, error) {
 
 func isExplicitCommand(cmd string) bool {
 	switch cmd {
-	case "q", "search", "sync", "scan", "init", "status", "index", "version", "files", "list", "structure", "map", "hash":
+	case "q", "search", "sync", "scan", "init", "status", "index", "version", "files", "list", "structure", "map", "hash", "etag":
 		return true
 	default:
 		return false
@@ -113,75 +111,29 @@ func isDigits(raw string) bool {
 }
 
 func runFetchRange(root string, req implicitFetchRequest) error {
-	if req.Start <= 0 || req.End < req.Start {
-		return fmt.Errorf("invalid line range %d-%d", req.Start, req.End)
-	}
-	fullPath, err := fetch.ResolvePath(root, req.Path)
+	lines, err := readFileLines(root, req.Path)
 	if err != nil {
-		if os.IsNotExist(err) {
-			return fmt.Errorf("file not found: %s", req.Path)
-		}
 		return err
 	}
-	info, err := os.Stat(fullPath)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return fmt.Errorf("file not found: %s", req.Path)
-		}
+	if err := validateRange(lines, req.Start, req.End); err != nil {
 		return err
 	}
-	if info.IsDir() {
-		return fmt.Errorf("file not found: %s", req.Path)
-	}
-	data, err := os.ReadFile(fullPath)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return fmt.Errorf("file not found: %s", req.Path)
-		}
-		return err
-	}
-
-	text := string(data)
-	text = strings.ReplaceAll(text, "\r\n", "\n")
-	text = strings.ReplaceAll(text, "\r", "\n")
-	text = strings.TrimRight(text, "\n")
-
-	var lines []string
-	if text != "" {
-		lines = strings.Split(text, "\n")
-	}
-
 	result := fileRangeResult{
 		Path:      req.Path,
 		StartLine: uint32(req.Start),
 		EndLine:   uint32(req.End),
 	}
-
-	if len(lines) == 0 || req.Start > len(lines) {
-		result.ReturnedFrom = 0
-		result.ReturnedTo = 0
-		result.Lines = []string{}
-	} else {
-		returnedTo := req.End
-		if returnedTo > len(lines) {
-			returnedTo = len(lines)
-		}
-		result.ReturnedFrom = uint32(req.Start)
-		result.ReturnedTo = uint32(returnedTo)
-		formatted := make([]string, 0, returnedTo-req.Start+1)
-		for i := req.Start; i <= returnedTo; i++ {
-			if !req.JSONOut && req.Start == req.End {
-				formatted = append(formatted, lines[i-1])
-			} else {
-				formatted = append(formatted, fmt.Sprintf("%d:%s", i, lines[i-1]))
-			}
-		}
-		result.Lines = formatted
-	}
+	result.ReturnedFrom = uint32(req.Start)
+	result.ReturnedTo = uint32(req.End)
+	result.Lines = formatRangeLines(lines, req.Start, req.End, req.JSONOut)
 
 	if req.JSONOut {
 		enc := json.NewEncoder(os.Stdout)
 		return enc.Encode([]fileRangeResult{result})
+	}
+	etag := computeRangeETag(req.Path, req.Start, req.End, result.Lines)
+	if _, err := fmt.Fprintf(os.Stdout, ">etag=%s\n", etag); err != nil {
+		return err
 	}
 	for _, line := range result.Lines {
 		if _, err := fmt.Fprintln(os.Stdout, line); err != nil {

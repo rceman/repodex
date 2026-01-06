@@ -217,6 +217,34 @@ func TestParseHashUsage(t *testing.T) {
 	}
 }
 
+func TestParseEtag(t *testing.T) {
+	cmd, err := Parse([]string{"etag", "internal/app/app.go", "10-12"})
+	if err != nil {
+		t.Fatalf("parse failed: %v", err)
+	}
+	if cmd.Action != "etag" {
+		t.Fatalf("expected action etag, got %q", cmd.Action)
+	}
+	if cmd.Path != "internal/app/app.go" {
+		t.Fatalf("unexpected path %q", cmd.Path)
+	}
+	if cmd.Range != "10-12" {
+		t.Fatalf("unexpected range %q", cmd.Range)
+	}
+}
+
+func TestParseEtagUsage(t *testing.T) {
+	if _, err := Parse([]string{"etag"}); err == nil {
+		t.Fatalf("expected error")
+	}
+	if _, err := Parse([]string{"etag", "a.go"}); err == nil {
+		t.Fatalf("expected error")
+	}
+	if _, err := Parse([]string{"etag", "a.go", "1", "extra"}); err == nil {
+		t.Fatalf("expected error")
+	}
+}
+
 func TestParseFilesDefaults(t *testing.T) {
 	cmd, err := Parse([]string{"files"})
 	if err != nil {

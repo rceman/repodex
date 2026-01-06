@@ -123,7 +123,10 @@ func TestRunFetchRangePlainOutput(t *testing.T) {
 	if err != nil {
 		t.Fatalf("run fetch: %v", err)
 	}
-	if out != "2:second\n3:third\n" {
+	lines := []string{"first", "second", "third"}
+	formatted := formatRangeLines(lines, 2, 3, false)
+	want := ">etag=" + computeRangeETag(path, 2, 3, formatted) + "\n" + formatFragment(formatted)
+	if out != want {
 		t.Fatalf("unexpected output: %q", out)
 	}
 }
@@ -146,7 +149,9 @@ func TestRunFetchRangePlainOutputPadding(t *testing.T) {
 	if err != nil {
 		t.Fatalf("run fetch: %v", err)
 	}
-	if out != "2:line2\n3:line3\n4:line4\n5:line5\n6:line6\n7:line7\n8:line8\n9:line9\n10:line10\n11:line11\n12:line12\n" {
+	formatted := formatRangeLines(lines, 2, 12, false)
+	want := ">etag=" + computeRangeETag(path, 2, 12, formatted) + "\n" + formatFragment(formatted)
+	if out != want {
 		t.Fatalf("unexpected output: %q", out)
 	}
 }
@@ -165,8 +170,28 @@ func TestRunFetchRangePlainOutputSingleLine(t *testing.T) {
 	if err != nil {
 		t.Fatalf("run fetch: %v", err)
 	}
-	if out != "second\n" {
+	lines := []string{"first", "second", "third"}
+	formatted := formatRangeLines(lines, 2, 2, false)
+	want := ">etag=" + computeRangeETag(path, 2, 2, formatted) + "\n" + formatFragment(formatted)
+	if out != want {
 		t.Fatalf("unexpected output: %q", out)
+	}
+}
+
+func TestRunFetchRangeOutOfBounds(t *testing.T) {
+	root := t.TempDir()
+	path := "sample.txt"
+	content := "first\nsecond\n"
+	if err := os.WriteFile(pathJoin(root, path), []byte(content), 0o644); err != nil {
+		t.Fatalf("write file: %v", err)
+	}
+	req := implicitFetchRequest{Path: path, Start: 3, End: 3}
+	err := runFetchRange(root, req)
+	if err == nil {
+		t.Fatalf("expected error")
+	}
+	if err.Error() != "range out of bounds 3-3" {
+		t.Fatalf("unexpected error: %v", err)
 	}
 }
 

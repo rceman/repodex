@@ -20,6 +20,7 @@ type Command struct {
 	ExtFilter         string
 	ExtFilterProvided bool
 	Page              int
+	Range             string
 	FilesGlob         string
 	FilesExt          string
 	FilesExtProvided  bool
@@ -141,6 +142,11 @@ func Parse(args []string) (Command, error) {
 			return Command{}, fmt.Errorf("usage: repodex structure <path>")
 		}
 		return Command{Action: "structure", Path: args[1]}, nil
+	case "etag":
+		if len(args) != 3 {
+			return Command{}, fmt.Errorf("usage: repodex etag <path> <line_or_range>")
+		}
+		return Command{Action: "etag", Path: args[1], Range: args[2]}, nil
 	case "hash":
 		if len(args) != 2 {
 			return Command{}, fmt.Errorf("usage: repodex hash <path>")
