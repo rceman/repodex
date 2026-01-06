@@ -32,6 +32,7 @@ Hard constraints:
 * Always use `repodex q` for code search. Only use other tools (for example `rg`) if `repodex q` cannot answer the query.
 * When reading with `repodex <range> <path>`, do not exceed known map bounds. If you need adjacent content, request a separate range.
 * Before any `repodex <range> <path>`, you must know exact bounds from map snapshot or `repodex <path> info`. No guessing ranges.
+* For function or type bodies, use the existing map snapshot entry (or run `repodex map snapshot sync` if stale) and read within that range. Do not read large ad-hoc slices.
 * Before any post-edit search (`repodex q`), run `repodex sync` to refresh the index.
 * Do not run `repodex map snapshot` more than once per session unless baseline is missing or after /compact.
 * Do not start a new baseline for each subtask; baseline is per session.
