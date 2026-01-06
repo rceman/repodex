@@ -29,7 +29,7 @@ Optional (recommended) rule for fewer reads:
 Hard constraints:
 * Avoid full file reads unless strictly necessary.
 * If you already read and edited a file, do not re-read the full file. Use minimal ranges only when needed to confirm current content.
-* Always use `repodex q` for code search. Only use other tools (for example `rg`) if `repodex q` cannot answer the query.
+* Always use `repodex q` for code search. Use `in:<path>` and `|` to replace `rg` scope/OR (example: `repodex q "FilesLimit|--limit" in:internal`). Only use other tools (for example `rg`) if `repodex q` cannot answer the query.
 * When reading with `repodex <range> <path>`, do not exceed known map bounds. If you need adjacent content, request a separate range.
 * Before any `repodex <range> <path>`, you must know exact bounds from map snapshot or `repodex <path> info`. No guessing ranges.
 * For function or type bodies, use the existing map snapshot entry (or run `repodex map snapshot sync` if stale) and read within that range. Do not read large ad-hoc slices.
@@ -93,11 +93,18 @@ Then `repodex map snapshot sync` prints:
 ```
 
 ## Search (`repodex q`)
+Query:
+- The query is the first argument after `q`. Multi-word queries must be quoted.
+- Use `|` inside the query for OR (example: `"FilesLimit|--limit|FilesExtProvided"`).
 Tail args:
 - Filters (Go): `dec` = declarations only, `use` = call sites only
 - Modifiers: `w` = exact identifier match (no substrings), `cc` = case-sensitive (default is case-insensitive)
 - Extension filter: `ext:<spec>` controls which extensions are searched (default behavior unchanged unless provided)
+- Path filter: `in:<path>` limits results to the path prefix
 - Page: `p:<k>` selects page `k` (default is page 1)
+- `sections` enables `>idx`/`>grep` section headers (default is no section headers)
+Example:
+`repodex q "FilesExtProvided" in:internal/cli`
 
 `ext:<spec>` rules:
 - only: `ext:md` or `ext:md,txt`
@@ -107,8 +114,8 @@ Tail args:
 
 Output interpretation:
 - Header: `>hits=<N> [next=p:<k>]` where `next=` appears only if more results remain after the current page.
-- Sections: `>idx a-b/total` and `>grep a-b/total` (or `0/total` when a page shows none, `0/0` when total is zero).
-- Results are grouped by file header `-<path>`.
+- Sections (only with `sections`): `>idx a-b/total` and `>grep a-b/total` (or `0/total` when a page shows none, `0/0` when total is zero).
+- Results are grouped by file header `-<path>`. When sections are disabled and both idx/grep have entries, a `~` line separates the streams.
 - Each file header appears once, followed by one or more `<line>: <text>` hits.
 - Use the line as a pointer and rely on map snapshot ranges for full symbol reads.
 

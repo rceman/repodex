@@ -21,6 +21,8 @@ type Command struct {
 	ExtFilterProvided bool
 	Page              int
 	Range             string
+	QPath             string
+	QSections         bool
 	FilesGlob         string
 	FilesExt          string
 	FilesExtProvided  bool
@@ -69,17 +71,15 @@ func Parse(args []string) (Command, error) {
 		if len(args) < 2 {
 			return Command{}, fmt.Errorf("missing query")
 		}
-		rest := args[1:]
-		for _, token := range rest {
-			if strings.HasPrefix(token, "--") {
-				return Command{}, fmt.Errorf("flags are not supported for q: %s", token)
-			}
+		c.Q = args[1]
+		if c.Q == "" {
+			return Command{}, fmt.Errorf("missing query")
 		}
-		filtered := make([]string, 0, len(rest))
 		pageSet := false
-		for _, token := range rest {
+		for _, token := range args[2:] {
 			lower := strings.ToLower(token)
-			if strings.HasPrefix(lower, "p:") {
+			switch {
+			case strings.HasPrefix(lower, "p:"):
 				raw := strings.TrimPrefix(token, "p:")
 				page, err := strconv.Atoi(raw)
 				if err != nil || page < 1 {
@@ -90,43 +90,33 @@ func Parse(args []string) (Command, error) {
 				}
 				c.Page = page
 				pageSet = true
-				continue
-			}
-			if strings.HasPrefix(lower, "ext:") {
+			case strings.HasPrefix(lower, "ext:"):
 				c.ExtFilter = token[len("ext:"):]
 				c.ExtFilterProvided = true
-				continue
-			}
-			filtered = append(filtered, token)
-		}
-		rest = filtered
-		for len(rest) > 0 {
-			token := rest[len(rest)-1]
-			switch strings.ToLower(token) {
-			case "dec", "use":
-				if c.FilterKind != "" && c.FilterKind != strings.ToLower(token) {
+			case strings.HasPrefix(lower, "in:"):
+				path := token[len("in:"):]
+				if path == "" {
+					return Command{}, fmt.Errorf("invalid in:%s", path)
+				}
+				if c.QPath != "" {
+					return Command{}, fmt.Errorf("duplicate in:%s", path)
+				}
+				c.QPath = path
+			case lower == "dec" || lower == "use":
+				if c.FilterKind != "" && c.FilterKind != lower {
 					return Command{}, fmt.Errorf("cannot combine dec and use filters")
 				}
-				c.FilterKind = strings.ToLower(token)
-				rest = rest[:len(rest)-1]
-			case "w":
+				c.FilterKind = lower
+			case lower == "w":
 				c.WordsOnly = true
-				rest = rest[:len(rest)-1]
-			case "cc":
+			case lower == "cc":
 				c.MatchCase = true
-				rest = rest[:len(rest)-1]
+			case lower == "sections":
+				c.QSections = true
 			default:
-				rest = rest[:]
-				goto parseQuery
+				return Command{}, fmt.Errorf("unexpected argument %s", token)
 			}
 		}
-	parseQuery:
-		if len(rest) >= 2 {
-			if _, err := strconv.Atoi(rest[len(rest)-1]); err == nil {
-				return Command{}, fmt.Errorf("trailing numeric argument is not supported for q; quote it if it is part of the query")
-			}
-		}
-		c.Q = strings.Join(rest, " ")
 		if c.Q == "" {
 			return Command{}, fmt.Errorf("missing query")
 		}

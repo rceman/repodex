@@ -15,22 +15,9 @@ func TestParseQSingleWord(t *testing.T) {
 	}
 }
 
-func TestParseQMultiWordDefaultTopK(t *testing.T) {
-	cmd, err := Parse([]string{"q", "git", "failed"})
-	if err != nil {
-		t.Fatalf("parse failed: %v", err)
-	}
-	if cmd.Action != "search" {
-		t.Fatalf("expected action search, got %q", cmd.Action)
-	}
-	if cmd.Q != "git failed" {
-		t.Fatalf("unexpected query %q", cmd.Q)
-	}
-}
-
-func TestParseQRejectsTrailingNumber(t *testing.T) {
-	if _, err := Parse([]string{"q", "git", "failed", "15"}); err == nil {
-		t.Fatalf("expected trailing number error")
+func TestParseQRejectsExtraToken(t *testing.T) {
+	if _, err := Parse([]string{"q", "git", "failed"}); err == nil {
+		t.Fatalf("expected error")
 	}
 }
 
@@ -76,9 +63,19 @@ func TestParseQWithMatchCase(t *testing.T) {
 	}
 }
 
-func TestParseQRejectsTrailingNumberWithFilter(t *testing.T) {
-	if _, err := Parse([]string{"q", "git", "failed", "15", "use"}); err == nil {
-		t.Fatalf("expected trailing number error")
+func TestParseQWithSections(t *testing.T) {
+	cmd, err := Parse([]string{"q", "Parse", "sections"})
+	if err != nil {
+		t.Fatalf("parse failed: %v", err)
+	}
+	if !cmd.QSections {
+		t.Fatalf("expected sections flag")
+	}
+}
+
+func TestParseQRejectsExtraTokenWithFilter(t *testing.T) {
+	if _, err := Parse([]string{"q", "git", "failed", "use"}); err == nil {
+		t.Fatalf("expected error")
 	}
 }
 
@@ -92,22 +89,48 @@ func TestParseQNumericQuery(t *testing.T) {
 	}
 }
 
-func TestParseQRejectsFlags(t *testing.T) {
-	if _, err := Parse([]string{"q", "--json", "foo"}); err == nil {
-		t.Fatalf("expected flag error")
+func TestParseQAllowsDashDashToken(t *testing.T) {
+	cmd, err := Parse([]string{"q", "--limit"})
+	if err != nil {
+		t.Fatalf("parse failed: %v", err)
+	}
+	if cmd.Q != "--limit" {
+		t.Fatalf("unexpected query %q", cmd.Q)
 	}
 }
 
 func TestParseQWithPage(t *testing.T) {
-	cmd, err := Parse([]string{"q", "git", "failed", "p:2"})
+	cmd, err := Parse([]string{"q", "git", "p:2"})
 	if err != nil {
 		t.Fatalf("parse failed: %v", err)
 	}
-	if cmd.Q != "git failed" {
+	if cmd.Q != "git" {
 		t.Fatalf("unexpected query %q", cmd.Q)
 	}
 	if cmd.Page != 2 {
 		t.Fatalf("expected page 2, got %d", cmd.Page)
+	}
+}
+
+func TestParseQWithInPath(t *testing.T) {
+	cmd, err := Parse([]string{"q", "Parse", "in:internal/cli"})
+	if err != nil {
+		t.Fatalf("parse failed: %v", err)
+	}
+	if cmd.QPath != "internal/cli" {
+		t.Fatalf("unexpected in path %q", cmd.QPath)
+	}
+}
+
+func TestParseQRejectsDuplicateInPath(t *testing.T) {
+	if _, err := Parse([]string{"q", "Parse", "in:internal/app", "in:internal/cli"}); err == nil {
+		t.Fatalf("expected error")
+	}
+}
+
+func TestParseQRejectsEmptyInPath(t *testing.T) {
+	if _, err := Parse([]string{"q", "Parse", "in:"}); err == nil {
+		t.Fatalf("expected error")
 	}
 }
 
@@ -137,8 +160,8 @@ func TestParseQWithExtFilterTail(t *testing.T) {
 }
 
 func TestParseQWithExtFilterMiddle(t *testing.T) {
-	if _, err := Parse([]string{"q", "ext:md", "usage", "20"}); err == nil {
-		t.Fatalf("expected trailing number error")
+	if _, err := Parse([]string{"q", "ext:md", "usage"}); err == nil {
+		t.Fatalf("expected error")
 	}
 }
 
@@ -167,9 +190,16 @@ func TestParseQMissingQuery(t *testing.T) {
 	}
 }
 
-func TestParseQMissingQueryWithFilter(t *testing.T) {
-	if _, err := Parse([]string{"q", "dec"}); err == nil {
-		t.Fatalf("expected error")
+func TestParseQWithQueryNamedFilter(t *testing.T) {
+	cmd, err := Parse([]string{"q", "dec"})
+	if err != nil {
+		t.Fatalf("parse failed: %v", err)
+	}
+	if cmd.Q != "dec" {
+		t.Fatalf("unexpected query %q", cmd.Q)
+	}
+	if cmd.FilterKind != "" {
+		t.Fatalf("unexpected filter %q", cmd.FilterKind)
 	}
 }
 

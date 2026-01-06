@@ -128,7 +128,7 @@ func TestRenderQPageFixture(t *testing.T) {
 	}
 
 	for _, tc := range cases {
-		out, err := renderQPage("git failed", tc.page, idxEntries, grepEntries, idxExts)
+		out, err := renderQPage("git failed", tc.page, idxEntries, grepEntries, idxExts, true)
 		if err != nil {
 			t.Fatalf("render page %d: %v", tc.page, err)
 		}
@@ -177,11 +177,39 @@ func TestRenderQPageFixtureMaxPerFile(t *testing.T) {
 		"72: [R1] maxPerFile := opts.MaxPerFile\n" +
 		"99: [R1] MaxPerFile:  maxPerFile,\n"
 
-	out, err := renderQPage("MaxPerFile", 1, idxEntries, grepEntries, idxExts)
+	out, err := renderQPage("MaxPerFile", 1, idxEntries, grepEntries, idxExts, true)
 	if err != nil {
 		t.Fatalf("render page: %v", err)
 	}
 	if out != want {
 		t.Fatalf("unexpected output:\n%s", out)
+	}
+}
+
+func TestFilterEntriesByPath(t *testing.T) {
+	entries := []qEntry{
+		{Path: "internal/cli/parse.go", Line: 10, Text: "one"},
+		{Path: "internal/app/app.go", Line: 20, Text: "two"},
+		{Path: "internal/cli/parse_test.go", Line: 30, Text: "three"},
+	}
+
+	filtered := filterEntriesByPath(entries, "internal/cli")
+	if len(filtered) != 2 {
+		t.Fatalf("expected 2 entries, got %d", len(filtered))
+	}
+	if filtered[0].Path != "internal/cli/parse.go" {
+		t.Fatalf("unexpected first path %s", filtered[0].Path)
+	}
+	if filtered[1].Path != "internal/cli/parse_test.go" {
+		t.Fatalf("unexpected second path %s", filtered[1].Path)
+	}
+}
+
+func TestGrepPhraseMatchOr(t *testing.T) {
+	if !grepPhraseMatch("FilesLimit|--limit|FilesExtProvided", "FilesExtProvided  bool") {
+		t.Fatalf("expected OR phrase match")
+	}
+	if grepPhraseMatch("FilesLimit|--limit", "FilesExtProvided") {
+		t.Fatalf("unexpected OR phrase match")
 	}
 }

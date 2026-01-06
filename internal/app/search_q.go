@@ -35,7 +35,7 @@ type qEntry struct {
 	Text string
 }
 
-func runSearch(root string, q string, filterKind string, wordsOnly bool, matchCase bool, extFilter string, extFilterProvided bool, page int) error {
+func runSearch(root string, q string, filterKind string, wordsOnly bool, matchCase bool, extFilter string, extFilterProvided bool, page int, qPath string, sections bool) error {
 	if q == "" {
 		return fmt.Errorf("query cannot be empty")
 	}
@@ -78,7 +78,13 @@ func runSearch(root string, q string, filterKind string, wordsOnly bool, matchCa
 		return err
 	}
 
-	out, err := renderQPage(q, page, idxEntries, grepEntries, idxExts)
+	pathPrefix := normalizePathPrefix(qPath)
+	if pathPrefix != "" {
+		idxEntries = filterEntriesByPath(idxEntries, pathPrefix)
+		grepEntries = filterEntriesByPath(grepEntries, pathPrefix)
+	}
+
+	out, err := renderQPage(q, page, idxEntries, grepEntries, idxExts, sections)
 	if err != nil {
 		return err
 	}
@@ -121,6 +127,10 @@ func indexEntries(root string, q string, cfg config.Config, filterKind string, w
 	if len(allowedExts) == 0 {
 		return nil, nil
 	}
+	queries := splitOrQueries(q)
+	if len(queries) == 0 {
+		return nil, nil
+	}
 	chunks, err := index.LoadChunkEntries(store.ChunksPath(root))
 	if err != nil {
 		return nil, err
@@ -142,32 +152,14 @@ func indexEntries(root string, q string, cfg config.Config, filterKind string, w
 		MatchCase:   matchCase,
 		AllowedExts: allowedExts,
 	}
-	results, _, err := search.SearchWithIndexSummary(root, cfg, chunks, nil, terms, postings, q, opts)
-	if err != nil {
-		return nil, err
-	}
-
-	entries := make([]qEntry, 0, len(results))
-	for _, r := range results {
-		if len(r.MatchLines) > 0 && len(r.MatchLines) == len(r.MatchTexts) {
-			for i, line := range r.MatchLines {
-				entries = append(entries, qEntry{
-					Path: r.Path,
-					Line: line,
-					Text: baseCodeLine(r.MatchTexts[i]),
-				})
-			}
-			continue
+	entries := make([]qEntry, 0, 64)
+	seen := make(map[string]struct{})
+	for _, term := range queries {
+		results, _, err := search.SearchWithIndexSummary(root, cfg, chunks, nil, terms, postings, term, opts)
+		if err != nil {
+			return nil, err
 		}
-		line := r.MatchLine
-		if line == 0 {
-			line = r.StartLine
-		}
-		entries = append(entries, qEntry{
-			Path: r.Path,
-			Line: line,
-			Text: baseCodeLine(r.Snippet),
-		})
+		entries = appendEntriesFromResults(entries, seen, results)
 	}
 	return entries, nil
 }
@@ -215,7 +207,7 @@ func grepEntries(root string, rules profile.EffectiveRules, q string, allowedExt
 	return entries, nil
 }
 
-func renderQPage(query string, page int, idxEntries []qEntry, grepEntries []qEntry, idxExts map[string]struct{}) (string, error) {
+func renderQPage(query string, page int, idxEntries []qEntry, grepEntries []qEntry, idxExts map[string]struct{}, sections bool) (string, error) {
 	if page < 1 {
 		page = 1
 	}
@@ -235,11 +227,19 @@ func renderQPage(query string, page int, idxEntries []qEntry, grepEntries []qEnt
 	}
 	_, _ = b.WriteString("\n")
 
-	writeSectionHeader(&b, "idx", len(orderedIdx), idxStart, idxEnd)
-	writeGroupedEntries(&b, idxPage)
+	if sections {
+		writeSectionHeader(&b, "idx", len(orderedIdx), idxStart, idxEnd)
+		writeGroupedEntries(&b, idxPage)
 
-	writeSectionHeader(&b, "grep", len(orderedGrep), grepStart, grepEnd)
-	writeGroupedEntries(&b, grepPage)
+		writeSectionHeader(&b, "grep", len(orderedGrep), grepStart, grepEnd)
+		writeGroupedEntries(&b, grepPage)
+	} else {
+		writeGroupedEntries(&b, idxPage)
+		if len(idxPage) > 0 && len(grepPage) > 0 {
+			_, _ = b.WriteString("~\n")
+		}
+		writeGroupedEntries(&b, grepPage)
+	}
 
 	return b.String(), nil
 }
@@ -379,28 +379,21 @@ func entryRank(path string, idxExts map[string]struct{}) int {
 }
 
 func matchRank(query string, text string) int {
-	query = strings.TrimSpace(query)
-	if query == "" {
+	queries := splitOrQueries(query)
+	if len(queries) == 0 {
 		return matchLow
 	}
-	normalizedText := normalizeSpace(strings.ToLower(text))
-	normalizedQuery := normalizeSpace(strings.ToLower(query))
-	if normalizedQuery != "" && strings.Contains(normalizedText, normalizedQuery) {
-		return matchHigh
-	}
-	tokens := strings.Fields(normalizedQuery)
-	if len(tokens) < 2 {
-		return matchLow
-	}
-	pos := 0
-	for _, tok := range tokens {
-		idx := strings.Index(normalizedText[pos:], tok)
-		if idx < 0 {
-			return matchLow
+	best := matchLow
+	for _, term := range queries {
+		rank := matchRankSingle(term, text)
+		if rank < best {
+			best = rank
+			if best == matchHigh {
+				break
+			}
 		}
-		pos += idx + len(tok)
 	}
-	return matchMid
+	return best
 }
 
 func mixBuckets(high []qEntry, mid []qEntry, low []qEntry) []qEntry {
@@ -477,6 +470,29 @@ func normalizeExtToken(ext string) string {
 	return strings.ToLower(trimmed)
 }
 
+func normalizePathPrefix(prefix string) string {
+	trimmed := strings.TrimSpace(prefix)
+	trimmed = strings.ReplaceAll(trimmed, "\\", "/")
+	trimmed = strings.TrimPrefix(trimmed, "./")
+	trimmed = strings.TrimPrefix(trimmed, "/")
+	trimmed = strings.TrimSuffix(trimmed, "/")
+	return trimmed
+}
+
+func filterEntriesByPath(entries []qEntry, prefix string) []qEntry {
+	if prefix == "" || len(entries) == 0 {
+		return entries
+	}
+	out := make([]qEntry, 0, len(entries))
+	for _, entry := range entries {
+		normalized := strings.ReplaceAll(entry.Path, "\\", "/")
+		if normalized == prefix || strings.HasPrefix(normalized, prefix+"/") {
+			out = append(out, entry)
+		}
+	}
+	return out
+}
+
 func normalizeSpace(value string) string {
 	return strings.Join(strings.Fields(value), " ")
 }
@@ -489,12 +505,21 @@ func baseCodeLine(line string) string {
 }
 
 func grepPhraseMatch(query string, text string) bool {
-	q := strings.TrimSpace(strings.ToLower(query))
-	if q == "" {
+	queries := splitOrQueries(query)
+	if len(queries) == 0 {
 		return false
 	}
 	t := strings.ToLower(text)
-	return strings.Contains(t, q)
+	for _, term := range queries {
+		q := strings.TrimSpace(strings.ToLower(term))
+		if q == "" {
+			continue
+		}
+		if strings.Contains(t, q) {
+			return true
+		}
+	}
+	return false
 }
 
 func filterGrepEntries(query string, entries []qEntry) []qEntry {
@@ -511,17 +536,118 @@ func filterGrepEntries(query string, entries []qEntry) []qEntry {
 }
 
 func filterIdxEntries(query string, entries []qEntry) []qEntry {
-	if !isIdentifierQuery(query) {
+	terms := identifierTerms(query)
+	if len(terms) == 0 {
 		return entries
 	}
-	needle := strings.ToLower(strings.TrimSpace(query))
 	out := make([]qEntry, 0, len(entries))
 	for _, entry := range entries {
-		if strings.Contains(strings.ToLower(entry.Text), needle) {
-			out = append(out, entry)
+		text := strings.ToLower(entry.Text)
+		for _, term := range terms {
+			if strings.Contains(text, term) {
+				out = append(out, entry)
+				break
+			}
 		}
 	}
 	return out
+}
+
+func identifierTerms(query string) []string {
+	queries := splitOrQueries(query)
+	if len(queries) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(queries))
+	for _, term := range queries {
+		if !isIdentifierQuery(term) {
+			return nil
+		}
+		out = append(out, strings.ToLower(strings.TrimSpace(term)))
+	}
+	return out
+}
+
+func splitOrQueries(query string) []string {
+	trimmed := strings.TrimSpace(query)
+	if trimmed == "" {
+		return nil
+	}
+	if !strings.Contains(trimmed, "|") {
+		return []string{trimmed}
+	}
+	parts := strings.Split(trimmed, "|")
+	out := make([]string, 0, len(parts))
+	for _, part := range parts {
+		item := strings.TrimSpace(part)
+		if item == "" {
+			continue
+		}
+		out = append(out, item)
+	}
+	return out
+}
+
+func matchRankSingle(query string, text string) int {
+	query = strings.TrimSpace(query)
+	if query == "" {
+		return matchLow
+	}
+	normalizedText := normalizeSpace(strings.ToLower(text))
+	normalizedQuery := normalizeSpace(strings.ToLower(query))
+	if normalizedQuery != "" && strings.Contains(normalizedText, normalizedQuery) {
+		return matchHigh
+	}
+	tokens := strings.Fields(normalizedQuery)
+	if len(tokens) < 2 {
+		return matchLow
+	}
+	pos := 0
+	for _, tok := range tokens {
+		idx := strings.Index(normalizedText[pos:], tok)
+		if idx < 0 {
+			return matchLow
+		}
+		pos += idx + len(tok)
+	}
+	return matchMid
+}
+
+func appendEntriesFromResults(entries []qEntry, seen map[string]struct{}, results []search.Result) []qEntry {
+	for _, r := range results {
+		if len(r.MatchLines) > 0 && len(r.MatchLines) == len(r.MatchTexts) {
+			for i, line := range r.MatchLines {
+				entry := qEntry{
+					Path: r.Path,
+					Line: line,
+					Text: baseCodeLine(r.MatchTexts[i]),
+				}
+				key := entryKey(entry.Path, entry.Line)
+				if _, ok := seen[key]; ok {
+					continue
+				}
+				seen[key] = struct{}{}
+				entries = append(entries, entry)
+			}
+			continue
+		}
+		line := r.MatchLine
+		if line == 0 {
+			line = r.StartLine
+		}
+		entry := qEntry{
+			Path: r.Path,
+			Line: line,
+			Text: baseCodeLine(r.Snippet),
+		}
+		key := entryKey(entry.Path, entry.Line)
+		if _, ok := seen[key]; ok {
+			continue
+		}
+		seen[key] = struct{}{}
+		entries = append(entries, entry)
+	}
+	return entries
 }
 
 func isIdentifierQuery(query string) bool {

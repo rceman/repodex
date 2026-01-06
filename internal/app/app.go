@@ -145,7 +145,7 @@ func Run(args []string) int {
 			_, _ = fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
-		if err := runSearch(repoRoot, cmd.Q, cmd.FilterKind, cmd.WordsOnly, cmd.MatchCase, cmd.ExtFilter, cmd.ExtFilterProvided, cmd.Page); err != nil {
+		if err := runSearch(repoRoot, cmd.Q, cmd.FilterKind, cmd.WordsOnly, cmd.MatchCase, cmd.ExtFilter, cmd.ExtFilterProvided, cmd.Page, cmd.QPath, cmd.QSections); err != nil {
 			_, _ = fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
