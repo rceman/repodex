@@ -121,6 +121,10 @@ func runFetchRange(root string, req implicitFetchRequest) error {
 		}
 		return err
 	}
+	cfg, err := loadRuntimeConfig(root)
+	if err != nil {
+		return err
+	}
 	result := fileRangeResult{
 		Path:      req.Path,
 		StartLine: uint32(req.Start),
@@ -128,15 +132,11 @@ func runFetchRange(root string, req implicitFetchRequest) error {
 	}
 	result.ReturnedFrom = uint32(req.Start)
 	result.ReturnedTo = uint32(req.End)
-	result.Lines = formatRangeLines(lines, req.Start, req.End, req.JSONOut)
+	result.Lines = formatRangeLines(lines, req.Start, req.End, cfg.LinesSeparator, req.JSONOut)
 
 	if req.JSONOut {
 		enc := json.NewEncoder(os.Stdout)
 		return enc.Encode([]fileRangeResult{result})
-	}
-	cfg, err := loadRuntimeConfig(root)
-	if err != nil {
-		return err
 	}
 	if cfg.EnableETagInHeaders {
 		etag := computeRangeETag(req.Path, req.Start, req.End, result.Lines)
@@ -162,6 +162,10 @@ func handleRangeOutOfBounds(root string, req implicitFetchRequest, lines []strin
 		if len(lines) == 0 {
 			return fmt.Errorf("range out of bounds %d-%d", req.Start, req.End)
 		}
+		cfg, err := loadRuntimeConfig(root)
+		if err != nil {
+			return err
+		}
 		if req.JSONOut {
 			result := fileRangeResult{
 				Path:         req.Path,
@@ -169,16 +173,12 @@ func handleRangeOutOfBounds(root string, req implicitFetchRequest, lines []strin
 				EndLine:      uint32(len(lines)),
 				ReturnedFrom: 1,
 				ReturnedTo:   uint32(len(lines)),
-				Lines:        formatRangeLines(lines, 1, len(lines), true),
+				Lines:        formatRangeLines(lines, 1, len(lines), cfg.LinesSeparator, true),
 			}
 			enc := json.NewEncoder(os.Stdout)
 			return enc.Encode([]fileRangeResult{result})
 		}
-		formatted := formatRangeLines(lines, 1, len(lines), false)
-		cfg, err := loadRuntimeConfig(root)
-		if err != nil {
-			return err
-		}
+		formatted := formatRangeLines(lines, 1, len(lines), cfg.LinesSeparator, false)
 		if cfg.EnableETagInHeaders {
 			etag := computeRangeETag(req.Path, 1, len(lines), formatted)
 			if _, err := fmt.Fprintf(os.Stdout, ">etag=%s lines%d\n", etag, len(lines)); err != nil {

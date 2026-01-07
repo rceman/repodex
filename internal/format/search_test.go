@@ -35,10 +35,10 @@ func TestWriteSearchCompactOutput(t *testing.T) {
 
 	want := "" +
 		"-a.go\n" +
-		"42: alpha\n" +
+		"42 alpha\n" +
 		"-b.go\n" +
-		"7: -dash\n" +
-		"120: func runSearch() error {\n"
+		"7 -dash\n" +
+		"120 func runSearch() error {\n"
 
 	got := buf.String()
 	if got != want {
@@ -62,8 +62,8 @@ func TestWriteSearchCompactExpandsMatchLines(t *testing.T) {
 
 	want := "" +
 		"-file.go\n" +
-		"10: func run() {}\n" +
-		"15: run()\n"
+		"10 func run() {}\n" +
+		"15 run()\n"
 
 	got := buf.String()
 	if got != want {

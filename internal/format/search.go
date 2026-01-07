@@ -12,7 +12,8 @@ import (
 
 // SearchOptions controls search output formatting.
 type SearchOptions struct {
-	TopK int
+	TopK           int
+	LinesSeparator string
 }
 
 // WriteSearchCompact writes a compact search output without why grouping.
@@ -24,6 +25,10 @@ func WriteSearchCompact(w io.Writer, results []search.Result, opt SearchOptions)
 	writer := bufio.NewWriter(w)
 
 	lines, _ := summarizeSearchResults(results, opt)
+	sep := opt.LinesSeparator
+	if sep == "" {
+		sep = " "
+	}
 	lastPath := ""
 	for _, hit := range lines {
 		if hit.Path != lastPath {
@@ -38,18 +43,12 @@ func WriteSearchCompact(w io.Writer, results []search.Result, opt SearchOptions)
 			line = hit.StartLine
 		}
 		codeLine := hit.CodeLine
-		if _, err := fmt.Fprintf(writer, "%d: %s\n", line, codeLine); err != nil {
+		if _, err := fmt.Fprintf(writer, "%d%s%s\n", line, sep, codeLine); err != nil {
 			return err
 		}
 	}
 
 	return writer.Flush()
-}
-
-// SummarizeSearchResults returns the number of printed hit lines.
-func SummarizeSearchResults(results []search.Result, opt SearchOptions) int {
-	_, hits := summarizeSearchResults(results, opt)
-	return hits
 }
 
 type compactHit struct {

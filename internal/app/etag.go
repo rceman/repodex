@@ -21,7 +21,11 @@ func runETag(root string, path string, start int, end int) error {
 	if err := validateRange(lines, start, end); err != nil {
 		return err
 	}
-	formatted := formatRangeLines(lines, start, end, false)
+	cfg, err := loadRuntimeConfig(root)
+	if err != nil {
+		return err
+	}
+	formatted := formatRangeLines(lines, start, end, cfg.LinesSeparator, false)
 	etag := computeRangeETag(path, start, end, formatted)
 	_, err = fmt.Fprintln(os.Stdout, etag)
 	return err
@@ -94,13 +98,13 @@ func validateRange(lines []string, start int, end int) error {
 	return nil
 }
 
-func formatRangeLines(lines []string, start int, end int, jsonOut bool) []string {
+func formatRangeLines(lines []string, start int, end int, sep string, jsonOut bool) []string {
 	formatted := make([]string, 0, end-start+1)
 	for i := start; i <= end; i++ {
 		if !jsonOut && start == end {
 			formatted = append(formatted, lines[i-1])
 		} else {
-			formatted = append(formatted, fmt.Sprintf("%d:%s", i, lines[i-1]))
+			formatted = append(formatted, formatLineWithSeparator(i, lines[i-1], sep))
 		}
 	}
 	return formatted

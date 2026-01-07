@@ -61,28 +61,28 @@ func TestRenderQPageFixture(t *testing.T) {
 				">hits=30 next=p:2\n" +
 				">idx 1-6/20\n" +
 				"-internal/app/git.go:0\n" +
-				"44: [R1] const gitFailMsg = \"git failed\"\n" +
+				"44 [R1] const gitFailMsg = \"git failed\"\n" +
 				"-internal/format/search.go:0\n" +
-				"262: [R1] // \"git failed\" should be printed as a single entry\n" +
+				"262 [R1] // \"git failed\" should be printed as a single entry\n" +
 				"-internal/search/search.go:0\n" +
-				"312: [R1] // git failed: fallback to literal scan\n" +
+				"312 [R1] // git failed: fallback to literal scan\n" +
 				"-cmd/repodex/main.go:0\n" +
-				"77: [R1] case \"git\": // failed is handled elsewhere\n" +
+				"77 [R1] case \"git\": // failed is handled elsewhere\n" +
 				"-internal/app/app.go:0\n" +
-				"912: [R1] log.Printf(\"git operation failed: %v\", err)\n" +
-				"940: [R1] if strings.Contains(msg, \"failed\") && strings.Contains(msg, \"git\") {}\n" +
+				"912 [R1] log.Printf(\"git operation failed: %v\", err)\n" +
+				"940 [R1] if strings.Contains(msg, \"failed\") && strings.Contains(msg, \"git\") {}\n" +
 				">grep 1-6/10\n" +
 				"-internal/app/app.go:0\n" +
-				"910: [R1] return fmt.Errorf(\"git failed\")\n" +
+				"910 [R1] return fmt.Errorf(\"git failed\")\n" +
 				"-internal/app/git.go:0\n" +
-				"45: [R1] fmt.Println(\"git failed\")\n" +
+				"45 [R1] fmt.Println(\"git failed\")\n" +
 				"-internal/format/search.go:0\n" +
-				"263: [R1] // example: \"git failed\"\n" +
+				"263 [R1] // example: \"git failed\"\n" +
 				"-internal/search/search.go:0\n" +
-				"313: [R1] // note: \"git failed\" literal mode\n" +
+				"313 [R1] // note: \"git failed\" literal mode\n" +
 				"-internal/app/search_q_test.go:0\n" +
-				"171: [R2] return fmt.Errorf(\"git failed\")\n" +
-				"194: [R2] require.Contains(t, out, \"git failed\")\n",
+				"171 [R2] return fmt.Errorf(\"git failed\")\n" +
+				"194 [R2] require.Contains(t, out, \"git failed\")\n",
 		},
 		{
 			page: 2,
@@ -90,26 +90,26 @@ func TestRenderQPageFixture(t *testing.T) {
 				">hits=30 next=p:3\n" +
 				">idx 7-14/20\n" +
 				"-internal/app/git.go:0\n" +
-				"61: [R1] if gitCmdFailed { return errors.New(\"failed git cmd\") }\n" +
+				"61 [R1] if gitCmdFailed { return errors.New(\"failed git cmd\") }\n" +
 				"-internal/search/index.go:0\n" +
-				"128: [R1] if err != nil { return fmt.Errorf(\"index failed\") }\n" +
+				"128 [R1] if err != nil { return fmt.Errorf(\"index failed\") }\n" +
 				"-internal/search/search.go:0\n" +
-				"550: [R1] GitBaseHead string `json:\"git_base_head,omitempty\"`\n" +
+				"550 [R1] GitBaseHead string `json:\"git_base_head,omitempty\"`\n" +
 				"-internal/zzz/misc.go:0\n" +
-				"10: [R1] var gitX = \"git\"\n" +
-				"11: [R1] return errors.New(\"failed\")\n" +
-				"20: [R1] // git\n" +
+				"10 [R1] var gitX = \"git\"\n" +
+				"11 [R1] return errors.New(\"failed\")\n" +
+				"20 [R1] // git\n" +
 				"-internal/app/search_q_test.go:0\n" +
-				"193: [R2] if !strings.Contains(out, \"git failed\") { t.Fatal(\"git failed\") }\n" +
+				"193 [R2] if !strings.Contains(out, \"git failed\") { t.Fatal(\"git failed\") }\n" +
 				"-internal/search/search_test.go:0\n" +
-				"140: [R2] t.Run(\"git failed case\", func(t *testing.T) {})\n" +
+				"140 [R2] t.Run(\"git failed case\", func(t *testing.T) {})\n" +
 				">grep 7-10/10\n" +
 				"-internal/search/search_test.go:0\n" +
-				"122: [R2] return fmt.Errorf(\"git failed\")\n" +
-				"141: [R2] t.Run(\"git failed\", func(t *testing.T) {})\n" +
-				"189: [R2] require.Equal(t, \"git failed\", got)\n" +
+				"122 [R2] return fmt.Errorf(\"git failed\")\n" +
+				"141 [R2] t.Run(\"git failed\", func(t *testing.T) {})\n" +
+				"189 [R2] require.Equal(t, \"git failed\", got)\n" +
 				"-README.md:0\n" +
-				"19: [R3] Example: repodex q \"git failed\"\n",
+				"19 [R3] Example: repodex q \"git failed\"\n",
 		},
 		{
 			page: 3,
@@ -117,21 +117,21 @@ func TestRenderQPageFixture(t *testing.T) {
 				">hits=30\n" +
 				">idx 15-20/20\n" +
 				"-internal/search/search_test.go:0\n" +
-				"188: [R2] require.Contains(t, got, \"git failed\")\n" +
+				"188 [R2] require.Contains(t, got, \"git failed\")\n" +
 				"-internal/app/search_q_test.go:0\n" +
-				"218: [R2] \"git operation failed\",\n" +
+				"218 [R2] \"git operation failed\",\n" +
 				"-internal/search/search_test.go:0\n" +
-				"201: [R2] require.Contains(t, got, \"failed git\")\n" +
+				"201 [R2] require.Contains(t, got, \"failed git\")\n" +
 				"-internal/zzz/misc_test.go:0\n" +
-				"5: [R2] t.Log(\"git\")\n" +
-				"6: [R2] t.Log(\"failed\")\n" +
-				"7: [R2] t.Log(\"git only\")\n" +
+				"5 [R2] t.Log(\"git\")\n" +
+				"6 [R2] t.Log(\"failed\")\n" +
+				"7 [R2] t.Log(\"git only\")\n" +
 				">grep 0/10\n",
 		},
 	}
 
 	for _, tc := range cases {
-		out, err := renderQPage("git failed", tc.page, idxEntries, grepEntries, idxExts, true, lineCounter)
+		out, err := renderQPage("git failed", tc.page, idxEntries, grepEntries, idxExts, true, lineCounter, " ")
 		if err != nil {
 			t.Fatalf("render page %d: %v", tc.page, err)
 		}
@@ -170,20 +170,20 @@ func TestRenderQPageFixtureMaxPerFile(t *testing.T) {
 		">hits=8\n" +
 		">idx 1-4/4\n" +
 		"-internal/app/search_q.go:0\n" +
-		"138: [R1] MaxPerFile:  0,\n" +
+		"138 [R1] MaxPerFile:  0,\n" +
 		"-internal/search/search.go:0\n" +
-		"23: [R1] MaxPerFile  int\n" +
-		"71: [R1] maxPerFile := opts.MaxPerFile\n" +
-		"98: [R1] MaxPerFile:  maxPerFile,\n" +
+		"23 [R1] MaxPerFile  int\n" +
+		"71 [R1] maxPerFile := opts.MaxPerFile\n" +
+		"98 [R1] MaxPerFile:  maxPerFile,\n" +
 		">grep 1-4/4\n" +
 		"-internal/app/search_q.go:0\n" +
-		"139: [R1] MaxPerFile:  0,\n" +
+		"139 [R1] MaxPerFile:  0,\n" +
 		"-internal/search/search.go:0\n" +
-		"24: [R1] MaxPerFile  int\n" +
-		"72: [R1] maxPerFile := opts.MaxPerFile\n" +
-		"99: [R1] MaxPerFile:  maxPerFile,\n"
+		"24 [R1] MaxPerFile  int\n" +
+		"72 [R1] maxPerFile := opts.MaxPerFile\n" +
+		"99 [R1] MaxPerFile:  maxPerFile,\n"
 
-	out, err := renderQPage("MaxPerFile", 1, idxEntries, grepEntries, idxExts, true, lineCounter)
+	out, err := renderQPage("MaxPerFile", 1, idxEntries, grepEntries, idxExts, true, lineCounter, " ")
 	if err != nil {
 		t.Fatalf("render page: %v", err)
 	}

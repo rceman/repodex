@@ -92,7 +92,7 @@ func runSearch(root string, q string, filterKind string, wordsOnly bool, matchCa
 		}
 		return countLines(fullPath)
 	}
-	out, err := renderQPage(q, page, idxEntries, grepEntries, idxExts, sections, lineCounter)
+	out, err := renderQPage(q, page, idxEntries, grepEntries, idxExts, sections, lineCounter, cfg.LinesSeparator)
 	if err != nil {
 		return err
 	}
@@ -215,7 +215,7 @@ func grepEntries(root string, rules profile.EffectiveRules, q string, allowedExt
 	return entries, nil
 }
 
-func renderQPage(query string, page int, idxEntries []qEntry, grepEntries []qEntry, idxExts map[string]struct{}, sections bool, lineCounter func(string) (int, error)) (string, error) {
+func renderQPage(query string, page int, idxEntries []qEntry, grepEntries []qEntry, idxExts map[string]struct{}, sections bool, lineCounter func(string) (int, error), sep string) (string, error) {
 	if page < 1 {
 		page = 1
 	}
@@ -237,16 +237,16 @@ func renderQPage(query string, page int, idxEntries []qEntry, grepEntries []qEnt
 
 	if sections {
 		writeSectionHeader(&b, "idx", len(orderedIdx), idxStart, idxEnd)
-		writeGroupedEntries(&b, idxPage, lineCounter)
+		writeGroupedEntries(&b, idxPage, lineCounter, sep)
 
 		writeSectionHeader(&b, "grep", len(orderedGrep), grepStart, grepEnd)
-		writeGroupedEntries(&b, grepPage, lineCounter)
+		writeGroupedEntries(&b, grepPage, lineCounter, sep)
 	} else {
-		writeGroupedEntries(&b, idxPage, lineCounter)
+		writeGroupedEntries(&b, idxPage, lineCounter, sep)
 		if len(idxPage) > 0 && len(grepPage) > 0 {
 			_, _ = b.WriteString("~\n")
 		}
-		writeGroupedEntries(&b, grepPage, lineCounter)
+		writeGroupedEntries(&b, grepPage, lineCounter, sep)
 	}
 
 	return b.String(), nil
@@ -264,7 +264,7 @@ func writeSectionHeader(b *strings.Builder, label string, total int, start int, 
 	_, _ = fmt.Fprintf(b, ">%s %d-%d/%d\n", label, start, end, total)
 }
 
-func writeGroupedEntries(b *strings.Builder, entries []qEntry, lineCounter func(string) (int, error)) {
+func writeGroupedEntries(b *strings.Builder, entries []qEntry, lineCounter func(string) (int, error), sep string) {
 	lastPath := ""
 	lineCounts := make(map[string]int)
 	for _, entry := range entries {
@@ -284,7 +284,7 @@ func writeGroupedEntries(b *strings.Builder, entries []qEntry, lineCounter func(
 			_, _ = fmt.Fprintf(b, "-%s:%d\n", entry.Path, count)
 			lastPath = entry.Path
 		}
-		_, _ = fmt.Fprintf(b, "%d: %s\n", entry.Line, entry.Text)
+		_, _ = fmt.Fprintf(b, "%s\n", formatLineWithSeparator(int(entry.Line), entry.Text, sep))
 	}
 }
 

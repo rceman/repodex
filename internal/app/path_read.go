@@ -250,7 +250,7 @@ func runReadPathMode(root string, req readPathRequest) error {
 
 	switch req.Mode {
 	case readPathHeadOnly:
-		lines, err := readLinesRange(fullPath, 1, req.Head)
+		lines, err := readLinesRange(fullPath, 1, req.Head, cfg.LinesSeparator)
 		if err != nil {
 			return err
 		}
@@ -260,7 +260,7 @@ func runReadPathMode(root string, req readPathRequest) error {
 		if start < 1 {
 			start = 1
 		}
-		lines, err := readLinesRange(fullPath, start, total)
+		lines, err := readLinesRange(fullPath, start, total, cfg.LinesSeparator)
 		if err != nil {
 			return err
 		}
@@ -275,7 +275,7 @@ func runReadPathMode(root string, req readPathRequest) error {
 						return err
 					}
 				}
-				lines, err := readLinesRange(fullPath, start, end)
+				lines, err := readLinesRange(fullPath, start, end, cfg.LinesSeparator)
 				if err != nil {
 					return err
 				}
@@ -297,7 +297,7 @@ func runReadPathMode(root string, req readPathRequest) error {
 			return nil
 		}
 		if headStart <= headEnd && tailStart <= tailEnd && headEnd+1 < tailStart {
-			headLines, err := readLinesRange(fullPath, headStart, headEnd)
+			headLines, err := readLinesRange(fullPath, headStart, headEnd, cfg.LinesSeparator)
 			if err != nil {
 				return err
 			}
@@ -308,14 +308,14 @@ func runReadPathMode(root string, req readPathRequest) error {
 			if _, err := fmt.Fprintf(os.Stdout, "… +%d lines …\n", mid); err != nil {
 				return err
 			}
-			tailLines, err := readLinesRange(fullPath, tailStart, tailEnd)
+			tailLines, err := readLinesRange(fullPath, tailStart, tailEnd, cfg.LinesSeparator)
 			if err != nil {
 				return err
 			}
 			return printLines(tailLines)
 		}
 		start, end := mergeRanges(headStart, headEnd, tailStart, tailEnd)
-		lines, err := readLinesRange(fullPath, start, end)
+		lines, err := readLinesRange(fullPath, start, end, cfg.LinesSeparator)
 		if err != nil {
 			return err
 		}
@@ -568,14 +568,14 @@ func countLines(path string) (int, error) {
 	return scanNormalizedLines(path, nil)
 }
 
-func readLinesRange(path string, start int, end int) ([]string, error) {
+func readLinesRange(path string, start int, end int, sep string) ([]string, error) {
 	if start <= 0 || end < start {
 		return []string{}, nil
 	}
 	out := make([]string, 0, end-start+1)
 	_, err := scanNormalizedLines(path, func(lineNo int, line string) error {
 		if lineNo >= start && lineNo <= end {
-			out = append(out, fmt.Sprintf("%d:%s", lineNo, line))
+			out = append(out, formatLineWithSeparator(lineNo, line, sep))
 		}
 		return nil
 	})

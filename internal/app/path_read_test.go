@@ -352,7 +352,7 @@ func writeLineFile(t *testing.T, root, path string, total int) {
 func appendExpectedLines(t *testing.T, builder *strings.Builder, start int, end int) {
 	t.Helper()
 	for i := start; i <= end; i++ {
-		writeBuilder(t, builder, "%d:line%d\n", i, i)
+		writeBuilder(t, builder, "%s\n", formatLineWithSeparator(i, fmt.Sprintf("line%d", i), " "))
 	}
 }
 

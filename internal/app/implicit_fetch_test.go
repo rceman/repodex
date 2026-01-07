@@ -127,7 +127,7 @@ func TestRunFetchRangePlainOutput(t *testing.T) {
 		t.Fatalf("run fetch: %v", err)
 	}
 	lines := []string{"first", "second", "third"}
-	formatted := formatRangeLines(lines, 2, 3, false)
+	formatted := formatRangeLines(lines, 2, 3, " ", false)
 	want := "lines3\n" + formatFragment(formatted)
 	if out != want {
 		t.Fatalf("unexpected output: %q", out)
@@ -156,7 +156,7 @@ func TestRunFetchRangePlainOutputWithETag(t *testing.T) {
 		t.Fatalf("run fetch: %v", err)
 	}
 	lines := []string{"first", "second", "third"}
-	formatted := formatRangeLines(lines, 2, 3, false)
+	formatted := formatRangeLines(lines, 2, 3, " ", false)
 	want := ">etag=" + computeRangeETag(path, 2, 3, formatted) + " lines3\n" + formatFragment(formatted)
 	if out != want {
 		t.Fatalf("unexpected output: %q", out)
@@ -181,7 +181,7 @@ func TestRunFetchRangePlainOutputPadding(t *testing.T) {
 	if err != nil {
 		t.Fatalf("run fetch: %v", err)
 	}
-	formatted := formatRangeLines(lines, 2, 12, false)
+	formatted := formatRangeLines(lines, 2, 12, " ", false)
 	want := "lines12\n" + formatFragment(formatted)
 	if out != want {
 		t.Fatalf("unexpected output: %q", out)
@@ -203,7 +203,7 @@ func TestRunFetchRangePlainOutputSingleLine(t *testing.T) {
 		t.Fatalf("run fetch: %v", err)
 	}
 	lines := []string{"first", "second", "third"}
-	formatted := formatRangeLines(lines, 2, 2, false)
+	formatted := formatRangeLines(lines, 2, 2, " ", false)
 	want := "lines3\n" + formatFragment(formatted)
 	if out != want {
 		t.Fatalf("unexpected output: %q", out)
@@ -225,7 +225,7 @@ func TestRunFetchRangeOutOfBounds(t *testing.T) {
 		t.Fatalf("run fetch: %v", err)
 	}
 	lines := []string{"first", "second"}
-	formatted := formatRangeLines(lines, 1, 2, false)
+	formatted := formatRangeLines(lines, 1, 2, " ", false)
 	want := "lines2\n" + formatFragment(formatted)
 	if out != want {
 		t.Fatalf("unexpected output: %q", out)
@@ -272,7 +272,7 @@ func TestRunFetchRangeJSONOutput(t *testing.T) {
 	if len(got) != 1 {
 		t.Fatalf("unexpected result count %d", len(got))
 	}
-	if got[0].Lines[0] != "1:first" || got[0].Lines[1] != "2:second" {
+	if got[0].Lines[0] != "1 first" || got[0].Lines[1] != "2 second" {
 		t.Fatalf("unexpected lines: %#v", got[0].Lines)
 	}
 }

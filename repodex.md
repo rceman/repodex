@@ -99,7 +99,7 @@ Output interpretation:
 - Header: `>hits=<N> [next=p:<k>]` where `next=` appears only if more results remain after the current page.
 - Sections (only with `sections`): `>idx a-b/total` and `>grep a-b/total` (or `0/total` when a page shows none, `0/0` when total is zero).
 - Results are grouped by file header `-<path>:<lines>` where `<lines>` is the total line count for that file. When sections are disabled and both idx/grep have entries, a `~` line separates the streams.
-- Each file header appears once, followed by one or more `<line>: <text>` hits.
+- Each file header appears once, followed by one or more `<line><sep><text>` hits (`sep` is `lines_separator`, default space).
 - Use the line as a pointer and rely on map snapshot ranges for full symbol reads.
 
 ## Read (`repodex <range> <path>`)
@@ -109,9 +109,10 @@ Rules:
 - Prefer ranges from the map snapshot output.
 - When a symbol range exists in the map snapshot, use it as the bounds and slice only what you need inside it.
 - Use single-line reads to confirm details.
-- Output prepends `>etag=<hex> lines<total>` when `enable_etag_in_headers` is true; otherwise `lines<total>`.
+- Output prepends `>etag=<hex> lines<total>` when `enable_etag_in_headers` is true; otherwise `>lines<total>`.
 - Treat `lines<total>` as the maximum valid line number for follow-up reads; do not request ranges beyond that total.
 - Out-of-bounds fallback: if the requested span is <= 200 lines, output `1-<max_line>` instead of an error. If span > 200, output `run `repodex <path>`; range>200`.
+- Line numbering uses `lines_separator` (default space).
 
 ## Symbol (`repodex symbol <path> <line>`)
 Use to fetch the full enclosing symbol (function, method, type, interface) around a specific line with minimal output.
@@ -122,7 +123,7 @@ Rules:
 
 ## Path-first read (`repodex <path> [info|p:<k>|N|-N]`)
 Use when you already know the file path.
-Header (default): `lines<T> out<ranges> [next=p:<k>]` (if `next=` is present, rerun with `p:<k>`).
+Header (default): `>lines<T> out<ranges> [next=p:<k>]` (if `next=` is present, rerun with `p:<k>`).
 Header (`info`): format `lines<num> pages<num>` by default; when `enable_file_hash_in_headers` is true it becomes `lines<num> <hash> pages<num>`. Structure lines follow when available and honor `structure_format` (default `compact`) to reduce token usage.
 
 Example of the header followed by structure lines:
@@ -162,7 +163,7 @@ Output is a single hex hash line.
 Examples: `repodex files`, `repodex files internal/**/*.go`, `repodex files internal/profile`, `repodex files ext:go,md`
 Notes:
 - If a single path argument is a directory, it expands to `<dir>/**`.
-- Output format is `<line_count>:<path>` sorted by line count (asc), then path (asc).
+- Output format is `<line_count><sep><path>` sorted by line count (asc), then path (asc), where `sep` is `lines_separator`.
 
 ## Feedback (issues-only, append-only)
 File: `repodex_feedback.md`

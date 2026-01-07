@@ -18,11 +18,15 @@ func runSymbol(root, path string, line int) error {
 		_, err := fmt.Fprintln(os.Stdout, "line no symbol")
 		return err
 	}
+	cfg, err := loadRuntimeConfig(root)
+	if err != nil {
+		return err
+	}
 	fullPath, err := fetch.ResolvePath(root, path)
 	if err != nil {
 		return err
 	}
-	return printSymbolLines(fullPath, entry.StartLine, entry.EndLine)
+	return printSymbolLines(fullPath, entry.StartLine, entry.EndLine, cfg.LinesSeparator)
 }
 
 func findEnclosingEntry(entries []lang.StructureEntry, line int) (lang.StructureEntry, bool) {
@@ -43,7 +47,7 @@ func findEnclosingEntry(entries []lang.StructureEntry, line int) (lang.Structure
 	return best, found
 }
 
-func printSymbolLines(path string, start int, end int) error {
+func printSymbolLines(path string, start int, end int, sep string) error {
 	if start <= 0 || end < start {
 		return nil
 	}
@@ -51,7 +55,7 @@ func printSymbolLines(path string, start int, end int) error {
 		if lineNo < start || lineNo > end {
 			return nil
 		}
-		if _, err := fmt.Fprintf(os.Stdout, "%d %s\n", lineNo, line); err != nil {
+		if _, err := fmt.Fprintf(os.Stdout, "%s\n", formatLineWithSeparator(lineNo, line, sep)); err != nil {
 			return err
 		}
 		return nil

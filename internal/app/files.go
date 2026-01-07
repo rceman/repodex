@@ -14,6 +14,10 @@ import (
 )
 
 func runFiles(root string, glob string, extSpec string, extProvided bool) error {
+	cfg, err := loadRuntimeConfig(root)
+	if err != nil {
+		return err
+	}
 	entries, err := index.LoadFileEntries(store.FilesPath(root))
 	if err != nil {
 		return err
@@ -53,7 +57,7 @@ func runFiles(root string, glob string, extSpec string, extProvided bool) error 
 		return list[i].path < list[j].path
 	})
 	for _, item := range list {
-		if _, err := fmt.Fprintf(os.Stdout, "%d:%s\n", item.lines, item.path); err != nil {
+		if _, err := fmt.Fprintf(os.Stdout, "%s\n", formatLineWithSeparator(int(item.lines), item.path, cfg.LinesSeparator)); err != nil {
 			return err
 		}
 	}

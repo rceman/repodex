@@ -16,6 +16,7 @@ type Config struct {
 	StructureFormat         string
 	EnableFileHashInHeaders bool
 	EnableETagInHeaders     bool
+	LinesSeparator          string
 }
 
 // ChunkingConfig configures how files are chunked.
@@ -58,6 +59,7 @@ type UserConfig struct {
 	StructureFormat         string   `json:"structure_format"`
 	EnableFileHashInHeaders bool     `json:"enable_file_hash_in_headers"`
 	EnableETagInHeaders     bool     `json:"enable_etag_in_headers"`
+	LinesSeparator          string   `json:"lines_separator"`
 }
 
 // DefaultRuntimeConfig returns a Config populated with defaults.
@@ -86,6 +88,7 @@ func DefaultRuntimeConfig() Config {
 		StructureFormat:         "compact",
 		EnableFileHashInHeaders: false,
 		EnableETagInHeaders:     false,
+		LinesSeparator:          " ",
 	}
 }
 
@@ -141,6 +144,9 @@ func ApplyOverrides(defaults Config, user UserConfig) (Config, []string, error) 
 	cfg.StructureFormat = format
 	cfg.EnableFileHashInHeaders = user.EnableFileHashInHeaders
 	cfg.EnableETagInHeaders = user.EnableETagInHeaders
+	if user.LinesSeparator != "" {
+		cfg.LinesSeparator = user.LinesSeparator
+	}
 	return cfg, profiles, nil
 }
 

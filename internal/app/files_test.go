@@ -135,7 +135,7 @@ func TestRunFilesWithLinesAndDirGlob(t *testing.T) {
 	if err != nil {
 		t.Fatalf("run files: %v", err)
 	}
-	expected := "5:dir/b.go\n20:dir/a.go\n"
+	expected := "5 dir/b.go\n20 dir/a.go\n"
 	if out != expected {
 		t.Fatalf("unexpected output: %q", out)
 	}

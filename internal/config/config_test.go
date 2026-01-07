@@ -33,6 +33,9 @@ func TestApplyOverridesReturnsDefaults(t *testing.T) {
 	if cfg.EnableFileHashInHeaders || cfg.EnableETagInHeaders {
 		t.Fatalf("expected header defaults to be false")
 	}
+	if cfg.LinesSeparator != " " {
+		t.Fatalf("unexpected lines separator default: %q", cfg.LinesSeparator)
+	}
 }
 
 func TestApplyOverridesStructureFormatDefault(t *testing.T) {
@@ -77,6 +80,7 @@ func TestApplyOverridesHeaderFlags(t *testing.T) {
 		Profiles:                []string{"ts_js"},
 		EnableFileHashInHeaders: true,
 		EnableETagInHeaders:     true,
+		LinesSeparator:          ":",
 	}
 	cfg, _, err := ApplyOverrides(DefaultRuntimeConfig(), userCfg)
 	if err != nil {
@@ -84,5 +88,8 @@ func TestApplyOverridesHeaderFlags(t *testing.T) {
 	}
 	if !cfg.EnableFileHashInHeaders || !cfg.EnableETagInHeaders {
 		t.Fatalf("expected header flags to be true")
+	}
+	if cfg.LinesSeparator != ":" {
+		t.Fatalf("unexpected lines separator: %q", cfg.LinesSeparator)
 	}
 }
