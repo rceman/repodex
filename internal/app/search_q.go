@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/memkit/repodex/internal/config"
+	"github.com/memkit/repodex/internal/fetch"
 	"github.com/memkit/repodex/internal/index"
 	"github.com/memkit/repodex/internal/lang/factory"
 	"github.com/memkit/repodex/internal/profile"
@@ -84,7 +85,14 @@ func runSearch(root string, q string, filterKind string, wordsOnly bool, matchCa
 		grepEntries = filterEntriesByPath(grepEntries, pathPrefix)
 	}
 
-	out, err := renderQPage(q, page, idxEntries, grepEntries, idxExts, sections)
+	lineCounter := func(relPath string) (int, error) {
+		fullPath, err := fetch.ResolvePath(root, relPath)
+		if err != nil {
+			return 0, err
+		}
+		return countLines(fullPath)
+	}
+	out, err := renderQPage(q, page, idxEntries, grepEntries, idxExts, sections, lineCounter)
 	if err != nil {
 		return err
 	}
@@ -207,7 +215,7 @@ func grepEntries(root string, rules profile.EffectiveRules, q string, allowedExt
 	return entries, nil
 }
 
-func renderQPage(query string, page int, idxEntries []qEntry, grepEntries []qEntry, idxExts map[string]struct{}, sections bool) (string, error) {
+func renderQPage(query string, page int, idxEntries []qEntry, grepEntries []qEntry, idxExts map[string]struct{}, sections bool, lineCounter func(string) (int, error)) (string, error) {
 	if page < 1 {
 		page = 1
 	}
@@ -229,16 +237,16 @@ func renderQPage(query string, page int, idxEntries []qEntry, grepEntries []qEnt
 
 	if sections {
 		writeSectionHeader(&b, "idx", len(orderedIdx), idxStart, idxEnd)
-		writeGroupedEntries(&b, idxPage)
+		writeGroupedEntries(&b, idxPage, lineCounter)
 
 		writeSectionHeader(&b, "grep", len(orderedGrep), grepStart, grepEnd)
-		writeGroupedEntries(&b, grepPage)
+		writeGroupedEntries(&b, grepPage, lineCounter)
 	} else {
-		writeGroupedEntries(&b, idxPage)
+		writeGroupedEntries(&b, idxPage, lineCounter)
 		if len(idxPage) > 0 && len(grepPage) > 0 {
 			_, _ = b.WriteString("~\n")
 		}
-		writeGroupedEntries(&b, grepPage)
+		writeGroupedEntries(&b, grepPage, lineCounter)
 	}
 
 	return b.String(), nil
@@ -256,11 +264,24 @@ func writeSectionHeader(b *strings.Builder, label string, total int, start int, 
 	_, _ = fmt.Fprintf(b, ">%s %d-%d/%d\n", label, start, end, total)
 }
 
-func writeGroupedEntries(b *strings.Builder, entries []qEntry) {
+func writeGroupedEntries(b *strings.Builder, entries []qEntry, lineCounter func(string) (int, error)) {
 	lastPath := ""
+	lineCounts := make(map[string]int)
 	for _, entry := range entries {
 		if entry.Path != lastPath {
-			_, _ = fmt.Fprintf(b, "-%s\n", entry.Path)
+			count := 0
+			if lineCounter != nil {
+				var ok bool
+				count, ok = lineCounts[entry.Path]
+				if !ok {
+					value, err := lineCounter(entry.Path)
+					if err == nil {
+						count = value
+					}
+					lineCounts[entry.Path] = count
+				}
+			}
+			_, _ = fmt.Fprintf(b, "-%s:%d\n", entry.Path, count)
 			lastPath = entry.Path
 		}
 		_, _ = fmt.Fprintf(b, "%d: %s\n", entry.Line, entry.Text)
@@ -656,79 +677,6 @@ func isIdentifierQuery(query string) bool {
 		return false
 	}
 	return !strings.ContainsAny(trimmed, " \t")
-}
-
-func lineMatchesTerms(line string, terms []string, wordsOnly bool, matchCase bool) bool {
-	if len(terms) == 0 {
-		return false
-	}
-	target := line
-	if !matchCase {
-		target = strings.ToLower(line)
-	}
-	for _, term := range terms {
-		if term == "" {
-			continue
-		}
-		checkTerm := term
-		if !matchCase {
-			checkTerm = strings.ToLower(term)
-		}
-		if wordsOnly {
-			if !containsWord(target, checkTerm) {
-				return false
-			}
-			continue
-		}
-		if !strings.Contains(target, checkTerm) {
-			return false
-		}
-	}
-	return true
-}
-
-func containsWord(line string, term string) bool {
-	if term == "" {
-		return false
-	}
-	start := 0
-	for {
-		idx := strings.Index(line[start:], term)
-		if idx < 0 {
-			return false
-		}
-		idx += start
-		end := idx + len(term)
-		if isIdentifierBoundary(line, idx, end) {
-			return true
-		}
-		start = end
-	}
-}
-
-func isIdentifierBoundary(line string, start, end int) bool {
-	if start > 0 && isIdentifierChar(line[start-1]) {
-		return false
-	}
-	if end < len(line) && isIdentifierChar(line[end]) {
-		return false
-	}
-	return true
-}
-
-func isIdentifierChar(b byte) bool {
-	switch {
-	case b >= 'a' && b <= 'z':
-		return true
-	case b >= 'A' && b <= 'Z':
-		return true
-	case b >= '0' && b <= '9':
-		return true
-	case b == '_':
-		return true
-	default:
-		return false
-	}
 }
 
 func entryKey(path string, line uint32) string {

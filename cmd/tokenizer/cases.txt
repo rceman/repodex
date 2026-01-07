@@ -1,0 +1,18 @@
+=== types_packed_no_legend_expanded ===
+313 2 87c834023b63eddc
+13T PHPStructureExtractor
+15-20T openBlock
+22-25T scanResult
+28-139m Structure
+141-159f appendBlockEntry []openBlock
+161-168f hasOpenClass bool
+170-189f stripLeadingModifiers string
+191-202f extractNamespaceName string
+204-212f extractNameAfter string
+214-224f extractIdentifier string
+226-236f trimSignature string
+238-295f scanLine scanResult
+297-313f normalizeSignature string
+
+=== types_packed_no_legend_expanded_v2 ===
+

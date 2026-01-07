@@ -229,7 +229,11 @@ func runReadPathMode(root string, req readPathRequest) error {
 	if req.Mode == readPathInfo && req.InfoLevel > 0 {
 		infoEntries, err = structureEntries(root, req.Path)
 		if err != nil {
-			return err
+			if strings.HasPrefix(err.Error(), "structure: unsupported file type:") {
+				infoEntries = nil
+			} else {
+				return err
+			}
 		}
 	}
 	if total == 0 {
@@ -238,7 +242,7 @@ func runReadPathMode(root string, req readPathRequest) error {
 			if err != nil {
 				return err
 			}
-			_, err = fmt.Fprintf(os.Stdout, ">lines=0 pages=0 hash=%s\n", hashHex)
+			_, err = fmt.Fprintf(os.Stdout, "0 %s 0\n", hashHex)
 			return err
 		}
 		_, err = fmt.Fprintln(os.Stdout, ">lines=0")
@@ -253,7 +257,7 @@ func runReadPathMode(root string, req readPathRequest) error {
 			return err
 		}
 		pages := previewTotalPages(total, req.Head, req.Tail)
-		header = fmt.Sprintf(">lines=%d pages=%d hash=%s", total, pages, hashHex)
+		header = fmt.Sprintf("%d %s %d", total, hashHex, pages)
 	}
 	if _, err := fmt.Fprintln(os.Stdout, header); err != nil {
 		return err

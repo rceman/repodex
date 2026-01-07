@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/memkit/repodex/internal/index"
@@ -104,13 +105,18 @@ func buildMap(root string) (string, error) {
 		if shouldSkipVendor(path, allow) {
 			continue
 		}
-		if _, err := fmt.Fprintf(&builder, "-%s\n", path); err != nil {
+		fullPath := filepath.Join(root, path)
+		lineCount, err := countLines(fullPath)
+		if err != nil {
+			return "", err
+		}
+		if _, err := fmt.Fprintf(&builder, "-%s:%d\n", path, lineCount); err != nil {
 			return "", err
 		}
 		ext := strings.ToLower(filepath.Ext(path))
 		switch ext {
 		case ".go", ".php":
-			src, err := os.ReadFile(filepath.Join(root, path))
+			src, err := os.ReadFile(fullPath)
 			if err != nil {
 				return "", err
 			}
@@ -216,9 +222,14 @@ func parseMapText(text string) (map[string][]string, error) {
 			continue
 		}
 		if strings.HasPrefix(line, "-") {
-			current = strings.TrimPrefix(line, "-")
+			header := strings.TrimPrefix(line, "-")
+			path, lineCount, ok := parseMapHeader(header)
+			current = path
 			if _, ok := out[current]; !ok {
 				out[current] = nil
+			}
+			if ok {
+				out[current] = append(out[current], fmt.Sprintf("lines=%d", lineCount))
 			}
 			continue
 		}
@@ -231,6 +242,25 @@ func parseMapText(text string) (map[string][]string, error) {
 		return nil, err
 	}
 	return out, nil
+}
+
+func parseMapHeader(header string) (string, int, bool) {
+	idx := strings.LastIndex(header, ":")
+	if idx == -1 {
+		return header, 0, false
+	}
+	value := header[idx+1:]
+	if value == "" {
+		return header, 0, false
+	}
+	count, err := strconv.Atoi(value)
+	if err != nil {
+		return header, 0, false
+	}
+	if count < 0 {
+		return header, 0, false
+	}
+	return header[:idx], count, true
 }
 
 func diffEntryLines(oldLines, newLines []string) ([]string, []string) {

@@ -259,7 +259,7 @@ func TestRunReadPathModeInfoHeader(t *testing.T) {
 		t.Fatalf("run read path: %v", err)
 	}
 	hashHex := fileHashHexTest(t, root, path)
-	want := fmt.Sprintf(">lines=211 pages=2 hash=%s\n", hashHex)
+	want := fmt.Sprintf("211 %s 2\n", hashHex)
 	if out != want {
 		t.Fatalf("unexpected output: %q", out)
 	}
@@ -303,7 +303,7 @@ func TestRunReadPathModeInfoDefaultLevel(t *testing.T) {
 	if err != nil {
 		t.Fatalf("run read path: %v", err)
 	}
-	want := fmt.Sprintf(">lines=5 pages=1 hash=%s\n3-5: func Bar error\n", hashHex)
+	want := fmt.Sprintf("5 %s 1\n3-5: func Bar error\n", hashHex)
 	if out != want {
 		t.Fatalf("unexpected output: %q", out)
 	}
@@ -334,15 +334,15 @@ func TestRunReadPathModeInfoLevels(t *testing.T) {
 	}{
 		{
 			level: "info:1",
-			want:  fmt.Sprintf(">lines=9 pages=1 hash=%s\n3-5: type Foo\n7-9: func Bar\n", hashHex),
+			want:  fmt.Sprintf("9 %s 1\n3-5: type Foo\n7-9: func Bar\n", hashHex),
 		},
 		{
 			level: "info:2",
-			want:  fmt.Sprintf(">lines=9 pages=1 hash=%s\n3-5: type Foo\n7-9: func Bar error\n", hashHex),
+			want:  fmt.Sprintf("9 %s 1\n3-5: type Foo\n7-9: func Bar error\n", hashHex),
 		},
 		{
 			level: "info:3",
-			want:  fmt.Sprintf(">lines=9 pages=1 hash=%s\n3-5: type Foo struct { A int }\n7-9: func Bar(x int) error\n", hashHex),
+			want:  fmt.Sprintf("9 %s 1\n3-5: type Foo struct { A int }\n7-9: func Bar(x int) error\n", hashHex),
 		},
 	}
 	for _, tc := range cases {
@@ -365,6 +365,34 @@ func TestRunReadPathModeInfoLevels(t *testing.T) {
 		if out != tc.want {
 			t.Fatalf("unexpected output: %q", out)
 		}
+	}
+}
+
+func TestRunReadPathModeInfoLevelsUnsupportedFile(t *testing.T) {
+	root := t.TempDir()
+	path := "sample.md"
+	writeLineFile(t, root, path, 12)
+	hashHex := fileHashHexTest(t, root, path)
+
+	req, handled, err := parseReadPathArgsWithRoot(root, []string{path, "info:2"})
+	if err != nil {
+		t.Fatalf("parse read args: %v", err)
+	}
+	if !handled {
+		t.Fatalf("expected path read args to be handled")
+	}
+	if req.Mode != readPathInfo {
+		t.Fatalf("expected info mode")
+	}
+	out, err := captureStdout(t, func() error {
+		return runReadPathMode(root, req)
+	})
+	if err != nil {
+		t.Fatalf("run read path: %v", err)
+	}
+	want := fmt.Sprintf("12 %s 1\n", hashHex)
+	if out != want {
+		t.Fatalf("unexpected output: %q", out)
 	}
 }
 
@@ -395,15 +423,15 @@ func TestRunReadPathModeInfoLevelsPHP(t *testing.T) {
 	}{
 		{
 			level: "info:1",
-			want:  fmt.Sprintf(">lines=11 pages=1 hash=%s\n3-7: class Foo\n4-6: method DoIt\n9-11: func bar\n", hashHex),
+			want:  fmt.Sprintf("11 %s 1\n3-7: class Foo\n4-6: method DoIt\n9-11: func bar\n", hashHex),
 		},
 		{
 			level: "info:2",
-			want:  fmt.Sprintf(">lines=11 pages=1 hash=%s\n3-7: class Foo\n4-6: method DoIt : string\n9-11: func bar : int\n", hashHex),
+			want:  fmt.Sprintf("11 %s 1\n3-7: class Foo\n4-6: method DoIt : string\n9-11: func bar : int\n", hashHex),
 		},
 		{
 			level: "info:3",
-			want:  fmt.Sprintf(">lines=11 pages=1 hash=%s\n3-7: class Foo\n4-6: method DoIt(int $x) : string\n9-11: func bar() : int\n", hashHex),
+			want:  fmt.Sprintf("11 %s 1\n3-7: class Foo\n4-6: method DoIt(int $x) : string\n9-11: func bar() : int\n", hashHex),
 		},
 	}
 	for _, tc := range cases {

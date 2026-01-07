@@ -6,23 +6,27 @@ Repodex is the primary navigation tool for agents in this repo. Prefer it over a
    * Run only at session start, or after /compact, or if baseline is missing.
    * Do not run `repodex map snapshot` again just because you started a new subtask in the same session.
 2. Search: `repodex q <query...> [dec|use] [w] [cc] [ext:<spec>]`
+   * File headers now include line counts as `-<path>:<lines>`; you may use `<lines>` as the max line number when forming range reads to avoid out-of-bounds requests (do not infer it from map ranges).
 3. Read: `repodex <line_or_range> <path>`
-   * The first output line is canonical and contains: `>etag=<...>`.
+   * The first output line is canonical and contains: `>etag=<...> lines=<total>`.
+   * Treat `lines=<total>` as the maximum valid line number for follow-up reads; do not request ranges beyond that total.
+4. Map output: `repodex map`, `repodex map snapshot`, and `repodex map snapshot sync` now print file headers as `-<path>:<lines>`; treat `<lines>` as the authoritative max line for that file when forming ranges.
+5. Read reuse gate prep:
    * If you plan to reuse the fragment later, store:
      * `path` (the command argument),
      * `range` (the command argument),
      * `etag` (from the `>etag=` header).
-4. Reuse gate (before relying on remembered content):
+6. Reuse gate (before relying on remembered content):
    * Run `repodex etag <path> <range>` using the same `path` and `range` you stored.
    * If the returned `>etag=` matches the stored `etag`, you may reuse the remembered fragment without rereading.
    * If it does not match, do not reuse the remembered fragment. Reread with `repodex <range> <path>` and update the stored `etag`.
-5. Edits: apply changes
+7. Edits: apply changes
    * Any remembered fragments from an edited file are not trustworthy until they pass the reuse gate or are reread.
    * After edits, the agent may run `repodex etag <path> <new_range>` to record fresh `>etag=` values for the new ranges it plans to reuse later.
    * Optional checkpoint: after editing a file, the agent may record `repodex hash <path>` as a file-level checkpoint. If it later needs to rely on multiple remembered fragments from the same file, it may compare the current file hash to the checkpoint to decide whether multiple fragment-level `repodex etag` checks are still necessary. This checkpoint does not replace the reuse gate for any specific fragment unless that fragment was reread.
-6. Map: `repodex map snapshot sync` after a batch of edits, right before the next range-based read, or at the start of the next task if edits happened and no sync was run.
-7. Index: `repodex sync` before the next search (`repodex q`) after edits (only if you plan to search again).
-8. Reminder: if you edited files and did not run `repodex map snapshot sync`, start the next task with it before the first range read.
+8. Map: `repodex map snapshot sync` after a batch of edits, right before the next range-based read, or at the start of the next task if edits happened and no sync was run.
+9. Index: `repodex sync` before the next search (`repodex q`) after edits (only if you plan to search again).
+10. Reminder: if you edited files and did not run `repodex map snapshot sync`, start the next task with it before the first range read.
 Optional (recommended) rule for fewer reads:
 * If you read adjacent ranges (for example `100-200` then `201-300`), treat them as one combined range (`100-300`) and store a single `(range, etag)` tuple for the combined range.
 
@@ -57,7 +61,8 @@ Notes:
 * After printing a non-empty diff, `snapshot sync` replaces the baseline with the current map (baseline advances).
 
 Diff format:
-* `@@ -<path>` starts a section for a changed file (path is printed in the same form as the map file header).
+* Map output now prints file headers as `-<path>:<lines>` where `<lines>` is the total line count.
+* `@@ -<path>` starts a section for a changed file (path only, line count omitted). If line counts change, the diff includes `lines=<n>` entries.
 * `- <entryLine>` means the baseline had this exact entry line, current map does not
 * `+ <entryLine>` means this exact entry line appears in the current map
 * File removed: only `- ...` lines. File added: only `+ ...` lines.
@@ -69,18 +74,18 @@ Meaning of `<start>-<end>`:
 ### Example (illustrative)
 Snapshot:
 ```
--internal/app/demo.go
+-internal/app/demo.go:229
 58-229: func Run(args []string) int
--internal/app/banana.go
+-internal/app/banana.go:41
 15-41: func runFiles(root string, limit int) error
 ```
 
 Current map:
 ```
--internal/app/demo.go
+-internal/app/demo.go:240
 58-240: func Run(args []string) int
 325-352: func precomputed(entry cachex.CacheEntry) error
--internal/app/banana.go
+-internal/app/banana.go:41
 15-41: func runFiles(root string, limit int) error
 ```
 
@@ -115,7 +120,7 @@ Example:
 Output interpretation:
 - Header: `>hits=<N> [next=p:<k>]` where `next=` appears only if more results remain after the current page.
 - Sections (only with `sections`): `>idx a-b/total` and `>grep a-b/total` (or `0/total` when a page shows none, `0/0` when total is zero).
-- Results are grouped by file header `-<path>`. When sections are disabled and both idx/grep have entries, a `~` line separates the streams.
+- Results are grouped by file header `-<path>:<lines>` where `<lines>` is the total line count for that file. When sections are disabled and both idx/grep have entries, a `~` line separates the streams.
 - Each file header appears once, followed by one or more `<line>: <text>` hits.
 - Use the line as a pointer and rely on map snapshot ranges for full symbol reads.
 
@@ -127,18 +132,36 @@ Rules:
 - When a symbol range exists in the map snapshot, use it as the bounds and slice only what you need inside it.
 - Use single-line reads to confirm details.
 - Output prepends `>etag=<hex> lines=<total>` on the first line for plain range reads.
+- Treat `lines=<total>` as the maximum valid line number for follow-up reads; do not request ranges beyond that total.
 
 ## Path-first read (`repodex <path> [info|info:N|p:<k>|N|-N]`)
 Use when you already know the file path.
 Header (default): `>lines=<T> out=<ranges> [next=p:<k>]` (if `next=` is present, rerun with `p:<k>`).
-Header (`info`): `>lines=<T> pages=<N> hash=<hex>` with no content output.
-Header (`info:N`): same header, plus structure lines (see levels below).
+Header (`info`): new format `<lines> <hash> <pages>` (lines count, file hash, number of data pages). The header emits alone, while `info:N` prints the same header followed by the structure lines for the requested level.
 
 `info:N` levels:
 - `info:0` (same as `info`): header only
 - `info:1`: `start-end: <kind> <name>`
 - `info:2`: `start-end: <kind> <name> <returns>` (omit `<returns>` when empty)
 - `info:3`: `start-end: <kind> <name><sig> <returns>` (signature + returns, similar to map)
+
+Example of the new header followed by `info:2` structure lines:
+```
+313 87c834023b63eddc 2
+13 type PHPStructureExtractor
+15-20 type openBlock
+22-25 type scanResult
+28-139 method Structure
+141-159 func appendBlockEntry []openBlock
+161-168 func hasOpenClass bool
+170-189 func stripLeadingModifiers string
+191-202 func extractNamespaceName string
+204-212 func extractNameAfter string
+214-224 func extractIdentifier string
+226-236 func trimSignature string
+238-295 func scanLine scanResult
+297-313 func normalizeSignature string
+```
 
 Default level:
 - `.repodex.json` supports `default_path_info_level` (0-3). When set, `repodex <path> info` uses that level.

@@ -32,3 +32,35 @@ check multiple extensions support usage + rules for agent ? repodex q "vendor_al
     >idx 0/0
     >grep 0/0
 ```
+
+need to add lines count info for paths when searching
+
+from
+```
+repodex q "structureEntries" in:internal/app/structure.go
+└ >hits=2
+-internal/app/structure.go
+17: entries, err := structureEntries(root, path)
+30: func structureEntries(root, path string) ([]lang.StructureEntry, error) {
+```
+
+to
+```
+repodex q "structureEntries" in:internal/app/structure.go
+└ >hits=2
+-internal/app/structure.go:80
+17: entries, err := structureEntries(root, path)
+30: func structureEntries(root, path string) ([]lang.StructureEntry, error) {
+```
+
+agent problem following rules
+
+• Ran repodex 1-160 internal/app/search_q_test.go
+└ >etag=51343d3403e4b53e lines=215
+1:package app
+… +157 lines
+159:    idxExts := map[string]struct{}{
+160:        "go": {},
+
+• Ran repodex 160-240 internal/app/search_q_test.go
+└ range out of bounds 160-240

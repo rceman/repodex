@@ -77,8 +77,10 @@ func TestRunMapSnapshotSyncDiffAndAdvance(t *testing.T) {
 	expectedDiff := "" +
 		"@@ -internal/app/app.go\n" +
 		"- 6-7: func B()\n" +
+		"- lines=7\n" +
 		"+ 6-7: func C()\n" +
-		"+ 9-10: func B()\n"
+		"+ 9-10: func B()\n" +
+		"+ lines=10\n"
 	if diffOut != expectedDiff {
 		t.Fatalf("unexpected diff:\n%s", diffOut)
 	}
@@ -169,15 +171,15 @@ func writeIndexEntries(t *testing.T, root string, files []index.FileEntry) {
 
 func expectedMapOutput() string {
 	return "" +
-		"-go.mod\n" +
-		"-internal/app/app.go\n" +
+		"-go.mod:3\n" +
+		"-internal/app/app.go:9\n" +
 		"3-5: type StatusResponse struct { Indexed bool }\n" +
 		"7-9: func Run(args []string) int\n" +
-		"-internal/app/app_test.go\n" +
+		"-internal/app/app_test.go:7\n" +
 		"5-7: func TestRun(t *testing.T)\n" +
-		"-internal/app/files.go\n" +
+		"-internal/app/files.go:5\n" +
 		"3-5: func normalizeGlob(glob string) string\n" +
-		"-internal/app/sample.php\n" +
+		"-internal/app/sample.php:10\n" +
 		"2-2: namespace Sample;\n" +
 		"4-7: class Foo\n" +
 		"5-6: public function Bar($x)\n" +
@@ -229,7 +231,7 @@ func snapshotUpdatedLines() []string {
 
 func expectedSnapshotMapOutput() string {
 	return "" +
-		"-internal/app/app.go\n" +
+		"-internal/app/app.go:7\n" +
 		"3-4: func A()\n" +
 		"6-7: func B()\n"
 }
