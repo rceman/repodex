@@ -265,13 +265,17 @@ func TestRunReadPathModeInfoHeader(t *testing.T) {
 	}
 }
 
-func TestRunReadPathModeInfoDefaultLevel(t *testing.T) {
+func TestRunReadPathModeInfoStructure(t *testing.T) {
 	root := t.TempDir()
 	path := "sample.go"
 	content := strings.Join([]string{
 		"package sample",
 		"",
-		"func Bar() error {",
+		"type Foo struct {",
+		"\tA int",
+		"}",
+		"",
+		"func Bar(x int) error {",
 		"\treturn nil",
 		"}",
 	}, "\n")
@@ -279,8 +283,7 @@ func TestRunReadPathModeInfoDefaultLevel(t *testing.T) {
 		t.Fatalf("write file: %v", err)
 	}
 	userCfg := config.UserConfig{
-		Profiles:             []string{"go"},
-		DefaultPathInfoLevel: 2,
+		Profiles: []string{"go"},
 	}
 	if err := config.SaveUserConfig(store.ConfigPath(root), userCfg); err != nil {
 		t.Fatalf("save config: %v", err)
@@ -303,157 +306,23 @@ func TestRunReadPathModeInfoDefaultLevel(t *testing.T) {
 	if err != nil {
 		t.Fatalf("run read path: %v", err)
 	}
-	want := fmt.Sprintf("5 %s 1\n3-5: func Bar error\n", hashHex)
+	want := fmt.Sprintf("9 %s 1\n3-5 type Foo struct A int\n7-9 func Bar x int error\n", hashHex)
 	if out != want {
 		t.Fatalf("unexpected output: %q", out)
 	}
 }
 
-func TestRunReadPathModeInfoLevels(t *testing.T) {
+func TestParseReadPathArgsRejectsInfoLevel(t *testing.T) {
 	root := t.TempDir()
-	path := "sample.go"
-	content := strings.Join([]string{
-		"package sample",
-		"",
-		"type Foo struct {",
-		"\tA int",
-		"}",
-		"",
-		"func Bar(x int) error {",
-		"\treturn nil",
-		"}",
-	}, "\n")
-	if err := os.WriteFile(pathJoin(root, path), []byte(content), 0o644); err != nil {
-		t.Fatalf("write file: %v", err)
-	}
-	hashHex := fileHashHexTest(t, root, path)
+	path := "sample.txt"
+	writeLineFile(t, root, path, 1)
 
-	cases := []struct {
-		level string
-		want  string
-	}{
-		{
-			level: "info:1",
-			want:  fmt.Sprintf("9 %s 1\n3-5: type Foo\n7-9: func Bar\n", hashHex),
-		},
-		{
-			level: "info:2",
-			want:  fmt.Sprintf("9 %s 1\n3-5: type Foo\n7-9: func Bar error\n", hashHex),
-		},
-		{
-			level: "info:3",
-			want:  fmt.Sprintf("9 %s 1\n3-5: type Foo struct { A int }\n7-9: func Bar(x int) error\n", hashHex),
-		},
-	}
-	for _, tc := range cases {
-		req, handled, err := parseReadPathArgsWithRoot(root, []string{path, tc.level})
-		if err != nil {
-			t.Fatalf("parse read args: %v", err)
-		}
-		if !handled {
-			t.Fatalf("expected path read args to be handled")
-		}
-		if req.Mode != readPathInfo {
-			t.Fatalf("expected info mode")
-		}
-		out, err := captureStdout(t, func() error {
-			return runReadPathMode(root, req)
-		})
-		if err != nil {
-			t.Fatalf("run read path: %v", err)
-		}
-		if out != tc.want {
-			t.Fatalf("unexpected output: %q", out)
-		}
-	}
-}
-
-func TestRunReadPathModeInfoLevelsUnsupportedFile(t *testing.T) {
-	root := t.TempDir()
-	path := "sample.md"
-	writeLineFile(t, root, path, 12)
-	hashHex := fileHashHexTest(t, root, path)
-
-	req, handled, err := parseReadPathArgsWithRoot(root, []string{path, "info:2"})
-	if err != nil {
-		t.Fatalf("parse read args: %v", err)
+	_, handled, err := parseReadPathArgsWithRoot(root, []string{path, "info:2"})
+	if err == nil {
+		t.Fatalf("expected error")
 	}
 	if !handled {
 		t.Fatalf("expected path read args to be handled")
-	}
-	if req.Mode != readPathInfo {
-		t.Fatalf("expected info mode")
-	}
-	out, err := captureStdout(t, func() error {
-		return runReadPathMode(root, req)
-	})
-	if err != nil {
-		t.Fatalf("run read path: %v", err)
-	}
-	want := fmt.Sprintf("12 %s 1\n", hashHex)
-	if out != want {
-		t.Fatalf("unexpected output: %q", out)
-	}
-}
-
-func TestRunReadPathModeInfoLevelsPHP(t *testing.T) {
-	root := t.TempDir()
-	path := "sample.php"
-	content := strings.Join([]string{
-		"<?php",
-		"",
-		"class Foo {",
-		"\tpublic function DoIt(int $x): string {",
-		"\t\treturn \"x\";",
-		"\t}",
-		"}",
-		"",
-		"function bar(): int {",
-		"\treturn 1;",
-		"}",
-	}, "\n")
-	if err := os.WriteFile(pathJoin(root, path), []byte(content), 0o644); err != nil {
-		t.Fatalf("write file: %v", err)
-	}
-	hashHex := fileHashHexTest(t, root, path)
-
-	cases := []struct {
-		level string
-		want  string
-	}{
-		{
-			level: "info:1",
-			want:  fmt.Sprintf("11 %s 1\n3-7: class Foo\n4-6: method DoIt\n9-11: func bar\n", hashHex),
-		},
-		{
-			level: "info:2",
-			want:  fmt.Sprintf("11 %s 1\n3-7: class Foo\n4-6: method DoIt : string\n9-11: func bar : int\n", hashHex),
-		},
-		{
-			level: "info:3",
-			want:  fmt.Sprintf("11 %s 1\n3-7: class Foo\n4-6: method DoIt(int $x) : string\n9-11: func bar() : int\n", hashHex),
-		},
-	}
-	for _, tc := range cases {
-		req, handled, err := parseReadPathArgsWithRoot(root, []string{path, tc.level})
-		if err != nil {
-			t.Fatalf("parse read args: %v", err)
-		}
-		if !handled {
-			t.Fatalf("expected path read args to be handled")
-		}
-		if req.Mode != readPathInfo {
-			t.Fatalf("expected info mode")
-		}
-		out, err := captureStdout(t, func() error {
-			return runReadPathMode(root, req)
-		})
-		if err != nil {
-			t.Fatalf("run read path: %v", err)
-		}
-		if out != tc.want {
-			t.Fatalf("unexpected output: %q", out)
-		}
 	}
 }
 

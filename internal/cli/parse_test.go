@@ -322,3 +322,51 @@ func TestParseFilesInvalidLimit(t *testing.T) {
 		t.Fatalf("expected error")
 	}
 }
+
+func TestParseMapFormatCompact(t *testing.T) {
+	cmd, err := Parse([]string{"map", "format:compact"})
+	if err != nil {
+		t.Fatalf("parse failed: %v", err)
+	}
+	if cmd.Action != "map" {
+		t.Fatalf("expected action map, got %q", cmd.Action)
+	}
+	if cmd.StructureFormat != "compact" {
+		t.Fatalf("unexpected format %q", cmd.StructureFormat)
+	}
+	if cmd.MapMode != "" {
+		t.Fatalf("unexpected map mode %q", cmd.MapMode)
+	}
+}
+
+func TestParseMapSnapshotFormatCompact(t *testing.T) {
+	cmd, err := Parse([]string{"map", "snapshot", "format:compact"})
+	if err != nil {
+		t.Fatalf("parse failed: %v", err)
+	}
+	if cmd.MapMode != "snapshot" {
+		t.Fatalf("unexpected map mode %q", cmd.MapMode)
+	}
+	if cmd.StructureFormat != "compact" {
+		t.Fatalf("unexpected format %q", cmd.StructureFormat)
+	}
+}
+
+func TestParseMapSnapshotSyncFormatOriginal(t *testing.T) {
+	cmd, err := Parse([]string{"map", "snapshot", "sync", "format:original"})
+	if err != nil {
+		t.Fatalf("parse failed: %v", err)
+	}
+	if cmd.MapMode != "snapshot_sync" {
+		t.Fatalf("unexpected map mode %q", cmd.MapMode)
+	}
+	if cmd.StructureFormat != "original" {
+		t.Fatalf("unexpected format %q", cmd.StructureFormat)
+	}
+}
+
+func TestParseMapInvalidFormat(t *testing.T) {
+	if _, err := Parse([]string{"map", "format:wat"}); err == nil {
+		t.Fatalf("expected error")
+	}
+}

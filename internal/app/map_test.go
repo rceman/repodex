@@ -17,7 +17,7 @@ func TestRunMap(t *testing.T) {
 	writeMapIndex(t, root)
 
 	out, err := captureStdout(t, func() error {
-		return runMap(root)
+		return runMap(root, "original")
 	})
 	if err != nil {
 		t.Fatalf("run map: %v", err)
@@ -29,13 +29,31 @@ func TestRunMap(t *testing.T) {
 	}
 }
 
+func TestRunMapCompact(t *testing.T) {
+	root := t.TempDir()
+	writeMapFixtureFiles(t, root)
+	writeMapIndex(t, root)
+
+	out, err := captureStdout(t, func() error {
+		return runMap(root, "compact")
+	})
+	if err != nil {
+		t.Fatalf("run map: %v", err)
+	}
+
+	expected := expectedMapSnapshotOutputFrom(expectedMapOutputCompact())
+	if out != expected {
+		t.Fatalf("unexpected output:\n%s", out)
+	}
+}
+
 func TestRunMapSnapshotCreatesFile(t *testing.T) {
 	root := t.TempDir()
 	writeMapFixtureFiles(t, root)
 	writeMapIndex(t, root)
 
 	out, err := captureStdout(t, func() error {
-		return runMapSnapshot(root)
+		return runMapSnapshot(root, "original")
 	})
 	if err != nil {
 		t.Fatalf("run map snapshot: %v", err)
@@ -58,7 +76,7 @@ func TestRunMapSnapshotSyncDiffAndAdvance(t *testing.T) {
 	writeSnapshotRepo(t, root, snapshotInitialLines())
 
 	out, err := captureStdout(t, func() error {
-		return runMapSnapshot(root)
+		return runMapSnapshot(root, "original")
 	})
 	if err != nil {
 		t.Fatalf("run map snapshot: %v", err)
@@ -69,7 +87,7 @@ func TestRunMapSnapshotSyncDiffAndAdvance(t *testing.T) {
 
 	writeSnapshotRepo(t, root, snapshotUpdatedLines())
 	diffOut, err := captureStdout(t, func() error {
-		return runMapSnapshotSync(root)
+		return runMapSnapshotSync(root, "original")
 	})
 	if err != nil {
 		t.Fatalf("run map snapshot sync: %v", err)
@@ -86,7 +104,7 @@ func TestRunMapSnapshotSyncDiffAndAdvance(t *testing.T) {
 	}
 
 	secondDiff, err := captureStdout(t, func() error {
-		return runMapSnapshotSync(root)
+		return runMapSnapshotSync(root, "original")
 	})
 	if err != nil {
 		t.Fatalf("run map snapshot sync: %v", err)
@@ -101,7 +119,7 @@ func TestRunMapSnapshotSyncMissingSnapshot(t *testing.T) {
 	writeSnapshotRepo(t, root, snapshotInitialLines())
 
 	out, err := captureStdout(t, func() error {
-		return runMapSnapshotSync(root)
+		return runMapSnapshotSync(root, "original")
 	})
 	if err != nil {
 		t.Fatalf("run map snapshot sync: %v", err)
@@ -184,6 +202,23 @@ func expectedMapOutput() string {
 		"4-7: class Foo\n" +
 		"5-6: public function Bar($x)\n" +
 		"9-10: function Top($a, $b)\n"
+}
+
+func expectedMapOutputCompact() string {
+	return "" +
+		"-go.mod:3\n" +
+		"-internal/app/app.go:9\n" +
+		"3-5 type StatusResponse struct Indexed bool\n" +
+		"7-9 func Run args []string int\n" +
+		"-internal/app/app_test.go:7\n" +
+		"5-7 func TestRun t *testing.T\n" +
+		"-internal/app/files.go:5\n" +
+		"3-5 func normalizeGlob glob string string\n" +
+		"-internal/app/sample.php:10\n" +
+		"2-2 namespace Sample\n" +
+		"4-7 class Foo\n" +
+		"5-6 public function Bar $x\n" +
+		"9-10 function Top $a $b\n"
 }
 
 func expectedMapSnapshotOutput() string {

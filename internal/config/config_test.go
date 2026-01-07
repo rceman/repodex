@@ -32,26 +32,39 @@ func TestApplyOverridesReturnsDefaults(t *testing.T) {
 	}
 }
 
-func TestApplyOverridesDefaultPathInfoLevel(t *testing.T) {
+func TestApplyOverridesStructureFormatDefault(t *testing.T) {
 	userCfg := UserConfig{
-		Profiles:             []string{"ts_js"},
-		DefaultPathInfoLevel: 2,
+		Profiles: []string{"ts_js"},
 	}
 	cfg, _, err := ApplyOverrides(DefaultRuntimeConfig(), userCfg)
 	if err != nil {
 		t.Fatalf("apply overrides: %v", err)
 	}
-	if cfg.DefaultPathInfoLevel != 2 {
-		t.Fatalf("unexpected default path info level: %v", cfg.DefaultPathInfoLevel)
+	if cfg.StructureFormat != "compact" {
+		t.Fatalf("unexpected structure format: %v", cfg.StructureFormat)
 	}
 }
 
-func TestApplyOverridesDefaultPathInfoLevelInvalid(t *testing.T) {
+func TestApplyOverridesStructureFormatCompact(t *testing.T) {
 	userCfg := UserConfig{
-		Profiles:             []string{"ts_js"},
-		DefaultPathInfoLevel: 4,
+		Profiles:        []string{"ts_js"},
+		StructureFormat: "compact",
+	}
+	cfg, _, err := ApplyOverrides(DefaultRuntimeConfig(), userCfg)
+	if err != nil {
+		t.Fatalf("apply overrides: %v", err)
+	}
+	if cfg.StructureFormat != "compact" {
+		t.Fatalf("unexpected structure format: %v", cfg.StructureFormat)
+	}
+}
+
+func TestApplyOverridesStructureFormatInvalid(t *testing.T) {
+	userCfg := UserConfig{
+		Profiles:        []string{"ts_js"},
+		StructureFormat: "wat",
 	}
 	if _, _, err := ApplyOverrides(DefaultRuntimeConfig(), userCfg); err == nil {
-		t.Fatalf("expected default_path_info_level error")
+		t.Fatalf("expected structure_format error")
 	}
 }

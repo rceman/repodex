@@ -13,20 +13,6 @@ import (
 	php "github.com/memkit/repodex/internal/lang/php"
 )
 
-func runStructure(root, path string) error {
-	entries, err := structureEntries(root, path)
-	if err != nil {
-		return err
-	}
-
-	for _, entry := range entries {
-		if _, err := fmt.Fprintf(os.Stdout, "%d-%d: %s\n", entry.StartLine, entry.EndLine, entry.Signature); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 func structureEntries(root, path string) ([]lang.StructureEntry, error) {
 	fullPath, err := fetch.ResolvePath(root, path)
 	if err != nil {

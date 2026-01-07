@@ -27,6 +27,7 @@ type Command struct {
 	FilesExt          string
 	FilesExtProvided  bool
 	MapMode           string
+	StructureFormat   string
 }
 
 // Parse converts argv into a Command description.
@@ -126,11 +127,6 @@ func Parse(args []string) (Command, error) {
 			return Command{}, fmt.Errorf("usage: repodex list <path>")
 		}
 		return Command{Action: "list", Path: args[1]}, nil
-	case "structure":
-		if len(args) != 2 {
-			return Command{}, fmt.Errorf("usage: repodex structure <path>")
-		}
-		return Command{Action: "structure", Path: args[1]}, nil
 	case "etag":
 		if len(args) != 3 {
 			return Command{}, fmt.Errorf("usage: repodex etag <path> <line_or_range>")
@@ -142,19 +138,37 @@ func Parse(args []string) (Command, error) {
 		}
 		return Command{Action: "hash", Path: args[1]}, nil
 	case "map":
-		if len(args) == 1 {
-			return Command{Action: "map"}, nil
+		parsed := Command{Action: "map"}
+		for i := 1; i < len(args); i++ {
+			token := args[i]
+			lower := strings.ToLower(token)
+			switch {
+			case lower == "snapshot":
+				if parsed.MapMode != "" {
+					return Command{}, fmt.Errorf("usage: repodex map [snapshot [sync]] [format:original|format:compact]")
+				}
+				parsed.MapMode = "snapshot"
+			case lower == "sync":
+				if parsed.MapMode != "snapshot" {
+					return Command{}, fmt.Errorf("usage: repodex map [snapshot [sync]] [format:original|format:compact]")
+				}
+				parsed.MapMode = "snapshot_sync"
+			case strings.HasPrefix(lower, "format:"):
+				format := strings.TrimSpace(lower[len("format:"):])
+				if format == "" {
+					return Command{}, fmt.Errorf("invalid format:%s", format)
+				}
+				switch format {
+				case "original", "compact":
+					parsed.StructureFormat = format
+				default:
+					return Command{}, fmt.Errorf("invalid format:%s", format)
+				}
+			default:
+				return Command{}, fmt.Errorf("usage: repodex map [snapshot [sync]] [format:original|format:compact]")
+			}
 		}
-		if args[1] != "snapshot" {
-			return Command{}, fmt.Errorf("usage: repodex map [snapshot [sync]]")
-		}
-		if len(args) == 2 {
-			return Command{Action: "map", MapMode: "snapshot"}, nil
-		}
-		if len(args) == 3 && args[2] == "sync" {
-			return Command{Action: "map", MapMode: "snapshot_sync"}, nil
-		}
-		return Command{}, fmt.Errorf("usage: repodex map [snapshot [sync]]")
+		return parsed, nil
 	case "files":
 		c := Command{Action: "files"}
 		i := 1

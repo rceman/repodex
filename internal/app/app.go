@@ -167,17 +167,6 @@ func Run(args []string) int {
 			return 1
 		}
 		return 0
-	case "structure":
-		repoRoot, err := resolveRepoRoot(".")
-		if err != nil {
-			_, _ = fmt.Fprintln(os.Stderr, err)
-			return 1
-		}
-		if err := runStructure(repoRoot, cmd.Path); err != nil {
-			_, _ = fmt.Fprintln(os.Stderr, err)
-			return 1
-		}
-		return 0
 	case "hash":
 		repoRoot, err := resolveRepoRoot(".")
 		if err != nil {
@@ -215,21 +204,26 @@ func Run(args []string) int {
 			_, _ = fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
+		format, err := resolveStructureFormat(repoRoot, cmd.StructureFormat)
+		if err != nil {
+			_, _ = fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
 		switch cmd.MapMode {
 		case "":
-			if err := runMap(repoRoot); err != nil {
+			if err := runMap(repoRoot, format); err != nil {
 				_, _ = fmt.Fprintln(os.Stderr, err)
 				return 1
 			}
 			return 0
 		case "snapshot":
-			if err := runMapSnapshot(repoRoot); err != nil {
+			if err := runMapSnapshot(repoRoot, format); err != nil {
 				_, _ = fmt.Fprintln(os.Stderr, err)
 				return 1
 			}
 			return 0
 		case "snapshot_sync":
-			if err := runMapSnapshotSync(repoRoot); err != nil {
+			if err := runMapSnapshotSync(repoRoot, format); err != nil {
 				_, _ = fmt.Fprintln(os.Stderr, err)
 				return 1
 			}
@@ -260,6 +254,24 @@ func Run(args []string) int {
 		}
 	}
 	return 1
+}
+
+func resolveStructureFormat(root string, override string) (string, error) {
+	if strings.TrimSpace(override) != "" {
+		return override, nil
+	}
+	userCfg, _, err := config.LoadUserConfig(store.ConfigPath(root))
+	if err != nil {
+		if os.IsNotExist(err) {
+			return config.DefaultRuntimeConfig().StructureFormat, nil
+		}
+		return "", err
+	}
+	cfg, _, err := config.ApplyOverrides(config.DefaultRuntimeConfig(), userCfg)
+	if err != nil {
+		return "", err
+	}
+	return cfg.StructureFormat, nil
 }
 
 func runInit(root string, force bool) error {
@@ -813,17 +825,6 @@ func combinedConfigHash(cfg config.Config, rulesHash uint64) (uint64, error) {
 		return 0, err
 	}
 	return hash.Sum64(bytes), nil
-}
-
-func isTerminal(f *os.File) bool {
-	if f == nil {
-		return false
-	}
-	info, err := f.Stat()
-	if err != nil {
-		return false
-	}
-	return info.Mode()&os.ModeCharDevice != 0
 }
 
 func runVersion() error {

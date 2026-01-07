@@ -50,6 +50,7 @@ Important:
 * `repodex map snapshot` is a baseline reset. Use it only when baseline is missing, or at session start, or after `/compact`.
 * Do not run `repodex map snapshot` before every subtask in the same session. Keep the existing baseline.
 * If you just want fresh ranges, do not re-baseline. Use `repodex map snapshot sync` after edits and only when you need fresh ranges; it advances the existing baseline and preserves continuity.
+* Map format can be controlled with `format:compact` or `format:original` on any `repodex map` command; `.repodex.json` supports `structure_format` to set the default (now `compact` by default to reduce tokens).
 
 When to run:
 * Start of session (or after `/compact`, or if baseline is missing): `repodex map snapshot`
@@ -134,18 +135,12 @@ Rules:
 - Output prepends `>etag=<hex> lines=<total>` on the first line for plain range reads.
 - Treat `lines=<total>` as the maximum valid line number for follow-up reads; do not request ranges beyond that total.
 
-## Path-first read (`repodex <path> [info|info:N|p:<k>|N|-N]`)
+## Path-first read (`repodex <path> [info|p:<k>|N|-N]`)
 Use when you already know the file path.
 Header (default): `>lines=<T> out=<ranges> [next=p:<k>]` (if `next=` is present, rerun with `p:<k>`).
-Header (`info`): new format `<lines> <hash> <pages>` (lines count, file hash, number of data pages). The header emits alone, while `info:N` prints the same header followed by the structure lines for the requested level.
+Header (`info`): new format `<lines> <hash> <pages>` (lines count, file hash, number of data pages) followed by structure lines when available. Structure lines honor `structure_format` (default `compact`) to reduce token usage.
 
-`info:N` levels:
-- `info:0` (same as `info`): header only
-- `info:1`: `start-end: <kind> <name>`
-- `info:2`: `start-end: <kind> <name> <returns>` (omit `<returns>` when empty)
-- `info:3`: `start-end: <kind> <name><sig> <returns>` (signature + returns, similar to map)
-
-Example of the new header followed by `info:2` structure lines:
+Example of the header followed by structure lines:
 ```
 313 87c834023b63eddc 2
 13 type PHPStructureExtractor
@@ -163,13 +158,9 @@ Example of the new header followed by `info:2` structure lines:
 297-313 func normalizeSignature string
 ```
 
-Default level:
-- `.repodex.json` supports `default_path_info_level` (0-3). When set, `repodex <path> info` uses that level.
-
 Examples:
 - `repodex task.md` (same as `p:1`)
 - `repodex task.md info`
-- `repodex task.md info:2`
 - `repodex task.md p:2`
 - `repodex task.md 50` (head-only)
 - `repodex task.md -50` (tail-only)

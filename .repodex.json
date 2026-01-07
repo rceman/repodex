@@ -1,6 +1,5 @@
 {
   "profiles": [
     "go"
-  ],
-  "default_path_info_level": 2
+  ]
 }

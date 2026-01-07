@@ -20,8 +20,8 @@ import (
 	"github.com/memkit/repodex/internal/store"
 )
 
-func runMap(root string) error {
-	content, err := buildMap(root)
+func runMap(root string, format string) error {
+	content, err := buildMap(root, format)
 	if err != nil {
 		return err
 	}
@@ -32,8 +32,8 @@ func runMap(root string) error {
 	return err
 }
 
-func runMapSnapshot(root string) error {
-	content, err := buildMap(root)
+func runMapSnapshot(root string, format string) error {
+	content, err := buildMap(root, format)
 	if err != nil {
 		return err
 	}
@@ -50,8 +50,8 @@ func runMapSnapshot(root string) error {
 	return err
 }
 
-func runMapSnapshotSync(root string) error {
-	content, err := buildMap(root)
+func runMapSnapshotSync(root string, format string) error {
+	content, err := buildMap(root, format)
 	if err != nil {
 		return err
 	}
@@ -82,7 +82,7 @@ func runMapSnapshotSync(root string) error {
 	return os.WriteFile(snapshotPath, []byte(content), 0o644)
 }
 
-func buildMap(root string) (string, error) {
+func buildMap(root string, format string) (string, error) {
 	if _, err := store.LoadMeta(store.MetaPath(root)); err != nil {
 		return "", err
 	}
@@ -129,7 +129,7 @@ func buildMap(root string) (string, error) {
 			if err != nil {
 				return "", err
 			}
-			if err := writeStructureEntries(&builder, entries); err != nil {
+			if err := writeStructureEntries(&builder, entries, format); err != nil {
 				return "", err
 			}
 		}
@@ -142,9 +142,11 @@ func mapHash16(content string) string {
 	return hex.EncodeToString(sum[:])[:16]
 }
 
-func writeStructureEntries(w io.Writer, entries []lang.StructureEntry) error {
+func writeStructureEntries(w io.Writer, entries []lang.StructureEntry, format string) error {
 	for _, entry := range entries {
-		if _, err := fmt.Fprintf(w, "%d-%d: %s\n", entry.StartLine, entry.EndLine, entry.Signature); err != nil {
+		line := fmt.Sprintf("%d-%d: %s", entry.StartLine, entry.EndLine, entry.Signature)
+		line = formatStructureLine(line, format)
+		if _, err := fmt.Fprintf(w, "%s\n", line); err != nil {
 			return err
 		}
 	}

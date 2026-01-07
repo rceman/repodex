@@ -1,18 +1,17 @@
-=== types_packed_no_legend_expanded ===
-313 2 87c834023b63eddc
-13T PHPStructureExtractor
-15-20T openBlock
-22-25T scanResult
-28-139m Structure
-141-159f appendBlockEntry []openBlock
-161-168f hasOpenClass bool
-170-189f stripLeadingModifiers string
-191-202f extractNamespaceName string
-204-212f extractNameAfter string
-214-224f extractIdentifier string
-226-236f trimSignature string
-238-295f scanLine scanResult
-297-313f normalizeSignature string
+=== types_packed_no_legend_expanded_v1 ===
+30-52 type StatusResponse struct Indexed bool IndexedAtUnix int64 FileCount int ChunkCount int TermCount int
+208-266 func scanDottedComposites text string includeStrings bool st *StringScanState []string
+44-48 func DetectContext.Join parts ...string string
+14-17 type scopeProcessor interface SupportsPath(path string) bool EnrichFile(root string path string) (FileScope error)
 
-=== types_packed_no_legend_expanded_v2 ===
+=== compact ===
+30-52 type StatusResponse struct Indexed bool IndexedAtUnix int64 FileCount int ChunkCount int TermCount int
+208-266 func scanDottedComposites text string includeStrings bool st *StringScanState []string
+44-48 func DetectContext.Join parts ...string string
+14-17 type scopeProcessor interface SupportsPath(path string) bool EnrichFile(root string path string) (FileScope error)
 
+=== original ===
+30-52: type StatusResponse struct { Indexed bool; IndexedAtUnix int64; FileCount int; ChunkCount int; TermCount int }
+208-266: func scanDottedComposites(text string, includeStrings bool, st *StringScanState) []string
+44-48: func (c DetectContext) Join(parts ...string) string
+14-17: type scopeProcessor interface { SupportsPath(path string) bool; EnrichFile(root string, path string) (FileScope, error) }

@@ -9,11 +9,11 @@ import (
 
 // Config holds the root configuration for Repodex.
 type Config struct {
-	Scan                 ScanConfig
-	Chunk                ChunkingConfig
-	Token                TokenizationConfig
-	Limits               LimitsConfig
-	DefaultPathInfoLevel int
+	Scan            ScanConfig
+	Chunk           ChunkingConfig
+	Token           TokenizationConfig
+	Limits          LimitsConfig
+	StructureFormat string
 }
 
 // ChunkingConfig configures how files are chunked.
@@ -51,9 +51,9 @@ const IndexVersion = 1
 
 // UserConfig holds user overrides stored on disk.
 type UserConfig struct {
-	Profiles             []string `json:"profiles"`
-	PreviewAllow         []string `json:"preview_allow"`
-	DefaultPathInfoLevel int      `json:"default_path_info_level"`
+	Profiles        []string `json:"profiles"`
+	PreviewAllow    []string `json:"preview_allow"`
+	StructureFormat string   `json:"structure_format"`
 }
 
 // DefaultRuntimeConfig returns a Config populated with defaults.
@@ -79,7 +79,7 @@ func DefaultRuntimeConfig() Config {
 		Limits: LimitsConfig{
 			MaxSnippetBytes: 800,
 		},
-		DefaultPathInfoLevel: 0,
+		StructureFormat: "compact",
 	}
 }
 
@@ -126,12 +126,13 @@ func ApplyOverrides(defaults Config, user UserConfig) (Config, []string, error) 
 	if err != nil {
 		return Config{}, nil, err
 	}
-	if user.DefaultPathInfoLevel < 0 || user.DefaultPathInfoLevel > 3 {
-		return Config{}, nil, fmt.Errorf("default_path_info_level must be between 0 and 3")
+	format, err := sanitizeStructureFormat(user.StructureFormat, defaults.StructureFormat)
+	if err != nil {
+		return Config{}, nil, err
 	}
 	cfg := defaults
 	cfg.Scan.PreviewAllow = allow
-	cfg.DefaultPathInfoLevel = user.DefaultPathInfoLevel
+	cfg.StructureFormat = format
 	return cfg, profiles, nil
 }
 
@@ -188,4 +189,19 @@ func sanitizePreviewAllow(values []string) ([]string, error) {
 		out = append(out, item)
 	}
 	return out, nil
+}
+
+func sanitizeStructureFormat(value string, fallback string) (string, error) {
+	trimmed := strings.TrimSpace(strings.ToLower(value))
+	if trimmed == "" {
+		trimmed = strings.TrimSpace(strings.ToLower(fallback))
+	}
+	switch trimmed {
+	case "":
+		return "compact", nil
+	case "original", "compact":
+		return trimmed, nil
+	default:
+		return "", fmt.Errorf("structure_format must be original or compact")
+	}
 }
