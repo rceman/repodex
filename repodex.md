@@ -111,6 +111,7 @@ Rules:
 - Use single-line reads to confirm details.
 - Output prepends `>etag=<hex> lines=<total>` when `enable_etag_in_headers` is true; otherwise `>lines=<total>`.
 - Treat `lines=<total>` as the maximum valid line number for follow-up reads; do not request ranges beyond that total.
+- Out-of-bounds fallback: if the requested span is <= 200 lines, output `1-<max_line>` instead of an error. If span > 200, output `run `repodex <path>`; range>200`.
 
 ## Symbol (`repodex symbol <path> <line>`)
 Use to fetch the full enclosing symbol (function, method, type, interface) around a specific line with minimal output.

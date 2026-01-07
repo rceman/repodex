@@ -218,12 +218,36 @@ func TestRunFetchRangeOutOfBounds(t *testing.T) {
 		t.Fatalf("write file: %v", err)
 	}
 	req := implicitFetchRequest{Path: path, Start: 3, End: 3}
-	err := runFetchRange(root, req)
-	if err == nil {
-		t.Fatalf("expected error")
+	out, err := captureStdout(t, func() error {
+		return runFetchRange(root, req)
+	})
+	if err != nil {
+		t.Fatalf("run fetch: %v", err)
 	}
-	if err.Error() != "range out of bounds 3-3" {
-		t.Fatalf("unexpected error: %v", err)
+	lines := []string{"first", "second"}
+	formatted := formatRangeLines(lines, 1, 2, false)
+	want := ">lines=2\n" + formatFragment(formatted)
+	if out != want {
+		t.Fatalf("unexpected output: %q", out)
+	}
+}
+
+func TestRunFetchRangeOutOfBoundsLarge(t *testing.T) {
+	root := t.TempDir()
+	path := "sample.txt"
+	content := "first\nsecond\n"
+	if err := os.WriteFile(pathJoin(root, path), []byte(content), 0o644); err != nil {
+		t.Fatalf("write file: %v", err)
+	}
+	req := implicitFetchRequest{Path: path, Start: 1, End: 250}
+	out, err := captureStdout(t, func() error {
+		return runFetchRange(root, req)
+	})
+	if err != nil {
+		t.Fatalf("run fetch: %v", err)
+	}
+	if out != "run `repodex <path>`; range>200\n" {
+		t.Fatalf("unexpected output: %q", out)
 	}
 }
 

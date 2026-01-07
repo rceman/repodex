@@ -116,6 +116,9 @@ func runFetchRange(root string, req implicitFetchRequest) error {
 		return err
 	}
 	if err := validateRange(lines, req.Start, req.End); err != nil {
+		if strings.HasPrefix(err.Error(), "range out of bounds") {
+			return handleRangeOutOfBounds(root, req, lines)
+		}
 		return err
 	}
 	result := fileRangeResult{
@@ -151,4 +154,48 @@ func runFetchRange(root string, req implicitFetchRequest) error {
 		}
 	}
 	return nil
+}
+
+func handleRangeOutOfBounds(root string, req implicitFetchRequest, lines []string) error {
+	span := req.End - req.Start + 1
+	if span <= 200 {
+		if len(lines) == 0 {
+			return fmt.Errorf("range out of bounds %d-%d", req.Start, req.End)
+		}
+		if req.JSONOut {
+			result := fileRangeResult{
+				Path:         req.Path,
+				StartLine:    1,
+				EndLine:      uint32(len(lines)),
+				ReturnedFrom: 1,
+				ReturnedTo:   uint32(len(lines)),
+				Lines:        formatRangeLines(lines, 1, len(lines), true),
+			}
+			enc := json.NewEncoder(os.Stdout)
+			return enc.Encode([]fileRangeResult{result})
+		}
+		formatted := formatRangeLines(lines, 1, len(lines), false)
+		cfg, err := loadRuntimeConfig(root)
+		if err != nil {
+			return err
+		}
+		if cfg.EnableETagInHeaders {
+			etag := computeRangeETag(req.Path, 1, len(lines), formatted)
+			if _, err := fmt.Fprintf(os.Stdout, ">etag=%s lines=%d\n", etag, len(lines)); err != nil {
+				return err
+			}
+		} else {
+			if _, err := fmt.Fprintf(os.Stdout, ">lines=%d\n", len(lines)); err != nil {
+				return err
+			}
+		}
+		for _, line := range formatted {
+			if _, err := fmt.Fprintln(os.Stdout, line); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	_, err := fmt.Fprintln(os.Stdout, "run `repodex <path>`; range>200")
+	return err
 }

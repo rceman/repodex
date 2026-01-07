@@ -16,16 +16,6 @@
 - Improvements:
     - add a guardrail to prefer map ranges for function-scoped reads and avoid large ad-hoc slices
 
-
-# ----
-support for reading out of bounds:
-
-Ran repodex 1-80 internal/config/config_test.go
-└ range out of bounds 1-80
-
-should read 1-<max_line> instead of 1-80 if range is <= 200 lines, else print: run `repodex <path>` range>200
-
-
 # ----
 
 remove : from lines
