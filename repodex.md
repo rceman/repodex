@@ -109,7 +109,7 @@ Rules:
 - Prefer ranges from the map snapshot output.
 - When a symbol range exists in the map snapshot, use it as the bounds and slice only what you need inside it.
 - Use single-line reads to confirm details.
-- Output prepends `>etag=<hex> lines=<total>` on the first line for plain range reads.
+- Output prepends `>etag=<hex> lines=<total>` when `enable_etag_in_headers` is true; otherwise `>lines=<total>`.
 - Treat `lines=<total>` as the maximum valid line number for follow-up reads; do not request ranges beyond that total.
 
 ## Symbol (`repodex symbol <path> <line>`)
@@ -122,7 +122,7 @@ Rules:
 ## Path-first read (`repodex <path> [info|p:<k>|N|-N]`)
 Use when you already know the file path.
 Header (default): `>lines=<T> out=<ranges> [next=p:<k>]` (if `next=` is present, rerun with `p:<k>`).
-Header (`info`): new format `<lines> <hash> <pages>` (lines count, file hash, number of data pages) followed by structure lines when available. Structure lines honor `structure_format` (default `compact`) to reduce token usage.
+Header (`info`): format `<lines> <pages>` by default; when `enable_file_hash_in_headers` is true it becomes `<lines> <hash> <pages>`. Structure lines follow when available and honor `structure_format` (default `compact`) to reduce token usage.
 
 Example of the header followed by structure lines:
 ```

@@ -7,6 +7,9 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/memkit/repodex/internal/config"
+	"github.com/memkit/repodex/internal/store"
 )
 
 func TestParseImplicitFetchArgsSingleLine(t *testing.T) {
@@ -125,6 +128,35 @@ func TestRunFetchRangePlainOutput(t *testing.T) {
 	}
 	lines := []string{"first", "second", "third"}
 	formatted := formatRangeLines(lines, 2, 3, false)
+	want := ">lines=3\n" + formatFragment(formatted)
+	if out != want {
+		t.Fatalf("unexpected output: %q", out)
+	}
+}
+
+func TestRunFetchRangePlainOutputWithETag(t *testing.T) {
+	root := t.TempDir()
+	path := "sample.txt"
+	content := "first\nsecond\nthird\n"
+	if err := os.WriteFile(pathJoin(root, path), []byte(content), 0o644); err != nil {
+		t.Fatalf("write file: %v", err)
+	}
+	userCfg := config.UserConfig{
+		Profiles:            []string{"go"},
+		EnableETagInHeaders: true,
+	}
+	if err := config.SaveUserConfig(store.ConfigPath(root), userCfg); err != nil {
+		t.Fatalf("save config: %v", err)
+	}
+	req := implicitFetchRequest{Path: path, Start: 2, End: 3}
+	out, err := captureStdout(t, func() error {
+		return runFetchRange(root, req)
+	})
+	if err != nil {
+		t.Fatalf("run fetch: %v", err)
+	}
+	lines := []string{"first", "second", "third"}
+	formatted := formatRangeLines(lines, 2, 3, false)
 	want := ">etag=" + computeRangeETag(path, 2, 3, formatted) + " lines=3\n" + formatFragment(formatted)
 	if out != want {
 		t.Fatalf("unexpected output: %q", out)
@@ -150,7 +182,7 @@ func TestRunFetchRangePlainOutputPadding(t *testing.T) {
 		t.Fatalf("run fetch: %v", err)
 	}
 	formatted := formatRangeLines(lines, 2, 12, false)
-	want := ">etag=" + computeRangeETag(path, 2, 12, formatted) + " lines=12\n" + formatFragment(formatted)
+	want := ">lines=12\n" + formatFragment(formatted)
 	if out != want {
 		t.Fatalf("unexpected output: %q", out)
 	}
@@ -172,7 +204,7 @@ func TestRunFetchRangePlainOutputSingleLine(t *testing.T) {
 	}
 	lines := []string{"first", "second", "third"}
 	formatted := formatRangeLines(lines, 2, 2, false)
-	want := ">etag=" + computeRangeETag(path, 2, 2, formatted) + " lines=3\n" + formatFragment(formatted)
+	want := ">lines=3\n" + formatFragment(formatted)
 	if out != want {
 		t.Fatalf("unexpected output: %q", out)
 	}

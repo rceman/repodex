@@ -30,6 +30,9 @@ func TestApplyOverridesReturnsDefaults(t *testing.T) {
 	if cfg.Chunk.OverlapLines != defaults.Chunk.OverlapLines {
 		t.Fatalf("expected defaults to be preserved")
 	}
+	if cfg.EnableFileHashInHeaders || cfg.EnableETagInHeaders {
+		t.Fatalf("expected header defaults to be false")
+	}
 }
 
 func TestApplyOverridesStructureFormatDefault(t *testing.T) {
@@ -66,5 +69,20 @@ func TestApplyOverridesStructureFormatInvalid(t *testing.T) {
 	}
 	if _, _, err := ApplyOverrides(DefaultRuntimeConfig(), userCfg); err == nil {
 		t.Fatalf("expected structure_format error")
+	}
+}
+
+func TestApplyOverridesHeaderFlags(t *testing.T) {
+	userCfg := UserConfig{
+		Profiles:                []string{"ts_js"},
+		EnableFileHashInHeaders: true,
+		EnableETagInHeaders:     true,
+	}
+	cfg, _, err := ApplyOverrides(DefaultRuntimeConfig(), userCfg)
+	if err != nil {
+		t.Fatalf("apply overrides: %v", err)
+	}
+	if !cfg.EnableFileHashInHeaders || !cfg.EnableETagInHeaders {
+		t.Fatalf("expected header flags to be true")
 	}
 }

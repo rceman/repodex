@@ -258,8 +258,7 @@ func TestRunReadPathModeInfoHeader(t *testing.T) {
 	if err != nil {
 		t.Fatalf("run read path: %v", err)
 	}
-	hashHex := fileHashHexTest(t, root, path)
-	want := fmt.Sprintf("211 %s 2\n", hashHex)
+	want := "211 2\n"
 	if out != want {
 		t.Fatalf("unexpected output: %q", out)
 	}
@@ -283,7 +282,8 @@ func TestRunReadPathModeInfoStructure(t *testing.T) {
 		t.Fatalf("write file: %v", err)
 	}
 	userCfg := config.UserConfig{
-		Profiles: []string{"go"},
+		Profiles:                []string{"go"},
+		EnableFileHashInHeaders: true,
 	}
 	if err := config.SaveUserConfig(store.ConfigPath(root), userCfg); err != nil {
 		t.Fatalf("save config: %v", err)

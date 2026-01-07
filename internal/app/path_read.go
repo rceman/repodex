@@ -9,11 +9,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/memkit/repodex/internal/config"
 	"github.com/memkit/repodex/internal/fetch"
 	"github.com/memkit/repodex/internal/hash"
 	"github.com/memkit/repodex/internal/lang"
-	"github.com/memkit/repodex/internal/store"
 )
 
 type readPathMode int
@@ -159,14 +157,7 @@ func parseReadPathArgsWithRoot(root string, args []string) (readPathRequest, boo
 }
 
 func loadDefaultStructureFormat(root string) (string, error) {
-	userCfg, _, err := config.LoadUserConfig(store.ConfigPath(root))
-	if err != nil {
-		if os.IsNotExist(err) {
-			return config.DefaultRuntimeConfig().StructureFormat, nil
-		}
-		return "", err
-	}
-	cfg, _, err := config.ApplyOverrides(config.DefaultRuntimeConfig(), userCfg)
+	cfg, err := loadRuntimeConfig(root)
 	if err != nil {
 		return "", err
 	}
@@ -204,6 +195,10 @@ func runReadPathMode(root string, req readPathRequest) error {
 	if err != nil {
 		return err
 	}
+	cfg, err := loadRuntimeConfig(root)
+	if err != nil {
+		return err
+	}
 	var infoEntries []lang.StructureEntry
 	if req.Mode == readPathInfo {
 		infoEntries, err = structureEntries(root, req.Path)
@@ -221,7 +216,8 @@ func runReadPathMode(root string, req readPathRequest) error {
 			if err != nil {
 				return err
 			}
-			_, err = fmt.Fprintf(os.Stdout, "0 %s 0\n", hashHex)
+			header := formatInfoHeader(0, 0, hashHex, cfg.EnableFileHashInHeaders)
+			_, err = fmt.Fprintln(os.Stdout, header)
 			return err
 		}
 		_, err = fmt.Fprintln(os.Stdout, ">lines=0")
@@ -236,7 +232,7 @@ func runReadPathMode(root string, req readPathRequest) error {
 			return err
 		}
 		pages := previewTotalPages(total, req.Head, req.Tail)
-		header = fmt.Sprintf("%d %s %d", total, hashHex, pages)
+		header = formatInfoHeader(total, pages, hashHex, cfg.EnableFileHashInHeaders)
 	}
 	if _, err := fmt.Fprintln(os.Stdout, header); err != nil {
 		return err
@@ -344,6 +340,13 @@ func fileHashHex(path string) (string, error) {
 		return "", err
 	}
 	return fmt.Sprintf("%016x", sum), nil
+}
+
+func formatInfoHeader(total int, pages int, hashHex string, includeHash bool) string {
+	if includeHash {
+		return fmt.Sprintf("%d %s %d", total, hashHex, pages)
+	}
+	return fmt.Sprintf("%d %d", total, pages)
 }
 
 func previewTotalPages(total int, head int, tail int) int {

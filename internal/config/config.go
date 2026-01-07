@@ -9,11 +9,13 @@ import (
 
 // Config holds the root configuration for Repodex.
 type Config struct {
-	Scan            ScanConfig
-	Chunk           ChunkingConfig
-	Token           TokenizationConfig
-	Limits          LimitsConfig
-	StructureFormat string
+	Scan                    ScanConfig
+	Chunk                   ChunkingConfig
+	Token                   TokenizationConfig
+	Limits                  LimitsConfig
+	StructureFormat         string
+	EnableFileHashInHeaders bool
+	EnableETagInHeaders     bool
 }
 
 // ChunkingConfig configures how files are chunked.
@@ -51,9 +53,11 @@ const IndexVersion = 1
 
 // UserConfig holds user overrides stored on disk.
 type UserConfig struct {
-	Profiles        []string `json:"profiles"`
-	PreviewAllow    []string `json:"preview_allow"`
-	StructureFormat string   `json:"structure_format"`
+	Profiles                []string `json:"profiles"`
+	PreviewAllow            []string `json:"preview_allow"`
+	StructureFormat         string   `json:"structure_format"`
+	EnableFileHashInHeaders bool     `json:"enable_file_hash_in_headers"`
+	EnableETagInHeaders     bool     `json:"enable_etag_in_headers"`
 }
 
 // DefaultRuntimeConfig returns a Config populated with defaults.
@@ -79,7 +83,9 @@ func DefaultRuntimeConfig() Config {
 		Limits: LimitsConfig{
 			MaxSnippetBytes: 800,
 		},
-		StructureFormat: "compact",
+		StructureFormat:         "compact",
+		EnableFileHashInHeaders: false,
+		EnableETagInHeaders:     false,
 	}
 }
 
@@ -133,6 +139,8 @@ func ApplyOverrides(defaults Config, user UserConfig) (Config, []string, error) 
 	cfg := defaults
 	cfg.Scan.PreviewAllow = allow
 	cfg.StructureFormat = format
+	cfg.EnableFileHashInHeaders = user.EnableFileHashInHeaders
+	cfg.EnableETagInHeaders = user.EnableETagInHeaders
 	return cfg, profiles, nil
 }
 

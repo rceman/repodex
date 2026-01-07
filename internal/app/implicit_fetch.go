@@ -131,9 +131,19 @@ func runFetchRange(root string, req implicitFetchRequest) error {
 		enc := json.NewEncoder(os.Stdout)
 		return enc.Encode([]fileRangeResult{result})
 	}
-	etag := computeRangeETag(req.Path, req.Start, req.End, result.Lines)
-	if _, err := fmt.Fprintf(os.Stdout, ">etag=%s lines=%d\n", etag, len(lines)); err != nil {
+	cfg, err := loadRuntimeConfig(root)
+	if err != nil {
 		return err
+	}
+	if cfg.EnableETagInHeaders {
+		etag := computeRangeETag(req.Path, req.Start, req.End, result.Lines)
+		if _, err := fmt.Fprintf(os.Stdout, ">etag=%s lines=%d\n", etag, len(lines)); err != nil {
+			return err
+		}
+	} else {
+		if _, err := fmt.Fprintf(os.Stdout, ">lines=%d\n", len(lines)); err != nil {
+			return err
+		}
 	}
 	for _, line := range result.Lines {
 		if _, err := fmt.Fprintln(os.Stdout, line); err != nil {

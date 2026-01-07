@@ -95,10 +95,10 @@ func TestRunMapSnapshotSyncDiffAndAdvance(t *testing.T) {
 	expectedDiff := "" +
 		"@@ -internal/app/app.go\n" +
 		"- 6-7: func B()\n" +
-		"- lines=7\n" +
+		"- lines=16\n" +
+		"+ 18-19: func B()\n" +
 		"+ 6-7: func C()\n" +
-		"+ 9-10: func B()\n" +
-		"+ lines=10\n"
+		"+ lines=19\n"
 	if diffOut != expectedDiff {
 		t.Fatalf("unexpected diff:\n%s", diffOut)
 	}
@@ -133,6 +133,41 @@ func TestRunMapSnapshotSyncMissingSnapshot(t *testing.T) {
 	}
 	if string(data) != expectedSnapshotMapOutput() {
 		t.Fatalf("unexpected snapshot contents:\n%s", string(data))
+	}
+}
+
+func TestRunMapSnapshotSyncBrokenSyncGuard(t *testing.T) {
+	root := t.TempDir()
+	writeMapFixtureFiles(t, root)
+	writeMapIndex(t, root)
+
+	snapshot := "" +
+		"-internal/app/app.go:20\n" +
+		"1-2: func A()\n" +
+		"3-4: func B()\n" +
+		"5-6: func C()\n" +
+		"7-8: func D()\n" +
+		"9-10: func E()\n" +
+		"11-12: func F()\n" +
+		"13-14: func G()\n" +
+		"15-16: func H()\n" +
+		"17-18: func I()\n" +
+		"19-20: func J()\n"
+	if err := os.MkdirAll(store.Dir(root), 0o755); err != nil {
+		t.Fatalf("mkdir store: %v", err)
+	}
+	if err := os.WriteFile(store.MapSnapshotPath(root), []byte(snapshot), 0o644); err != nil {
+		t.Fatalf("write snapshot: %v", err)
+	}
+
+	out, err := captureStdout(t, func() error {
+		return runMapSnapshotSync(root, "original")
+	})
+	if err != nil {
+		t.Fatalf("run map snapshot sync: %v", err)
+	}
+	if out != "run `repodex map` ; broken sync\n" {
+		t.Fatalf("unexpected output:\n%s", out)
 	}
 }
 
@@ -243,30 +278,45 @@ func writeSnapshotRepo(t *testing.T, root string, lines []string) {
 }
 
 func snapshotInitialLines() []string {
-	lines := make([]string, 8)
+	lines := make([]string, 20)
 	lines[0] = "package app"
 	lines[2] = "func A() {"
 	lines[3] = "}"
 	lines[5] = "func B() {"
 	lines[6] = "}"
+	lines[8] = "func D() {"
+	lines[9] = "}"
+	lines[11] = "func E() {"
+	lines[12] = "}"
+	lines[14] = "func F() {"
+	lines[15] = "}"
 	return lines
 }
 
 func snapshotUpdatedLines() []string {
-	lines := make([]string, 10)
+	lines := make([]string, 20)
 	lines[0] = "package app"
 	lines[2] = "func A() {"
 	lines[3] = "}"
 	lines[5] = "func C() {"
 	lines[6] = "}"
-	lines[8] = "func B() {"
+	lines[8] = "func D() {"
 	lines[9] = "}"
+	lines[11] = "func E() {"
+	lines[12] = "}"
+	lines[14] = "func F() {"
+	lines[15] = "}"
+	lines[17] = "func B() {"
+	lines[18] = "}"
 	return lines
 }
 
 func expectedSnapshotMapOutput() string {
 	return "" +
-		"-internal/app/app.go:7\n" +
+		"-internal/app/app.go:16\n" +
 		"3-4: func A()\n" +
-		"6-7: func B()\n"
+		"6-7: func B()\n" +
+		"9-10: func D()\n" +
+		"12-13: func E()\n" +
+		"15-16: func F()\n"
 }

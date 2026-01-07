@@ -73,6 +73,10 @@ func runMapSnapshotSync(root string, format string) error {
 	if diff == "" {
 		return nil
 	}
+	if countNonEmptyLines(diff) > countNonEmptyLines(content) {
+		_, err := fmt.Fprintln(os.Stdout, "run `repodex map` ; broken sync")
+		return err
+	}
 	if _, err := io.WriteString(os.Stdout, diff); err != nil {
 		return err
 	}
@@ -140,6 +144,17 @@ func buildMap(root string, format string) (string, error) {
 func mapHash16(content string) string {
 	sum := sha256.Sum256([]byte(content))
 	return hex.EncodeToString(sum[:])[:16]
+}
+
+func countNonEmptyLines(text string) int {
+	count := 0
+	for _, line := range strings.Split(text, "\n") {
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		count++
+	}
+	return count
 }
 
 func writeStructureEntries(w io.Writer, entries []lang.StructureEntry, format string) error {
