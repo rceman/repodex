@@ -17,7 +17,10 @@ func TestGoDetectEarlyStop(t *testing.T) {
 	}
 
 	poisonDir := filepath.Join(root, "z", "poison")
-	if err := os.MkdirAll(poisonDir, 0o000); err != nil {
+	if err := os.MkdirAll(filepath.Dir(poisonDir), 0o755); err != nil {
+		t.Fatalf("mkdir poison parent: %v", err)
+	}
+	if err := os.Mkdir(poisonDir, 0o000); err != nil {
 		t.Fatalf("mkdir poison: %v", err)
 	}
 	t.Cleanup(func() {
