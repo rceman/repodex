@@ -132,7 +132,7 @@ func runFetchRange(root string, req implicitFetchRequest) error {
 		return enc.Encode([]fileRangeResult{result})
 	}
 	etag := computeRangeETag(req.Path, req.Start, req.End, result.Lines)
-	if _, err := fmt.Fprintf(os.Stdout, ">etag=%s\n", etag); err != nil {
+	if _, err := fmt.Fprintf(os.Stdout, ">etag=%s lines=%d\n", etag, len(lines)); err != nil {
 		return err
 	}
 	for _, line := range result.Lines {

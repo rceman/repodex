@@ -126,16 +126,27 @@ Rules:
 - Prefer ranges from the map snapshot output.
 - When a symbol range exists in the map snapshot, use it as the bounds and slice only what you need inside it.
 - Use single-line reads to confirm details.
-- Output prepends `>etag=<hex>` on the first line for plain range reads.
+- Output prepends `>etag=<hex> lines=<total>` on the first line for plain range reads.
 
-## Path-first read (`repodex <path> [info|p:<k>|N|-N]`)
+## Path-first read (`repodex <path> [info|info:N|p:<k>|N|-N]`)
 Use when you already know the file path.
 Header (default): `>lines=<T> out=<ranges> [next=p:<k>]` (if `next=` is present, rerun with `p:<k>`).
 Header (`info`): `>lines=<T> pages=<N> hash=<hex>` with no content output.
+Header (`info:N`): same header, plus structure lines (see levels below).
+
+`info:N` levels:
+- `info:0` (same as `info`): header only
+- `info:1`: `start-end: <kind> <name>`
+- `info:2`: `start-end: <kind> <name> <returns>` (omit `<returns>` when empty)
+- `info:3`: `start-end: <kind> <name><sig> <returns>` (signature + returns, similar to map)
+
+Default level:
+- `.repodex.json` supports `default_path_info_level` (0-3). When set, `repodex <path> info` uses that level.
 
 Examples:
 - `repodex task.md` (same as `p:1`)
 - `repodex task.md info`
+- `repodex task.md info:2`
 - `repodex task.md p:2`
 - `repodex task.md 50` (head-only)
 - `repodex task.md -50` (tail-only)

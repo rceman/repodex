@@ -14,20 +14,34 @@ import (
 )
 
 func runStructure(root, path string) error {
-	fullPath, err := fetch.ResolvePath(root, path)
+	entries, err := structureEntries(root, path)
 	if err != nil {
 		return err
+	}
+
+	for _, entry := range entries {
+		if _, err := fmt.Fprintf(os.Stdout, "%d-%d: %s\n", entry.StartLine, entry.EndLine, entry.Signature); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func structureEntries(root, path string) ([]lang.StructureEntry, error) {
+	fullPath, err := fetch.ResolvePath(root, path)
+	if err != nil {
+		return nil, err
 	}
 	allow, err := loadPreviewAllow(root)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if isVendorPath(path) && !allow.PreviewAllowed(path) {
-		return fmt.Errorf("structure: vendor path not allowed: %s", path)
+		return nil, fmt.Errorf("structure: vendor path not allowed: %s", path)
 	}
 	src, err := os.ReadFile(fullPath)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	ext := strings.ToLower(filepath.Ext(path))
@@ -38,10 +52,10 @@ func runStructure(root, path string) error {
 	case ".php":
 		entries, err = php.PHPStructureExtractor{}.Structure(path, src)
 	default:
-		return fmt.Errorf("structure: unsupported file type: %s", path)
+		return nil, fmt.Errorf("structure: unsupported file type: %s", path)
 	}
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	sort.Slice(entries, func(i, j int) bool {
@@ -53,11 +67,5 @@ func runStructure(root, path string) error {
 		}
 		return entries[i].Signature < entries[j].Signature
 	})
-
-	for _, entry := range entries {
-		if _, err := fmt.Fprintf(os.Stdout, "%d-%d: %s\n", entry.StartLine, entry.EndLine, entry.Signature); err != nil {
-			return err
-		}
-	}
-	return nil
+	return entries, nil
 }

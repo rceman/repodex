@@ -9,10 +9,11 @@ import (
 
 // Config holds the root configuration for Repodex.
 type Config struct {
-	Scan   ScanConfig
-	Chunk  ChunkingConfig
-	Token  TokenizationConfig
-	Limits LimitsConfig
+	Scan                 ScanConfig
+	Chunk                ChunkingConfig
+	Token                TokenizationConfig
+	Limits               LimitsConfig
+	DefaultPathInfoLevel int
 }
 
 // ChunkingConfig configures how files are chunked.
@@ -50,8 +51,9 @@ const IndexVersion = 1
 
 // UserConfig holds user overrides stored on disk.
 type UserConfig struct {
-	Profiles     []string `json:"profiles"`
-	PreviewAllow []string `json:"preview_allow"`
+	Profiles             []string `json:"profiles"`
+	PreviewAllow         []string `json:"preview_allow"`
+	DefaultPathInfoLevel int      `json:"default_path_info_level"`
 }
 
 // DefaultRuntimeConfig returns a Config populated with defaults.
@@ -77,6 +79,7 @@ func DefaultRuntimeConfig() Config {
 		Limits: LimitsConfig{
 			MaxSnippetBytes: 800,
 		},
+		DefaultPathInfoLevel: 0,
 	}
 }
 
@@ -123,8 +126,12 @@ func ApplyOverrides(defaults Config, user UserConfig) (Config, []string, error) 
 	if err != nil {
 		return Config{}, nil, err
 	}
+	if user.DefaultPathInfoLevel < 0 || user.DefaultPathInfoLevel > 3 {
+		return Config{}, nil, fmt.Errorf("default_path_info_level must be between 0 and 3")
+	}
 	cfg := defaults
 	cfg.Scan.PreviewAllow = allow
+	cfg.DefaultPathInfoLevel = user.DefaultPathInfoLevel
 	return cfg, profiles, nil
 }
 

@@ -6,7 +6,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/memkit/repodex/internal/config"
 	"github.com/memkit/repodex/internal/hash"
+	"github.com/memkit/repodex/internal/store"
 )
 
 func TestRunReadPathModePreviewDefault(t *testing.T) {
@@ -260,6 +262,170 @@ func TestRunReadPathModeInfoHeader(t *testing.T) {
 	want := fmt.Sprintf(">lines=211 pages=2 hash=%s\n", hashHex)
 	if out != want {
 		t.Fatalf("unexpected output: %q", out)
+	}
+}
+
+func TestRunReadPathModeInfoDefaultLevel(t *testing.T) {
+	root := t.TempDir()
+	path := "sample.go"
+	content := strings.Join([]string{
+		"package sample",
+		"",
+		"func Bar() error {",
+		"\treturn nil",
+		"}",
+	}, "\n")
+	if err := os.WriteFile(pathJoin(root, path), []byte(content), 0o644); err != nil {
+		t.Fatalf("write file: %v", err)
+	}
+	userCfg := config.UserConfig{
+		Profiles:             []string{"go"},
+		DefaultPathInfoLevel: 2,
+	}
+	if err := config.SaveUserConfig(store.ConfigPath(root), userCfg); err != nil {
+		t.Fatalf("save config: %v", err)
+	}
+	hashHex := fileHashHexTest(t, root, path)
+
+	req, handled, err := parseReadPathArgsWithRoot(root, []string{path, "info"})
+	if err != nil {
+		t.Fatalf("parse read args: %v", err)
+	}
+	if !handled {
+		t.Fatalf("expected path read args to be handled")
+	}
+	if req.Mode != readPathInfo {
+		t.Fatalf("expected info mode")
+	}
+	out, err := captureStdout(t, func() error {
+		return runReadPathMode(root, req)
+	})
+	if err != nil {
+		t.Fatalf("run read path: %v", err)
+	}
+	want := fmt.Sprintf(">lines=5 pages=1 hash=%s\n3-5: func Bar error\n", hashHex)
+	if out != want {
+		t.Fatalf("unexpected output: %q", out)
+	}
+}
+
+func TestRunReadPathModeInfoLevels(t *testing.T) {
+	root := t.TempDir()
+	path := "sample.go"
+	content := strings.Join([]string{
+		"package sample",
+		"",
+		"type Foo struct {",
+		"\tA int",
+		"}",
+		"",
+		"func Bar(x int) error {",
+		"\treturn nil",
+		"}",
+	}, "\n")
+	if err := os.WriteFile(pathJoin(root, path), []byte(content), 0o644); err != nil {
+		t.Fatalf("write file: %v", err)
+	}
+	hashHex := fileHashHexTest(t, root, path)
+
+	cases := []struct {
+		level string
+		want  string
+	}{
+		{
+			level: "info:1",
+			want:  fmt.Sprintf(">lines=9 pages=1 hash=%s\n3-5: type Foo\n7-9: func Bar\n", hashHex),
+		},
+		{
+			level: "info:2",
+			want:  fmt.Sprintf(">lines=9 pages=1 hash=%s\n3-5: type Foo\n7-9: func Bar error\n", hashHex),
+		},
+		{
+			level: "info:3",
+			want:  fmt.Sprintf(">lines=9 pages=1 hash=%s\n3-5: type Foo struct { A int }\n7-9: func Bar(x int) error\n", hashHex),
+		},
+	}
+	for _, tc := range cases {
+		req, handled, err := parseReadPathArgsWithRoot(root, []string{path, tc.level})
+		if err != nil {
+			t.Fatalf("parse read args: %v", err)
+		}
+		if !handled {
+			t.Fatalf("expected path read args to be handled")
+		}
+		if req.Mode != readPathInfo {
+			t.Fatalf("expected info mode")
+		}
+		out, err := captureStdout(t, func() error {
+			return runReadPathMode(root, req)
+		})
+		if err != nil {
+			t.Fatalf("run read path: %v", err)
+		}
+		if out != tc.want {
+			t.Fatalf("unexpected output: %q", out)
+		}
+	}
+}
+
+func TestRunReadPathModeInfoLevelsPHP(t *testing.T) {
+	root := t.TempDir()
+	path := "sample.php"
+	content := strings.Join([]string{
+		"<?php",
+		"",
+		"class Foo {",
+		"\tpublic function DoIt(int $x): string {",
+		"\t\treturn \"x\";",
+		"\t}",
+		"}",
+		"",
+		"function bar(): int {",
+		"\treturn 1;",
+		"}",
+	}, "\n")
+	if err := os.WriteFile(pathJoin(root, path), []byte(content), 0o644); err != nil {
+		t.Fatalf("write file: %v", err)
+	}
+	hashHex := fileHashHexTest(t, root, path)
+
+	cases := []struct {
+		level string
+		want  string
+	}{
+		{
+			level: "info:1",
+			want:  fmt.Sprintf(">lines=11 pages=1 hash=%s\n3-7: class Foo\n4-6: method DoIt\n9-11: func bar\n", hashHex),
+		},
+		{
+			level: "info:2",
+			want:  fmt.Sprintf(">lines=11 pages=1 hash=%s\n3-7: class Foo\n4-6: method DoIt : string\n9-11: func bar : int\n", hashHex),
+		},
+		{
+			level: "info:3",
+			want:  fmt.Sprintf(">lines=11 pages=1 hash=%s\n3-7: class Foo\n4-6: method DoIt(int $x) : string\n9-11: func bar() : int\n", hashHex),
+		},
+	}
+	for _, tc := range cases {
+		req, handled, err := parseReadPathArgsWithRoot(root, []string{path, tc.level})
+		if err != nil {
+			t.Fatalf("parse read args: %v", err)
+		}
+		if !handled {
+			t.Fatalf("expected path read args to be handled")
+		}
+		if req.Mode != readPathInfo {
+			t.Fatalf("expected info mode")
+		}
+		out, err := captureStdout(t, func() error {
+			return runReadPathMode(root, req)
+		})
+		if err != nil {
+			t.Fatalf("run read path: %v", err)
+		}
+		if out != tc.want {
+			t.Fatalf("unexpected output: %q", out)
+		}
 	}
 }
 

@@ -9,8 +9,11 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/memkit/repodex/internal/config"
 	"github.com/memkit/repodex/internal/fetch"
 	"github.com/memkit/repodex/internal/hash"
+	"github.com/memkit/repodex/internal/lang"
+	"github.com/memkit/repodex/internal/store"
 )
 
 type readPathMode int
@@ -23,12 +26,13 @@ const (
 )
 
 type readPathRequest struct {
-	Path    string
-	Mode    readPathMode
-	Head    int
-	Tail    int
-	Page    int
-	PageSet bool
+	Path      string
+	Mode      readPathMode
+	Head      int
+	Tail      int
+	Page      int
+	PageSet   bool
+	InfoLevel int
 }
 
 func parseReadPathArgs(args []string) (readPathRequest, bool, error) {
@@ -86,8 +90,19 @@ func parseReadPathArgsWithRoot(root string, args []string) (readPathRequest, boo
 	tailArgs := args[1:]
 	if len(tailArgs) == 1 {
 		token := tailArgs[0]
-		if token == "info" {
+		if token == "info" || strings.HasPrefix(token, "info:") {
+			level, err := parseInfoLevel(token)
+			if err != nil {
+				return readPathRequest{}, true, err
+			}
+			if level == 0 && token == "info" {
+				level, err = loadDefaultPathInfoLevel(root)
+				if err != nil {
+					return readPathRequest{}, true, err
+				}
+			}
 			req.Mode = readPathInfo
+			req.InfoLevel = level
 			return req, true, nil
 		}
 		if strings.HasPrefix(token, "p:") {
@@ -135,12 +150,48 @@ func parseReadPathArgsWithRoot(root string, args []string) (readPathRequest, boo
 			req.PageSet = true
 			continue
 		}
+		if token == "info" || strings.HasPrefix(token, "info:") {
+			return readPathRequest{}, true, fmt.Errorf("unexpected argument %s", token)
+		}
 		return readPathRequest{}, true, fmt.Errorf("unexpected argument %s", token)
 	}
 	if !req.PageSet {
 		return readPathRequest{}, true, fmt.Errorf("unexpected argument %s", tailArgs[0])
 	}
 	return req, true, nil
+}
+
+func parseInfoLevel(token string) (int, error) {
+	if token == "info" {
+		return 0, nil
+	}
+	if !strings.HasPrefix(token, "info:") {
+		return 0, fmt.Errorf("invalid info level %s", token)
+	}
+	raw := strings.TrimPrefix(token, "info:")
+	level, err := parseNonNegativeInt(raw)
+	if err != nil {
+		return 0, fmt.Errorf("invalid info level %s", token)
+	}
+	if level > 3 {
+		return 0, fmt.Errorf("invalid info level %s", token)
+	}
+	return level, nil
+}
+
+func loadDefaultPathInfoLevel(root string) (int, error) {
+	userCfg, _, err := config.LoadUserConfig(store.ConfigPath(root))
+	if err != nil {
+		if os.IsNotExist(err) {
+			return 0, nil
+		}
+		return 0, err
+	}
+	cfg, _, err := config.ApplyOverrides(config.DefaultRuntimeConfig(), userCfg)
+	if err != nil {
+		return 0, err
+	}
+	return cfg.DefaultPathInfoLevel, nil
 }
 
 func parsePositiveInt(raw string) (int, error) {
@@ -174,6 +225,13 @@ func runReadPathMode(root string, req readPathRequest) error {
 	if err != nil {
 		return err
 	}
+	var infoEntries []lang.StructureEntry
+	if req.Mode == readPathInfo && req.InfoLevel > 0 {
+		infoEntries, err = structureEntries(root, req.Path)
+		if err != nil {
+			return err
+		}
+	}
 	if total == 0 {
 		if req.Mode == readPathInfo {
 			hashHex, err := fileHashHex(fullPath)
@@ -199,6 +257,18 @@ func runReadPathMode(root string, req readPathRequest) error {
 	}
 	if _, err := fmt.Fprintln(os.Stdout, header); err != nil {
 		return err
+	}
+	if req.Mode == readPathInfo && req.InfoLevel > 0 {
+		for _, entry := range infoEntries {
+			line := formatInfoStructure(entry, req.InfoLevel)
+			if line == "" {
+				continue
+			}
+			if _, err := fmt.Fprintln(os.Stdout, line); err != nil {
+				return err
+			}
+		}
+		return nil
 	}
 
 	switch req.Mode {
@@ -278,6 +348,74 @@ func runReadPathMode(root string, req readPathRequest) error {
 	default:
 		return nil
 	}
+}
+
+func formatInfoStructure(entry lang.StructureEntry, level int) string {
+	if level <= 0 {
+		return ""
+	}
+	kind := strings.TrimSpace(entry.Kind)
+	name := strings.TrimSpace(entry.Name)
+	if kind == "" || name == "" {
+		return ""
+	}
+	base := fmt.Sprintf("%s %s", kind, name)
+	if level == 1 {
+		return fmt.Sprintf("%d-%d: %s", entry.StartLine, entry.EndLine, base)
+	}
+	sig, returns := splitSignature(entry)
+	if level == 2 {
+		if returns == "" {
+			return fmt.Sprintf("%d-%d: %s", entry.StartLine, entry.EndLine, base)
+		}
+		return fmt.Sprintf("%d-%d: %s %s", entry.StartLine, entry.EndLine, base, returns)
+	}
+	if sig != "" {
+		if strings.HasPrefix(sig, "(") {
+			base += sig
+		} else {
+			base += " " + sig
+		}
+	}
+	if returns != "" {
+		base += " " + returns
+	}
+	return fmt.Sprintf("%d-%d: %s", entry.StartLine, entry.EndLine, base)
+}
+
+func splitSignature(entry lang.StructureEntry) (string, string) {
+	raw := strings.TrimSpace(entry.Signature)
+	if raw == "" {
+		return "", ""
+	}
+	kindLower := strings.ToLower(strings.TrimSpace(entry.Kind))
+	name := entry.Name
+	lower := strings.ToLower(raw)
+	if kindLower == "type" && strings.HasPrefix(lower, "type ") {
+		rest := strings.TrimSpace(raw[len("type "):])
+		if strings.HasPrefix(rest, name) {
+			rest = strings.TrimSpace(rest[len(name):])
+		}
+		return rest, ""
+	}
+
+	nameIdx := strings.Index(raw, name)
+	if nameIdx == -1 {
+		return strings.TrimSpace(raw), ""
+	}
+	afterName := strings.TrimSpace(raw[nameIdx+len(name):])
+	openIdx := strings.Index(afterName, "(")
+	if openIdx == -1 {
+		return strings.TrimSpace(afterName), ""
+	}
+	sig := strings.TrimSpace(afterName[openIdx:])
+	closeIdx := strings.LastIndex(sig, ")")
+	if closeIdx == -1 {
+		return sig, ""
+	}
+	returns := strings.TrimSpace(sig[closeIdx+1:])
+	sig = strings.TrimSpace(sig[:closeIdx+1])
+	return sig, returns
 }
 
 func fileHashHex(path string) (string, error) {

@@ -125,7 +125,7 @@ func TestRunFetchRangePlainOutput(t *testing.T) {
 	}
 	lines := []string{"first", "second", "third"}
 	formatted := formatRangeLines(lines, 2, 3, false)
-	want := ">etag=" + computeRangeETag(path, 2, 3, formatted) + "\n" + formatFragment(formatted)
+	want := ">etag=" + computeRangeETag(path, 2, 3, formatted) + " lines=3\n" + formatFragment(formatted)
 	if out != want {
 		t.Fatalf("unexpected output: %q", out)
 	}
@@ -150,7 +150,7 @@ func TestRunFetchRangePlainOutputPadding(t *testing.T) {
 		t.Fatalf("run fetch: %v", err)
 	}
 	formatted := formatRangeLines(lines, 2, 12, false)
-	want := ">etag=" + computeRangeETag(path, 2, 12, formatted) + "\n" + formatFragment(formatted)
+	want := ">etag=" + computeRangeETag(path, 2, 12, formatted) + " lines=12\n" + formatFragment(formatted)
 	if out != want {
 		t.Fatalf("unexpected output: %q", out)
 	}
@@ -172,7 +172,7 @@ func TestRunFetchRangePlainOutputSingleLine(t *testing.T) {
 	}
 	lines := []string{"first", "second", "third"}
 	formatted := formatRangeLines(lines, 2, 2, false)
-	want := ">etag=" + computeRangeETag(path, 2, 2, formatted) + "\n" + formatFragment(formatted)
+	want := ">etag=" + computeRangeETag(path, 2, 2, formatted) + " lines=3\n" + formatFragment(formatted)
 	if out != want {
 		t.Fatalf("unexpected output: %q", out)
 	}
