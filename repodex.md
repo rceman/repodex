@@ -11,8 +11,8 @@ Repodex is the primary navigation tool for agents in this repo. Prefer it over a
    * Use the hit line number to fetch the full enclosing symbol with minimal output.
    * If it prints `line no symbol`, fall back to map snapshot ranges or `repodex <path> info`.
 4. Read: `repodex <line_or_range> <path>`
-   * The first output line is canonical and contains: `>etag=<...> lines=<total>`.
-   * Treat `lines=<total>` as the maximum valid line number for follow-up reads; do not request ranges beyond that total.
+   * The first output line is canonical and contains: `>etag=<...> lines<total>`.
+   * Treat `lines<total>` as the maximum valid line number for follow-up reads; do not request ranges beyond that total.
 5. Map output: `repodex map`, `repodex map snapshot`, and `repodex map snapshot sync` now print file headers as `-<path>:<lines>`; treat `<lines>` as the authoritative max line for that file when forming ranges.
 6. Read reuse gate prep:
    * If you plan to reuse the fragment later, store:
@@ -109,8 +109,8 @@ Rules:
 - Prefer ranges from the map snapshot output.
 - When a symbol range exists in the map snapshot, use it as the bounds and slice only what you need inside it.
 - Use single-line reads to confirm details.
-- Output prepends `>etag=<hex> lines=<total>` when `enable_etag_in_headers` is true; otherwise `>lines=<total>`.
-- Treat `lines=<total>` as the maximum valid line number for follow-up reads; do not request ranges beyond that total.
+- Output prepends `>etag=<hex> lines<total>` when `enable_etag_in_headers` is true; otherwise `lines<total>`.
+- Treat `lines<total>` as the maximum valid line number for follow-up reads; do not request ranges beyond that total.
 - Out-of-bounds fallback: if the requested span is <= 200 lines, output `1-<max_line>` instead of an error. If span > 200, output `run `repodex <path>`; range>200`.
 
 ## Symbol (`repodex symbol <path> <line>`)
@@ -122,12 +122,12 @@ Rules:
 
 ## Path-first read (`repodex <path> [info|p:<k>|N|-N]`)
 Use when you already know the file path.
-Header (default): `>lines=<T> out=<ranges> [next=p:<k>]` (if `next=` is present, rerun with `p:<k>`).
-Header (`info`): format `<lines> <pages>` by default; when `enable_file_hash_in_headers` is true it becomes `<lines> <hash> <pages>`. Structure lines follow when available and honor `structure_format` (default `compact`) to reduce token usage.
+Header (default): `lines<T> out<ranges> [next=p:<k>]` (if `next=` is present, rerun with `p:<k>`).
+Header (`info`): format `lines<num> pages<num>` by default; when `enable_file_hash_in_headers` is true it becomes `lines<num> <hash> pages<num>`. Structure lines follow when available and honor `structure_format` (default `compact`) to reduce token usage.
 
 Example of the header followed by structure lines:
 ```
-313 87c834023b63eddc 2
+lines313 87c834023b63eddc pages2
 13 type PHPStructureExtractor
 15-20 type openBlock
 22-25 type scanResult

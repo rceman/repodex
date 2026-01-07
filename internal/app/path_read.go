@@ -220,7 +220,7 @@ func runReadPathMode(root string, req readPathRequest) error {
 			_, err = fmt.Fprintln(os.Stdout, header)
 			return err
 		}
-		_, err = fmt.Fprintln(os.Stdout, ">lines=0")
+		_, err = fmt.Fprintln(os.Stdout, "lines0")
 		return err
 	}
 
@@ -344,9 +344,9 @@ func fileHashHex(path string) (string, error) {
 
 func formatInfoHeader(total int, pages int, hashHex string, includeHash bool) string {
 	if includeHash {
-		return fmt.Sprintf("%d %s %d", total, hashHex, pages)
+		return fmt.Sprintf("lines%d %s pages%d", total, hashHex, pages)
 	}
-	return fmt.Sprintf("%d %d", total, pages)
+	return fmt.Sprintf("lines%d pages%d", total, pages)
 }
 
 func previewTotalPages(total int, head int, tail int) int {
@@ -360,9 +360,9 @@ func previewTotalPages(total int, head int, tail int) int {
 func buildReadPathHeader(total int, ranges []lineRange, next string) string {
 	out := formatOutRanges(ranges)
 	if next == "" {
-		return fmt.Sprintf(">lines=%d %s", total, out)
+		return fmt.Sprintf("lines%d %s", total, out)
 	}
-	return fmt.Sprintf(">lines=%d %s next=%s", total, out, next)
+	return fmt.Sprintf("lines%d %s next=%s", total, out, next)
 }
 
 func readPathHeaderRanges(req readPathRequest, total int) ([]lineRange, string) {
@@ -545,13 +545,13 @@ func normalizeRanges(ranges []lineRange) []lineRange {
 
 func formatOutRanges(ranges []lineRange) string {
 	if len(ranges) == 0 {
-		return "out=0-0"
+		return "out0-0"
 	}
 	parts := make([]string, 0, len(ranges))
 	for _, r := range ranges {
 		parts = append(parts, fmt.Sprintf("%d-%d", r.Start, r.End))
 	}
-	return "out=" + strings.Join(parts, ",")
+	return "out" + strings.Join(parts, ",")
 }
 
 func rangesCoverAll(total int, ranges []lineRange) bool {

@@ -18,6 +18,12 @@
 
 # ----
 
+reading from multiple files using search
+rg -n "lines=|>lines<|lines<" repodex.md README.md
+
+
+# ----
+
 remove : from lines
 
 ran repodex q "Config{" in:internal
