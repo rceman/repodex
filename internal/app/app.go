@@ -198,6 +198,17 @@ func Run(args []string) int {
 			return 1
 		}
 		return 0
+	case "symbol":
+		repoRoot, err := resolveRepoRoot(".")
+		if err != nil {
+			_, _ = fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		if err := runSymbol(repoRoot, cmd.SymbolPath, cmd.SymbolLine); err != nil {
+			_, _ = fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		return 0
 	case "map":
 		repoRoot, err := resolveRepoRoot(".")
 		if err != nil {

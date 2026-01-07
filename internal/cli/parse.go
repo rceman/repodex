@@ -14,6 +14,8 @@ type Command struct {
 	Force             bool
 	Q                 string
 	Path              string
+	SymbolPath        string
+	SymbolLine        int
 	FilterKind        string
 	WordsOnly         bool
 	MatchCase         bool
@@ -188,6 +190,15 @@ func Parse(args []string) (Command, error) {
 			i++
 		}
 		return c, nil
+	case "symbol":
+		if len(args) != 3 {
+			return Command{}, fmt.Errorf("usage: repodex symbol <path> <line>")
+		}
+		line, err := strconv.Atoi(args[2])
+		if err != nil || line < 1 {
+			return Command{}, fmt.Errorf("invalid line %s", args[2])
+		}
+		return Command{Action: "symbol", SymbolPath: args[1], SymbolLine: line}, nil
 	case "index":
 		if len(args) < 2 {
 			return Command{}, fmt.Errorf("missing index subcommand")

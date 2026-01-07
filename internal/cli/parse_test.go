@@ -225,6 +225,40 @@ func TestParseListUsage(t *testing.T) {
 	}
 }
 
+func TestParseSymbol(t *testing.T) {
+	cmd, err := Parse([]string{"symbol", "cmd/tokenizer/main.go", "54"})
+	if err != nil {
+		t.Fatalf("parse failed: %v", err)
+	}
+	if cmd.Action != "symbol" {
+		t.Fatalf("expected action symbol, got %q", cmd.Action)
+	}
+	if cmd.SymbolPath != "cmd/tokenizer/main.go" {
+		t.Fatalf("unexpected path %q", cmd.SymbolPath)
+	}
+	if cmd.SymbolLine != 54 {
+		t.Fatalf("unexpected line %d", cmd.SymbolLine)
+	}
+}
+
+func TestParseSymbolUsage(t *testing.T) {
+	if _, err := Parse([]string{"symbol"}); err == nil {
+		t.Fatalf("expected error")
+	}
+	if _, err := Parse([]string{"symbol", "a.go"}); err == nil {
+		t.Fatalf("expected error")
+	}
+	if _, err := Parse([]string{"symbol", "a.go", "0"}); err == nil {
+		t.Fatalf("expected error")
+	}
+	if _, err := Parse([]string{"symbol", "a.go", "nope"}); err == nil {
+		t.Fatalf("expected error")
+	}
+	if _, err := Parse([]string{"symbol", "a.go", "1", "extra"}); err == nil {
+		t.Fatalf("expected error")
+	}
+}
+
 func TestParseHash(t *testing.T) {
 	cmd, err := Parse([]string{"hash", "internal/app/app.go"})
 	if err != nil {

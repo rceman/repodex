@@ -7,26 +7,29 @@ Repodex is the primary navigation tool for agents in this repo. Prefer it over a
    * Do not run `repodex map snapshot` again just because you started a new subtask in the same session.
 2. Search: `repodex q <query...> [dec|use] [w] [cc] [ext:<spec>]`
    * File headers now include line counts as `-<path>:<lines>`; you may use `<lines>` as the max line number when forming range reads to avoid out-of-bounds requests (do not infer it from map ranges).
-3. Read: `repodex <line_or_range> <path>`
+3. Symbol follow-up (after `repodex q`): `repodex symbol <path> <line>`
+   * Use the hit line number to fetch the full enclosing symbol with minimal output.
+   * If it prints `line no symbol`, fall back to map snapshot ranges or `repodex <path> info`.
+4. Read: `repodex <line_or_range> <path>`
    * The first output line is canonical and contains: `>etag=<...> lines=<total>`.
    * Treat `lines=<total>` as the maximum valid line number for follow-up reads; do not request ranges beyond that total.
-4. Map output: `repodex map`, `repodex map snapshot`, and `repodex map snapshot sync` now print file headers as `-<path>:<lines>`; treat `<lines>` as the authoritative max line for that file when forming ranges.
-5. Read reuse gate prep:
+5. Map output: `repodex map`, `repodex map snapshot`, and `repodex map snapshot sync` now print file headers as `-<path>:<lines>`; treat `<lines>` as the authoritative max line for that file when forming ranges.
+6. Read reuse gate prep:
    * If you plan to reuse the fragment later, store:
      * `path` (the command argument),
      * `range` (the command argument),
      * `etag` (from the `>etag=` header).
-6. Reuse gate (before relying on remembered content):
+7. Reuse gate (before relying on remembered content):
    * Run `repodex etag <path> <range>` using the same `path` and `range` you stored.
    * If the returned `>etag=` matches the stored `etag`, you may reuse the remembered fragment without rereading.
    * If it does not match, do not reuse the remembered fragment. Reread with `repodex <range> <path>` and update the stored `etag`.
-7. Edits: apply changes
+8. Edits: apply changes
    * Any remembered fragments from an edited file are not trustworthy until they pass the reuse gate or are reread.
    * After edits, the agent may run `repodex etag <path> <new_range>` to record fresh `>etag=` values for the new ranges it plans to reuse later.
    * Optional checkpoint: after editing a file, the agent may record `repodex hash <path>` as a file-level checkpoint. If it later needs to rely on multiple remembered fragments from the same file, it may compare the current file hash to the checkpoint to decide whether multiple fragment-level `repodex etag` checks are still necessary. This checkpoint does not replace the reuse gate for any specific fragment unless that fragment was reread.
-8. Map: `repodex map snapshot sync` after a batch of edits, right before the next range-based read, or at the start of the next task if edits happened and no sync was run.
-9. Index: `repodex sync` before the next search (`repodex q`) after edits (only if you plan to search again).
-10. Reminder: if you edited files and did not run `repodex map snapshot sync`, start the next task with it before the first range read.
+9. Map: `repodex map snapshot sync` after a batch of edits, right before the next range-based read, or at the start of the next task if edits happened and no sync was run.
+10. Index: `repodex sync` before the next search (`repodex q`) after edits (only if you plan to search again).
+11. Reminder: if you edited files and did not run `repodex map snapshot sync`, start the next task with it before the first range read.
 Optional (recommended) rule for fewer reads:
 * If you read adjacent ranges (for example `100-200` then `201-300`), treat them as one combined range (`100-300`) and store a single `(range, etag)` tuple for the combined range.
 
@@ -72,32 +75,6 @@ Meaning of `<start>-<end>`:
 * Line range of the declaration in that file (start line to end line).
 * Use it as a ready-to-fetch range: `repodex <start>-<end> <path>`.
 
-### Example (illustrative)
-Snapshot:
-```
--internal/app/demo.go:229
-58-229: func Run(args []string) int
--internal/app/banana.go:41
-15-41: func runFiles(root string, limit int) error
-```
-
-Current map:
-```
--internal/app/demo.go:240
-58-240: func Run(args []string) int
-325-352: func precomputed(entry cachex.CacheEntry) error
--internal/app/banana.go:41
-15-41: func runFiles(root string, limit int) error
-```
-
-Then `repodex map snapshot sync` prints:
-```
-@@ -internal/app/demo.go
-- 58-229: func Run(args []string) int
-+ 58-240: func Run(args []string) int
-+ 325-352: func precomputed(entry cachex.CacheEntry) error
-```
-
 ## Search (`repodex q`)
 Query:
 - The query is the first argument after `q`. Multi-word queries must be quoted.
@@ -134,6 +111,13 @@ Rules:
 - Use single-line reads to confirm details.
 - Output prepends `>etag=<hex> lines=<total>` on the first line for plain range reads.
 - Treat `lines=<total>` as the maximum valid line number for follow-up reads; do not request ranges beyond that total.
+
+## Symbol (`repodex symbol <path> <line>`)
+Use to fetch the full enclosing symbol (function, method, type, interface) around a specific line with minimal output.
+Rules:
+- Prefer this immediately after `repodex q` when you have a hit line number.
+- Output is only numbered lines for the symbol range, with no headers.
+- If there is no enclosing symbol, output is exactly `line no symbol`.
 
 ## Path-first read (`repodex <path> [info|p:<k>|N|-N]`)
 Use when you already know the file path.
