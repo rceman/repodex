@@ -1,0 +1,255 @@
+**/*.svg
+.git/
+.repodex/
+vendor/
+
+# custom GAMES API ignore
+
+.env
+.env.dev
+.env.prod
+.env.qa
+.env.test
+.gitignore
+.gitlab-ci.yml
+.php-cs-fixer.cache
+.php-cs-fixer.php
+.phpunit.result.cache
+.repodex.ignore
+.repodex.json
+artisan
+CHANGES.md
+composer.json
+composer.lock
+docker-compose.yml
+make-hotfix-branch
+make-prod-release
+make-test-release
+Makefile
+nginx.Dockerfile
+php.Dockerfile
+phpunit.xml
+psalm.xml
+README.md
+supervisord.log
+supervisord.pid
+tinker.php
+werf.yaml
+werf-giterminism.yaml
+
+bootstrap/app.php
+
+storage/
+scripts/
+resources/
+public/
+etc/
+cron/
+bin/
+.werf/
+.ssh/
+.psalm-cache/
+.helm/
+.composer/
+
+# unchanged seeders (can be ignored forever)
+
+database/seeders/
+
+# unchanged configs (can be ignored forever)
+
+config/app.php
+config/cache.php
+config/database.php
+config/grm.php
+config/liquibase.php
+config/logging.php
+config/prometheus.php
+config/sentry.php
+config/tinker.php
+
+# unchanged wallet based event data (can be ignored forever)
+
+app/DataDTO/EventDataDTO/SessionRestoreEventDataDTO.php
+app/DataDTO/EventDataDTO/BetEventDataDTO.php
+app/DataDTO/EventDataDTO/BetLossEventDataDTO.php
+app/DataDTO/EventDataDTO/LossEventDataDTO.php
+app/DataDTO/EventDataDTO/RetryEventDataDTO.php
+app/DataDTO/EventDataDTO/BetWinEventDataDTO.php
+app/DataDTO/EventDataDTO/FreebetClaimEventDataDTO.php
+app/DataDTO/EventDataDTO/SessionInitEventDataDTO.php
+app/DataDTO/EventDataDTO/WinEventDataDTO.php
+app/DataDTO/EventDataDTO/RefundEventDataDTO.php
+
+# unchaged abstract repositories (can be ignored forever - auto generated)
+
+app/Component/DatabaseInterface/AbstractRepository/
+
+# unchanged app folder root files
+
+app/AbstractExceptionData.php
+app/helpers.php
+app/AbstractValidator.php
+app/AbstractException.php
+app/AppExceptionHandler.php
+
+# unchanged testing helpers
+
+app/Testing/
+
+# unchanged v2 router logic
+
+app/Services/Router/
+
+# unchanged metrics
+
+app/Services/Metrics/
+
+# -------------------- Configurable -----------------------
+
+# input validators
+
+app/Validators/
+
+# tests
+
+tests/
+
+# test factories
+
+database/factories/
+
+# migrations
+
+database/migrations/
+
+# cron jobs
+
+app/Jobs/
+app/CronJobs/
+
+# database interface
+
+app/Component/DatabaseInterface/
+
+# database interface generator
+
+interface/database/
+bootstrap/interface.php
+
+# console commands
+
+app/Console/
+
+# wallet component & service & db related logic
+
+app/Component/WalletApi/
+**/*Wallet*
+
+# rng component & service related logic
+
+app/Component/RngApi/
+**/*Rng*
+
+# lock component
+
+app/Component/LockHandler/
+
+# translation component
+
+app/Component/TranslationFix/
+
+# slack component
+
+app/Component/Slack/
+
+# exclude handlers
+
+app/Handler/
+
+# exclude Admin controllers & interfaces & other files
+
+app/Http/Controllers/Admin/
+app/Component/AdminInterface/
+**/*Admin*
+**/*admin*
+
+# game events (mostly for v2 games)
+
+app/Events/
+
+# game controller traits
+
+app/Traits/Controllers/
+
+# game configs
+
+config/game.php
+
+# ----------------- Configurable Games ------------------------
+
+# exclude Dice
+
+**/Dice/**
+**/*Dice*
+
+# exclude Mines
+
+**/Mines/**
+**/*Mines*
+
+# exclude Plinko
+
+**/Plinko/**
+**/*Plinko*
+
+# exclude Crash
+
+**/Crash/**
+**/*Crash*
+
+# exclude GameRoom (for Crash)
+
+**/GameRoom/**
+**/*GameRoom*
+
+# exclude Keno
+
+**/Keno/**
+**/*Keno*
+
+# exclude Slots
+
+**/Slots/**
+**/*Slots*
+
+# exclude Limbo
+
+**/Limbo/**
+**/*Limbo*
+
+# exclude Wheel
+
+**/Wheel/**
+**/*Wheel*
+
+# exclude Tower
+
+**/Tower/**
+**/*Tower*
+
+# exclude CoinFlip
+
+**/CoinFlip/**
+**/*CoinFlip*
+
+# exclude GemsOfCleopatra
+
+**/GemsOfCleopatra/**
+**/*GemsOfCleopatra*
+**/*gems-of-cleopatra*
+
+# exclude StepStop
+
+**/StepStop/**
+**/*StepStop*
