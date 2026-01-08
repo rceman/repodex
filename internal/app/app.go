@@ -322,21 +322,24 @@ func runInit(root string, force bool) error {
 	}
 
 	defaults := config.DefaultRuntimeConfig()
-	profiles := []string{"ts_js"}
 	detected, err := profile.DetectProfiles(profile.DetectContext{Root: root})
 	if err != nil {
 		return err
 	}
-	if len(detected.Profiles) > 0 {
-		profiles = make([]string, 0, len(detected.Profiles))
-		for _, p := range detected.Profiles {
-			profiles = append(profiles, p.ID())
-		}
+	if len(detected.Entries) == 0 {
+		return fmt.Errorf("no supported profiles were detected; add files for a supported language or configure .repodex.json manually")
+	}
+	profiles := make([]string, 0, len(detected.Entries))
+	for _, entry := range detected.Entries {
+		profiles = append(profiles, entry.Profile.ID())
 	}
 
 	userCfg := config.UserConfig{Profiles: profiles}
 	if err := config.SaveUserConfig(cfgPath, userCfg); err != nil {
 		return err
+	}
+	for _, entry := range detected.Entries {
+		_, _ = fmt.Fprintf(os.Stdout, "Detected profile %s: %s\n", entry.Profile.ID(), entry.Outcome.Reason)
 	}
 
 	resolved, err := profile.ResolveProfiles(profiles)

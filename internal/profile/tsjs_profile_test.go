@@ -3,6 +3,7 @@ package profile
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -29,11 +30,17 @@ func TestTSJSDetectEarlyStop(t *testing.T) {
 
 	profile := tsjsProfile{}
 	ctx := DetectContext{Root: root}
-	found, err := profile.Detect(ctx)
+	outcome, err := profile.Detect(ctx)
 	if err != nil {
 		t.Fatalf("detect: %v", err)
 	}
-	if !found {
+	if !outcome.Matched {
 		t.Fatalf("expected ts/js profile to be detected")
+	}
+	if outcome.Reason == "" {
+		t.Fatalf("expected reason for ts/js detection")
+	}
+	if !strings.Contains(outcome.Reason, "ts/js files counted") {
+		t.Fatalf("unexpected reason: %s", outcome.Reason)
 	}
 }

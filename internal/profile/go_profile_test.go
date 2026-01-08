@@ -3,6 +3,7 @@ package profile
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -29,11 +30,17 @@ func TestGoDetectEarlyStop(t *testing.T) {
 
 	profile := goProfile{}
 	ctx := DetectContext{Root: root}
-	found, err := profile.Detect(ctx)
+	outcome, err := profile.Detect(ctx)
 	if err != nil {
 		t.Fatalf("detect: %v", err)
 	}
-	if !found {
+	if !outcome.Matched {
 		t.Fatalf("expected go profile to be detected")
+	}
+	if outcome.Reason == "" {
+		t.Fatalf("expected reason for go detection")
+	}
+	if !strings.Contains(outcome.Reason, ".go files") {
+		t.Fatalf("unexpected reason: %s", outcome.Reason)
 	}
 }

@@ -3,6 +3,7 @@ package profile
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -19,30 +20,51 @@ func (phpProfile) ID() string {
 	return "php"
 }
 
-func (phpProfile) Detect(ctx DetectContext) (bool, error) {
-	const composerDepth = 2
-	const phpDepth = 6
-	const phpThreshold = 5
+func (phpProfile) Detect(ctx DetectContext) (DetectionOutcome, error) {
+	const (
+		composerDepth = 2
+		phpDepth      = 6
+		phpThreshold  = 5
+		phpCountLimit = 1000
+	)
 
 	foundComposer, hasRequirePHP, err := scanComposerRequirePHP(ctx.Root, composerDepth)
 	if err != nil {
-		return false, err
+		return DetectionOutcome{}, err
 	}
+
+	matchCount, err := countPHPFiles(ctx.Root, phpCountLimit)
+	if err != nil {
+		return DetectionOutcome{}, err
+	}
+
+	parts := make([]string, 0, 2)
 	if hasRequirePHP {
-		return true, nil
-	}
-	if foundComposer {
+		parts = append(parts, "composer.json requires php")
+	} else if foundComposer {
 		foundPHP, err := scanForPHP(ctx.Root, phpDepth)
 		if err != nil {
-			return false, err
+			return DetectionOutcome{}, err
 		}
-		return foundPHP, nil
+		if foundPHP {
+			parts = append(parts, fmt.Sprintf("php file within depth %d of composer.json", phpDepth))
+		}
 	}
-	count, err := countPHPFiles(ctx.Root, phpThreshold)
-	if err != nil {
-		return false, err
+	if len(parts) == 0 && matchCount >= phpThreshold {
+		parts = append(parts, fmt.Sprintf("%d .php files found (>= %d threshold)", matchCount, phpThreshold))
 	}
-	return count >= phpThreshold, nil
+	if len(parts) == 0 {
+		return DetectionOutcome{Matched: false, MatchCount: matchCount}, nil
+	}
+	if matchCount > 0 {
+		parts = append(parts, fmt.Sprintf("%d .php files counted", matchCount))
+	}
+	reason := strings.Join(parts, "; ")
+	return DetectionOutcome{
+		Matched:    true,
+		Reason:     reason,
+		MatchCount: matchCount,
+	}, nil
 }
 
 func (phpProfile) Rules() Rules {
@@ -135,31 +157,8 @@ func scanForPHP(root string, maxDepth int) (bool, error) {
 	return found, nil
 }
 
-func countPHPFiles(root string, threshold int) (int, error) {
-	count := 0
-	stop := fs.SkipAll
-	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() {
-			if isIgnoredDetectDir(d.Name()) {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if strings.EqualFold(filepath.Ext(d.Name()), ".php") {
-			count++
-			if count >= threshold {
-				return stop
-			}
-		}
-		return nil
-	})
-	if err != nil && !errors.Is(err, stop) {
-		return 0, err
-	}
-	return count, nil
+func countPHPFiles(root string, limit int) (int, error) {
+	return countFilesWithExtensions(root, map[string]struct{}{".php": {}}, limit, skipDirNames(".git", ".repodex", "vendor"))
 }
 
 func composerHasRequirePHP(path string) (bool, error) {

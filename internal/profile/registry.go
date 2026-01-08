@@ -2,6 +2,7 @@ package profile
 
 import (
 	"fmt"
+	"sort"
 )
 
 // registry order is stable to keep deterministic rule merging.
@@ -14,8 +15,13 @@ var registry = []Profile{
 
 // DetectResult captures detected profiles and contextual facts.
 type DetectResult struct {
-	Profiles       []Profile
-	HasPackageJSON bool
+	Entries []DetectedProfile
+}
+
+// DetectedProfile pairs a profile with its detection outcome.
+type DetectedProfile struct {
+	Profile Profile
+	Outcome DetectionOutcome
 }
 
 // ResolveProfiles returns profiles in the provided order, validating IDs.
@@ -40,19 +46,18 @@ func ResolveProfiles(ids []string) ([]Profile, error) {
 
 // DetectProfiles runs detection in registry order.
 func DetectProfiles(ctx DetectContext) (DetectResult, error) {
-	var enabled []Profile
-	hasPackageJSON := false
+	entries := make([]DetectedProfile, 0, len(registry))
 	for _, p := range registry {
-		match, err := p.Detect(ctx)
+		outcome, err := p.Detect(ctx)
 		if err != nil {
 			return DetectResult{}, fmt.Errorf("%s detect failed: %w", p.ID(), err)
 		}
-		if match {
-			if p.ID() == "node" {
-				hasPackageJSON = true
-			}
-			enabled = append(enabled, p)
+		if outcome.Matched {
+			entries = append(entries, DetectedProfile{Profile: p, Outcome: outcome})
 		}
 	}
-	return DetectResult{Profiles: enabled, HasPackageJSON: hasPackageJSON}, nil
+	sort.SliceStable(entries, func(i, j int) bool {
+		return entries[i].Outcome.MatchCount > entries[j].Outcome.MatchCount
+	})
+	return DetectResult{Entries: entries}, nil
 }

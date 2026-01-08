@@ -3,22 +3,25 @@ package profile
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
 func TestPHPProfileDetect(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
-		name  string
-		files map[string]string
-		want  bool
+		name           string
+		files          map[string]string
+		want           bool
+		reasonContains string
 	}{
 		{
 			name: "composer root require php",
 			files: map[string]string{
 				"composer.json": `{"require":{"php":"^8.2"}}`,
 			},
-			want: true,
+			want:           true,
+			reasonContains: "composer.json requires php",
 		},
 		{
 			name: "composer root no require php with php file",
@@ -26,7 +29,8 @@ func TestPHPProfileDetect(t *testing.T) {
 				"composer.json": `{"require":{"symfony/console":"^7.0"}}`,
 				"src/App.php":   "<?php echo 'hi';",
 			},
-			want: true,
+			want:           true,
+			reasonContains: "php file within depth 6",
 		},
 		{
 			name: "composer root no require php no php files",
@@ -40,7 +44,8 @@ func TestPHPProfileDetect(t *testing.T) {
 			files: map[string]string{
 				"packages/app/composer.json": `{"require":{"php":">=8.1"}}`,
 			},
-			want: true,
+			want:           true,
+			reasonContains: "composer.json requires php",
 		},
 		{
 			name: "composer deeper than depth2 ignored",
@@ -66,7 +71,8 @@ func TestPHPProfileDetect(t *testing.T) {
 				"d.php": "",
 				"e.php": "",
 			},
-			want: true,
+			want:           true,
+			reasonContains: ".php files found",
 		},
 		{
 			name: "threshold not reached without composer",
@@ -123,8 +129,14 @@ func TestPHPProfileDetect(t *testing.T) {
 			if err != nil {
 				t.Fatalf("detect error: %v", err)
 			}
-			if got != tc.want {
-				t.Fatalf("expected %v, got %v", tc.want, got)
+			if got.Matched != tc.want {
+				t.Fatalf("expected matched %v, got %v", tc.want, got.Matched)
+			}
+			if tc.want && got.Reason == "" {
+				t.Fatalf("expected reason when matched")
+			}
+			if tc.want && tc.reasonContains != "" && !strings.Contains(got.Reason, tc.reasonContains) {
+				t.Fatalf("expected reason %q, got %q", tc.reasonContains, got.Reason)
 			}
 		})
 	}

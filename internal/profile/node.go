@@ -12,15 +12,15 @@ func (nodeProfile) ID() string {
 	return "node"
 }
 
-func (nodeProfile) Detect(ctx DetectContext) (bool, error) {
+func (nodeProfile) Detect(ctx DetectContext) (DetectionOutcome, error) {
 	_, err := os.Stat(ctx.Join("package.json"))
 	if err == nil {
-		return true, nil
+		return DetectionOutcome{Matched: true, Reason: "package.json present", MatchCount: 1}, nil
 	}
 	if os.IsNotExist(err) {
-		return false, nil
+		return DetectionOutcome{Matched: false}, nil
 	}
-	return false, err
+	return DetectionOutcome{}, err
 }
 
 func (nodeProfile) Rules() Rules {

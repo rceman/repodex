@@ -12,8 +12,15 @@ const SchemaVersion = 1
 // Profile defines detection and rule hooks for a technology profile.
 type Profile interface {
 	ID() string
-	Detect(ctx DetectContext) (bool, error)
+	Detect(ctx DetectContext) (DetectionOutcome, error)
 	Rules() Rules
+}
+
+// DetectionOutcome describes the result of running a profile detector.
+type DetectionOutcome struct {
+	Matched    bool
+	Reason     string
+	MatchCount int
 }
 
 // Rules captures scan and tokenization rules for a profile.

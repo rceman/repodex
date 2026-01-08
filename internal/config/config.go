@@ -55,11 +55,11 @@ const IndexVersion = 1
 // UserConfig holds user overrides stored on disk.
 type UserConfig struct {
 	Profiles                []string `json:"profiles"`
-	PreviewAllow            []string `json:"preview_allow"`
-	StructureFormat         string   `json:"structure_format"`
-	EnableFileHashInHeaders bool     `json:"enable_file_hash_in_headers"`
-	EnableETagInHeaders     bool     `json:"enable_etag_in_headers"`
-	LinesSeparator          string   `json:"lines_separator"`
+	PreviewAllow            []string `json:"preview_allow,omitempty"`
+	StructureFormat         string   `json:"structure_format,omitempty"`
+	EnableFileHashInHeaders bool     `json:"enable_file_hash_in_headers,omitempty"`
+	EnableETagInHeaders     bool     `json:"enable_etag_in_headers,omitempty"`
+	LinesSeparator          string   `json:"lines_separator,omitempty"`
 }
 
 // DefaultRuntimeConfig returns a Config populated with defaults.

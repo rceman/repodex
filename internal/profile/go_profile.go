@@ -1,10 +1,8 @@
 package profile
 
 import (
-	"errors"
-	"io/fs"
+	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 )
 
@@ -18,41 +16,46 @@ func (goProfile) ID() string {
 	return "go"
 }
 
-func (goProfile) Detect(ctx DetectContext) (bool, error) {
+func (goProfile) Detect(ctx DetectContext) (DetectionOutcome, error) {
+	const goCountLimit = 1000
+	modFound := false
+	workFound := false
 	if _, err := os.Stat(ctx.Join("go.mod")); err == nil {
-		return true, nil
+		modFound = true
+	} else if !os.IsNotExist(err) {
+		return DetectionOutcome{}, err
 	}
-	if _, err := os.Stat(ctx.Join("go.work")); err == nil {
-		return true, nil
-	}
-	exts := map[string]struct{}{
-		".go": {},
-	}
-	found := false
-	stop := fs.SkipAll
-	err := filepath.WalkDir(ctx.Root, func(path string, d os.DirEntry, err error) error {
-		if err != nil {
-			return err
+	if !modFound {
+		if _, err := os.Stat(ctx.Join("go.work")); err == nil {
+			workFound = true
+		} else if !os.IsNotExist(err) {
+			return DetectionOutcome{}, err
 		}
-		if d.IsDir() {
-			name := d.Name()
-			switch name {
-			case ".git", ".repodex", "vendor", "bin", "dist", "build", "out", "tmp":
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		ext := strings.ToLower(filepath.Ext(d.Name()))
-		if _, ok := exts[ext]; ok {
-			found = true
-			return stop
-		}
-		return nil
-	})
-	if err != nil && !errors.Is(err, stop) {
-		return false, err
 	}
-	return found, nil
+
+	goSkips := append([]string(nil), DefaultProfileDetectionSkipDirs...)
+	goSkips = append(goSkips, "bin", "tmp")
+	count, err := countFilesWithExtensions(ctx.Root, map[string]struct{}{".go": {}}, goCountLimit, skipDirNames(goSkips...))
+	if err != nil {
+		return DetectionOutcome{}, err
+	}
+
+	parts := make([]string, 0, 2)
+	if modFound {
+		parts = append(parts, "go.mod present")
+	} else if workFound {
+		parts = append(parts, "go.work present")
+	} else if count > 0 {
+		parts = append(parts, fmt.Sprintf("%d .go files found", count))
+	}
+	if len(parts) == 0 {
+		return DetectionOutcome{Matched: false, MatchCount: count}, nil
+	}
+	if count > 0 {
+		parts = append(parts, fmt.Sprintf("%d .go files counted", count))
+	}
+	reason := strings.Join(parts, "; ")
+	return DetectionOutcome{Matched: true, Reason: reason, MatchCount: count}, nil
 }
 
 func (goProfile) Rules() Rules {
