@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+	"unsafe"
 
 	tiktoken "github.com/pkoukk/tiktoken-go"
 
@@ -198,7 +199,7 @@ func tokenCountForPath(rootReal string, relPath string, getTokenizer func() (*ti
 	if err != nil {
 		return 0, false, false, err
 	}
-	ids := tke.Encode(string(data), nil, nil)
+	ids := tke.Encode(bytesToString(data), nil, nil)
 	return len(ids), false, false, nil
 }
 
@@ -207,4 +208,11 @@ func isBinaryData(data []byte) bool {
 		return true
 	}
 	return !utf8.Valid(data)
+}
+
+func bytesToString(data []byte) string {
+	if len(data) == 0 {
+		return ""
+	}
+	return unsafe.String(&data[0], len(data))
 }
