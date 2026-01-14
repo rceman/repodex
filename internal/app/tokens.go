@@ -1,11 +1,14 @@
 package app
 
 import (
+	"bytes"
 	"fmt"
-	"io"
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
+	"time"
+	"unicode/utf8"
 
 	tiktoken "github.com/pkoukk/tiktoken-go"
 
@@ -26,7 +29,15 @@ type tokenEntry struct {
 	approx bool
 }
 
-func runTokens(root string, target string) error {
+func runTokens(root string, target string, timing bool) error {
+	start := time.Time{}
+	if timing {
+		start = time.Now()
+	}
+	rootReal, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return err
+	}
 	cfg, err := loadRuntimeConfig(root)
 	if err != nil {
 		return err
@@ -35,7 +46,7 @@ func runTokens(root string, target string) error {
 	if err != nil {
 		return err
 	}
-	prefix, file, err := resolveTokensTarget(root, target)
+	prefix, file, err := resolveTokensTarget(rootReal, target)
 	if err != nil {
 		return err
 	}
@@ -54,11 +65,19 @@ func runTokens(root string, target string) error {
 		return tke, tkeErr
 	}
 
+	printTiming := func() error {
+		if !timing {
+			return nil
+		}
+		_, err := fmt.Fprintf(os.Stdout, "> exec time : %.3fs\n", time.Since(start).Seconds())
+		return err
+	}
+
 	if file != "" {
 		if _, ok := indexed[file]; !ok {
 			return fmt.Errorf("file not indexed: %s", file)
 		}
-		count, approx, skipped, err := tokenCountForPath(root, file, getTokenizer, false)
+		count, approx, skipped, err := tokenCountForPath(rootReal, file, getTokenizer, false)
 		if err != nil {
 			return err
 		}
@@ -66,11 +85,15 @@ func runTokens(root string, target string) error {
 			return fmt.Errorf("file not eligible for token count: %s", file)
 		}
 		if approx {
-			_, err = fmt.Fprintf(os.Stdout, "~%d\n", count)
+			if _, err = fmt.Fprintf(os.Stdout, "~%d\n", count); err != nil {
+				return err
+			}
+			return printTiming()
+		}
+		if _, err = fmt.Fprintln(os.Stdout, count); err != nil {
 			return err
 		}
-		_, err = fmt.Fprintln(os.Stdout, count)
-		return err
+		return printTiming()
 	}
 
 	list := make([]tokenEntry, 0, len(entries))
@@ -78,7 +101,7 @@ func runTokens(root string, target string) error {
 		if prefix != "" && !tokensPathMatchesPrefix(entry.Path, prefix) {
 			continue
 		}
-		count, approx, skipped, err := tokenCountForPath(root, entry.Path, getTokenizer, true)
+		count, approx, skipped, err := tokenCountForPath(rootReal, entry.Path, getTokenizer, true)
 		if err != nil {
 			return err
 		}
@@ -102,15 +125,15 @@ func runTokens(root string, target string) error {
 			return err
 		}
 	}
-	return nil
+	return printTiming()
 }
 
-func resolveTokensTarget(root string, target string) (string, string, error) {
+func resolveTokensTarget(rootReal string, target string) (string, string, error) {
 	if strings.TrimSpace(target) == "" {
 		return "", "", nil
 	}
 	normalized := normalizeTokensPath(target)
-	full, err := fetch.ResolvePath(root, normalized)
+	full, err := fetch.ResolvePathWithRoot(rootReal, normalized)
 	if err != nil {
 		return "", "", err
 	}
@@ -141,8 +164,8 @@ func tokensPathMatchesPrefix(path string, prefix string) bool {
 	return normalized == prefix || strings.HasPrefix(normalized, prefix+"/")
 }
 
-func tokenCountForPath(root string, relPath string, getTokenizer func() (*tiktoken.Tiktoken, error), allowApprox bool) (int, bool, bool, error) {
-	fullPath, err := fetch.ResolvePath(root, relPath)
+func tokenCountForPath(rootReal string, relPath string, getTokenizer func() (*tiktoken.Tiktoken, error), allowApprox bool) (int, bool, bool, error) {
+	fullPath, err := fetch.ResolvePathWithRoot(rootReal, relPath)
 	if err != nil {
 		return 0, false, false, err
 	}
@@ -160,20 +183,16 @@ func tokenCountForPath(root string, relPath string, getTokenizer func() (*tiktok
 	if profile.IsKnownBinaryExt(lowerRel) {
 		return 0, false, true, nil
 	}
-	isBinary, err := profile.IsBinarySniff(fullPath, 4096)
-	if err != nil && err != io.EOF {
-		return 0, false, false, err
-	}
-	if isBinary {
-		return 0, false, true, nil
-	}
-	size := info.Size()
-	if allowApprox && size < smallTokenFileBytes {
-		return int(float64(size) / 3.25), true, false, nil
-	}
 	data, err := os.ReadFile(fullPath)
 	if err != nil {
 		return 0, false, false, err
+	}
+	if isBinaryData(data) {
+		return 0, false, true, nil
+	}
+	size := int64(len(data))
+	if allowApprox && size < smallTokenFileBytes {
+		return int(float64(size) / 3.25), true, false, nil
 	}
 	tke, err := getTokenizer()
 	if err != nil {
@@ -181,4 +200,11 @@ func tokenCountForPath(root string, relPath string, getTokenizer func() (*tiktok
 	}
 	ids := tke.Encode(string(data), nil, nil)
 	return len(ids), false, false, nil
+}
+
+func isBinaryData(data []byte) bool {
+	if bytes.IndexByte(data, 0) >= 0 {
+		return true
+	}
+	return !utf8.Valid(data)
 }

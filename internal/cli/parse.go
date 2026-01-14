@@ -28,6 +28,7 @@ type Command struct {
 	FilesGlob         string
 	FilesExt          string
 	FilesExtProvided  bool
+	Timing            bool
 	MapMode           string
 	StructureFormat   string
 }
@@ -192,11 +193,18 @@ func Parse(args []string) (Command, error) {
 		return c, nil
 	case "tokens":
 		c := Command{Action: "tokens"}
-		if len(args) > 2 {
-			return Command{}, fmt.Errorf("usage: repodex tokens [path]")
-		}
-		if len(args) == 2 {
-			c.Path = args[1]
+		for _, arg := range args[1:] {
+			if arg == "--time" {
+				c.Timing = true
+				continue
+			}
+			if c.Path != "" {
+				return Command{}, fmt.Errorf("usage: repodex tokens [path] [--time]")
+			}
+			if strings.HasPrefix(arg, "-") {
+				return Command{}, fmt.Errorf("unknown flag %s", arg)
+			}
+			c.Path = arg
 		}
 		return c, nil
 	case "symbol":

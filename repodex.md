@@ -166,7 +166,7 @@ Notes:
 - If a single path argument is a directory, it expands to `<dir>/**`.
 - Output format is `<line_count><sep><path>` sorted by line count (asc), then path (asc), where `sep` is `lines_separator`.
 
-## Tokens (`repodex tokens [path]`)
+## Tokens (`repodex tokens [path] [--time]`)
 Use to report token counts for indexed files only.
 Notes:
 - No path: list all indexed files.
@@ -175,7 +175,8 @@ Notes:
 - Uses `o200k_base`; list output approximates files under 256 bytes as `bytes/3.25`.
 - Direct file counts are exact (no approximation), even for small files.
 - Binary/non-UTF8 files are skipped.
-- List output format is `<count><sep><path>` sorted by count (asc), then path (asc).
+- List output format is `<count><sep><path>` sorted by count (desc), then path (asc).
+- `--time` appends `> exec time : <secs>s` as the last line.
 
 ## Feedback (issues-only, append-only)
 File: `repodex_feedback.md`

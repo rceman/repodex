@@ -167,7 +167,7 @@ func Run(args []string) int {
 			_, _ = fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
-		if err := runTokens(repoRoot, cmd.Path); err != nil {
+		if err := runTokens(repoRoot, cmd.Path, cmd.Timing); err != nil {
 			_, _ = fmt.Fprintln(os.Stderr, err)
 			return 1
 		}

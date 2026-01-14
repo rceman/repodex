@@ -336,6 +336,9 @@ func TestParseTokensDefaults(t *testing.T) {
 	if cmd.Path != "" {
 		t.Fatalf("unexpected path %q", cmd.Path)
 	}
+	if cmd.Timing {
+		t.Fatalf("unexpected timing flag")
+	}
 }
 
 func TestParseTokensPath(t *testing.T) {
@@ -348,6 +351,38 @@ func TestParseTokensPath(t *testing.T) {
 	}
 	if cmd.Path != "internal" {
 		t.Fatalf("unexpected path %q", cmd.Path)
+	}
+	if cmd.Timing {
+		t.Fatalf("unexpected timing flag")
+	}
+}
+
+func TestParseTokensTimeOnly(t *testing.T) {
+	cmd, err := Parse([]string{"tokens", "--time"})
+	if err != nil {
+		t.Fatalf("parse failed: %v", err)
+	}
+	if cmd.Action != "tokens" {
+		t.Fatalf("expected action tokens, got %q", cmd.Action)
+	}
+	if cmd.Path != "" {
+		t.Fatalf("unexpected path %q", cmd.Path)
+	}
+	if !cmd.Timing {
+		t.Fatalf("expected timing flag")
+	}
+}
+
+func TestParseTokensPathAndTime(t *testing.T) {
+	cmd, err := Parse([]string{"tokens", "internal", "--time"})
+	if err != nil {
+		t.Fatalf("parse failed: %v", err)
+	}
+	if cmd.Path != "internal" {
+		t.Fatalf("unexpected path %q", cmd.Path)
+	}
+	if !cmd.Timing {
+		t.Fatalf("expected timing flag")
 	}
 }
 

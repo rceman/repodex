@@ -29,7 +29,7 @@ func TestRunTokensAll(t *testing.T) {
 	writeTokenIndex(t, root, files)
 
 	out, err := captureTokensStdout(t, func() error {
-		return runTokens(root, "")
+		return runTokens(root, "", false)
 	})
 	if err != nil {
 		t.Fatalf("run tokens: %v", err)
@@ -56,7 +56,7 @@ func TestRunTokensPath(t *testing.T) {
 	writeTokenIndex(t, root, files)
 
 	out, err := captureTokensStdout(t, func() error {
-		return runTokens(root, "dir")
+		return runTokens(root, "dir", false)
 	})
 	if err != nil {
 		t.Fatalf("run tokens: %v", err)
@@ -77,7 +77,7 @@ func TestRunTokensFile(t *testing.T) {
 	writeTokenIndex(t, root, files)
 
 	out, err := captureTokensStdout(t, func() error {
-		return runTokens(root, "a.txt")
+		return runTokens(root, "a.txt", false)
 	})
 	if err != nil {
 		t.Fatalf("run tokens: %v", err)
@@ -97,13 +97,41 @@ func TestRunTokensSkipsBinary(t *testing.T) {
 	writeTokenIndex(t, root, files)
 
 	_, err := captureTokensStdout(t, func() error {
-		return runTokens(root, "dir/c.png")
+		return runTokens(root, "dir/c.png", false)
 	})
 	if err == nil {
 		t.Fatalf("expected error")
 	}
 	if !strings.Contains(err.Error(), "not eligible") {
 		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestRunTokensTiming(t *testing.T) {
+	root := t.TempDir()
+	content := "alpha beta\n"
+	writeTokensFile(t, root, "a.txt", content)
+	files := []index.FileEntry{
+		{FileID: 1, Path: "a.txt", Size: int64(len(content))},
+	}
+	writeTokenIndex(t, root, files)
+
+	out, err := captureTokensStdout(t, func() error {
+		return runTokens(root, "a.txt", true)
+	})
+	if err != nil {
+		t.Fatalf("run tokens: %v", err)
+	}
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	if len(lines) != 2 {
+		t.Fatalf("expected 2 lines, got %d", len(lines))
+	}
+	want := fmt.Sprintf("%d", exactTokens(t, content))
+	if lines[0] != want {
+		t.Fatalf("unexpected count: %q", lines[0])
+	}
+	if !strings.HasPrefix(lines[1], "> exec time : ") {
+		t.Fatalf("unexpected timing line: %q", lines[1])
 	}
 }
 

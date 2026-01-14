@@ -12,7 +12,7 @@ Small CLI for indexing TypeScript/TSX or Go codebases and serving simple search/
   - `w` matches whole identifiers only, `cc` matches case (default is case-insensitive substring).
   - Example: `repodex q Parse dec w cc ext:go`
 - `repodex files [glob] [ext:go,md]` - list indexed repo-relative paths with optional filtering.
-- `repodex tokens [path]` - list token counts for indexed files (file path prints a single count; directory path filters by prefix). Uses `o200k_base`; list output approximates files under 256 bytes as `bytes/3.25`, binary/non-UTF8 files are skipped.
+- `repodex tokens [path] [--time]` - list token counts for indexed files (file path prints a single count; directory path filters by prefix). Uses `o200k_base`; list output approximates files under 256 bytes as `bytes/3.25`, binary/non-UTF8 files are skipped. `--time` appends `> exec time : <secs>s` as the last line.
 - `repodex <line_or_range> <path> [--json]` - fetch file lines for a single range (plain output prepends `>etag=<hex> lines<total>` when enabled, otherwise `>lines<total>`). Line numbering uses `lines_separator` (default space). If the range exceeds file length and the span is <= 200, it returns `1-<max_line>`. For spans > 200, it prints `run `repodex <path>`; range>200`.
 - `repodex <path> [info|p:<k>|N|-N]` - read a known file path directly with header-only info, preview, paging, head-only, or tail-only output (default header shows `out` ranges and optional `next=p:<k>`; `info` outputs `lines<num> pages<num>` or `lines<num> <hash> pages<num>` when enabled, followed by compact structure lines when available).
 - `repodex symbol <path> <line>` - print the full enclosing symbol for a line (minimal numbered lines only, or `line no symbol`).

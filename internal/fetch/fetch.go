@@ -45,6 +45,11 @@ func ResolvePath(root string, path string) (string, error) {
 	return resolvePath(rootReal, path)
 }
 
+// ResolvePathWithRoot resolves a repository-relative path with a pre-resolved root.
+func ResolvePathWithRoot(rootReal string, path string) (string, error) {
+	return resolvePath(rootReal, path)
+}
+
 func hasDotDotSegment(p string) bool {
 	// Treat both '/' and '\' as separators so we can reliably detect traversal
 	// attempts regardless of platform or client path formatting.
