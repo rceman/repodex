@@ -161,6 +161,17 @@ func Run(args []string) int {
 			return 1
 		}
 		return 0
+	case "tokens":
+		repoRoot, err := resolveRepoRoot(".")
+		if err != nil {
+			_, _ = fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		if err := runTokens(repoRoot, cmd.Path); err != nil {
+			_, _ = fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		return 0
 	case "list":
 		if err := runList(cmd.Path); err != nil {
 			_, _ = fmt.Fprintln(os.Stderr, err)

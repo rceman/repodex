@@ -325,6 +325,38 @@ func TestParseFilesDefaults(t *testing.T) {
 	}
 }
 
+func TestParseTokensDefaults(t *testing.T) {
+	cmd, err := Parse([]string{"tokens"})
+	if err != nil {
+		t.Fatalf("parse failed: %v", err)
+	}
+	if cmd.Action != "tokens" {
+		t.Fatalf("expected action tokens, got %q", cmd.Action)
+	}
+	if cmd.Path != "" {
+		t.Fatalf("unexpected path %q", cmd.Path)
+	}
+}
+
+func TestParseTokensPath(t *testing.T) {
+	cmd, err := Parse([]string{"tokens", "internal"})
+	if err != nil {
+		t.Fatalf("parse failed: %v", err)
+	}
+	if cmd.Action != "tokens" {
+		t.Fatalf("expected action tokens, got %q", cmd.Action)
+	}
+	if cmd.Path != "internal" {
+		t.Fatalf("unexpected path %q", cmd.Path)
+	}
+}
+
+func TestParseTokensUsage(t *testing.T) {
+	if _, err := Parse([]string{"tokens", "a", "extra"}); err == nil {
+		t.Fatalf("expected error")
+	}
+}
+
 func TestParseFilesWithFlagsAndGlob(t *testing.T) {
 	cmd, err := Parse([]string{"files", "ext:go,md", "internal/**/*.go"})
 	if err != nil {

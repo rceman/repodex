@@ -190,6 +190,15 @@ func Parse(args []string) (Command, error) {
 			i++
 		}
 		return c, nil
+	case "tokens":
+		c := Command{Action: "tokens"}
+		if len(args) > 2 {
+			return Command{}, fmt.Errorf("usage: repodex tokens [path]")
+		}
+		if len(args) == 2 {
+			c.Path = args[1]
+		}
+		return c, nil
 	case "symbol":
 		if len(args) != 3 {
 			return Command{}, fmt.Errorf("usage: repodex symbol <path> <line>")

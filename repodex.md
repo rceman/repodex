@@ -47,6 +47,7 @@ Hard constraints:
 * After completing a task, run `make install` (do this proactively without prompting).
 * After `make install`, run `repodex sync` to keep the index consistent with the working tree (do this proactively without prompting).
 * For Go tests, use `make test` only. Do not run `go test ./...` directly.
+* When adding a new top-level command, add it to the explicit-command list used by path reads (so `repodex <command>` is not misparsed as a path read).
 
 ## Map snapshot (mandatory)
 Important:
@@ -164,6 +165,17 @@ Examples: `repodex files`, `repodex files internal/**/*.go`, `repodex files inte
 Notes:
 - If a single path argument is a directory, it expands to `<dir>/**`.
 - Output format is `<line_count><sep><path>` sorted by line count (asc), then path (asc), where `sep` is `lines_separator`.
+
+## Tokens (`repodex tokens [path]`)
+Use to report token counts for indexed files only.
+Notes:
+- No path: list all indexed files.
+- File path: print a single token count line.
+- Directory path: list files under that prefix.
+- Uses `o200k_base`; list output approximates files under 256 bytes as `bytes/3.25`.
+- Direct file counts are exact (no approximation), even for small files.
+- Binary/non-UTF8 files are skipped.
+- List output format is `<count><sep><path>` sorted by count (asc), then path (asc).
 
 ## Feedback (issues-only, append-only)
 File: `repodex_feedback.md`
