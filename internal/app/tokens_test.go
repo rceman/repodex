@@ -10,6 +10,7 @@ import (
 
 	tiktoken "github.com/pkoukk/tiktoken-go"
 
+	"github.com/memkit/repodex/internal/hash"
 	"github.com/memkit/repodex/internal/index"
 )
 
@@ -88,6 +89,44 @@ func TestRunTokensFile(t *testing.T) {
 	}
 }
 
+func TestRunTokensCacheInvalidatesOnIndexChange(t *testing.T) {
+	root := t.TempDir()
+	contentA := strings.Repeat("alpha beta gamma delta ", 20)
+	contentB := strings.Repeat("alpha beta gamma delta epsilon ", 20)
+	writeTokensFile(t, root, "a.txt", contentA)
+	entryA := tokenEntryForFile(t, root, "a.txt", 1)
+	writeTokenIndex(t, root, []index.FileEntry{entryA})
+
+	outA, err := captureTokensStdout(t, func() error {
+		return runTokens(root, "a.txt", false)
+	})
+	if err != nil {
+		t.Fatalf("run tokens: %v", err)
+	}
+	wantA := fmt.Sprintf("%d\n", exactTokens(t, contentA))
+	if outA != wantA {
+		t.Fatalf("unexpected output: %q", outA)
+	}
+	if _, err := os.Stat(tokensCachePath(root)); err != nil {
+		t.Fatalf("expected cache file: %v", err)
+	}
+
+	writeTokensFile(t, root, "a.txt", contentB)
+	entryB := tokenEntryForFile(t, root, "a.txt", 1)
+	writeTokenIndex(t, root, []index.FileEntry{entryB})
+
+	outB, err := captureTokensStdout(t, func() error {
+		return runTokens(root, "a.txt", false)
+	})
+	if err != nil {
+		t.Fatalf("run tokens: %v", err)
+	}
+	wantB := fmt.Sprintf("%d\n", exactTokens(t, contentB))
+	if outB != wantB {
+		t.Fatalf("unexpected output: %q", outB)
+	}
+}
+
 func TestRunTokensSkipsBinary(t *testing.T) {
 	root := t.TempDir()
 	writeTokensFile(t, root, "dir/c.png", "binary")
@@ -156,6 +195,33 @@ func writeTokensFile(t *testing.T, root string, rel string, content string) {
 	}
 	if err := os.WriteFile(full, []byte(content), 0o644); err != nil {
 		t.Fatalf("write: %v", err)
+	}
+}
+
+func tokenEntryForFile(t *testing.T, root string, rel string, fileID uint32) index.FileEntry {
+	t.Helper()
+	full := filepath.Join(root, filepath.FromSlash(rel))
+	info, err := os.Stat(full)
+	if err != nil {
+		t.Fatalf("stat: %v", err)
+	}
+	file, err := os.Open(full)
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	defer func() {
+		_ = file.Close()
+	}()
+	sum, err := hash.Sum64Reader(file)
+	if err != nil {
+		t.Fatalf("hash: %v", err)
+	}
+	return index.FileEntry{
+		FileID: fileID,
+		Path:   rel,
+		MTime:  info.ModTime().Unix(),
+		Size:   info.Size(),
+		Hash64: sum,
 	}
 }
 

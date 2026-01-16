@@ -51,10 +51,15 @@ func runTokens(root string, target string, timing bool) error {
 	if err != nil {
 		return err
 	}
-	indexed := make(map[string]struct{}, len(entries))
+	indexed := make(map[string]index.FileEntry, len(entries))
 	for _, entry := range entries {
-		indexed[entry.Path] = struct{}{}
+		indexed[entry.Path] = entry
 	}
+	cache, cacheOK, err := loadTokensCache(root)
+	if err != nil {
+		return err
+	}
+	cacheDirty := false
 
 	var tke *tiktoken.Tiktoken
 	var tkeErr error
@@ -73,25 +78,41 @@ func runTokens(root string, target string, timing bool) error {
 		_, err := fmt.Fprintf(os.Stdout, "> exec time : %.3fs\n", time.Since(start).Seconds())
 		return err
 	}
+	writeCache := func() error {
+		if !cacheDirty && cacheOK {
+			return nil
+		}
+		return writeTokensCache(root, entries, cache)
+	}
 
 	if file != "" {
-		if _, ok := indexed[file]; !ok {
+		entry, ok := indexed[file]
+		if !ok {
 			return fmt.Errorf("file not indexed: %s", file)
 		}
-		count, approx, skipped, err := tokenCountForPath(rootReal, file, getTokenizer, false)
+		count, approx, skipped, updated, err := tokenCountForEntry(rootReal, entry, getTokenizer, false, cache)
 		if err != nil {
 			return err
 		}
 		if skipped {
 			return fmt.Errorf("file not eligible for token count: %s", file)
 		}
+		if updated {
+			cacheDirty = true
+		}
 		if approx {
 			if _, err = fmt.Fprintf(os.Stdout, "~%d\n", count); err != nil {
+				return err
+			}
+			if err := writeCache(); err != nil {
 				return err
 			}
 			return printTiming()
 		}
 		if _, err = fmt.Fprintln(os.Stdout, count); err != nil {
+			return err
+		}
+		if err := writeCache(); err != nil {
 			return err
 		}
 		return printTiming()
@@ -102,12 +123,15 @@ func runTokens(root string, target string, timing bool) error {
 		if prefix != "" && !tokensPathMatchesPrefix(entry.Path, prefix) {
 			continue
 		}
-		count, approx, skipped, err := tokenCountForPath(rootReal, entry.Path, getTokenizer, true)
+		count, approx, skipped, updated, err := tokenCountForEntry(rootReal, entry, getTokenizer, true, cache)
 		if err != nil {
 			return err
 		}
 		if skipped {
 			continue
+		}
+		if updated {
+			cacheDirty = true
 		}
 		list = append(list, tokenEntry{path: entry.Path, tokens: count, approx: approx})
 	}
@@ -125,6 +149,9 @@ func runTokens(root string, target string, timing bool) error {
 		if _, err := fmt.Fprintln(os.Stdout, line); err != nil {
 			return err
 		}
+	}
+	if err := writeCache(); err != nil {
+		return err
 	}
 	return printTiming()
 }
@@ -193,7 +220,7 @@ func tokenCountForPath(rootReal string, relPath string, getTokenizer func() (*ti
 	}
 	size := int64(len(data))
 	if allowApprox && size < smallTokenFileBytes {
-		return int(float64(size) / 3.25), true, false, nil
+		return approxTokenCount(size), true, false, nil
 	}
 	tke, err := getTokenizer()
 	if err != nil {
@@ -201,6 +228,38 @@ func tokenCountForPath(rootReal string, relPath string, getTokenizer func() (*ti
 	}
 	ids := tke.Encode(bytesToString(data), nil, nil)
 	return len(ids), false, false, nil
+}
+
+func tokenCountForEntry(rootReal string, entry index.FileEntry, getTokenizer func() (*tiktoken.Tiktoken, error), allowApprox bool, cache map[string]tokenCacheEntry) (int, bool, bool, bool, error) {
+	if cached, ok := cache[entry.Path]; ok && cacheMatches(entry, cached) {
+		if cached.Skipped {
+			return 0, false, true, false, nil
+		}
+		if allowApprox && entry.Size < smallTokenFileBytes {
+			return approxTokenCount(entry.Size), true, false, false, nil
+		}
+		if !cached.Approx {
+			return int(cached.Tokens), false, false, false, nil
+		}
+	}
+	count, approx, skipped, err := tokenCountForPath(rootReal, entry.Path, getTokenizer, allowApprox)
+	if err != nil {
+		return 0, false, false, false, err
+	}
+	cache[entry.Path] = tokenCacheEntry{
+		Path:    entry.Path,
+		Size:    entry.Size,
+		MTime:   entry.MTime,
+		Hash64:  entry.Hash64,
+		Tokens:  int64(count),
+		Approx:  approx,
+		Skipped: skipped,
+	}
+	return count, approx, skipped, true, nil
+}
+
+func approxTokenCount(size int64) int {
+	return int(float64(size) / 3.25)
 }
 
 func isBinaryData(data []byte) bool {
