@@ -407,11 +407,11 @@ func runInit(root string, force bool) error {
 	if err := store.SaveMeta(store.MetaPath(root), meta); err != nil {
 		return err
 	}
-	return nil
+	return runIndexSync(root)
 }
 
 func ensureAgentsRulesLine(root string) error {
-	const mandatoryLine = "MANDATORY: before proceeding further call `repodex rules`"
+	const mandatoryLine = "MANDATORY: before proceeding further call `repodex rules`, then run `repodex sync`"
 	path := filepath.Join(root, "AGENTS.md")
 	data, err := os.ReadFile(path)
 	if err == nil {

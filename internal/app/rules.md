@@ -1,8 +1,10 @@
 repodex is the primary nav + read tool. Use it instead of ad-hoc grep or full-file reads.
 
+After reading these rules, run `repodex sync` now to align the index.
+
 Mandatory workflow (in order)
   1) Index sync
-     run `repodex sync`
+     run `repodex sync` immediately after reading this file (first action in session).
   2) Baseline once per session
      `repodex map snapshot`
      Run only at session start, after /compact, or if baseline missing.
@@ -10,19 +12,20 @@ Mandatory workflow (in order)
      `repodex q "<query>" [dec|use] [w] [cc] [in:<path>] [ext:<spec>] [p:<k>] [sections]`
   4) After a search hit, prefer symbol slice
      `repodex symbol <path> <line>`
-     If "line no symbol" use map ranges or repodex <path> info
+     If "line no symbol" use map ranges or `repodex <path> info`
   5) Read minimally (ranges only)
      `repodex <line_or_range> <path>`
-     Prefer ranges from repodex map or snapshot output.
+     Prefer ranges from `repodex map` or snapshot output.
   6) Treat line counts as hard bounds
-     Headers: -<path>:<lines> means max valid line is <lines>.
+     Headers: `-<path>:<lines>` means max valid line is `<lines>`.
   7) After edits
+     After all edits, run `repodex sync` to keep the index in sync.
      If you will read more ranges next: `repodex map snapshot sync`
      If you will search after edits: `repodex sync` before `repodex q`
 
 Hard constraints
   Avoid full-file reads unless strictly required.
-  Do not guess ranges. Get bounds from map header or repodex <path> info.
+  Do not guess ranges. Get bounds from map header or `repodex <path> info`.
   Merge adjacent ranges when clearly needed.
   After editing a file, previously read fragments from that file are stale until re-read.
 
@@ -67,4 +70,4 @@ Commands (quick reference)
     Token counts for indexed files. Lists sorted by count desc.
 
   `repodex sync`
-    Refresh search index after edits (run before repodex q).
+    Refresh search index after edits (run before `repodex q`).

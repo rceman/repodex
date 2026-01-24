@@ -12,6 +12,7 @@ func TestRunInitWritesAgentsLine(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "tsconfig.json"), []byte("{}"), 0o644); err != nil {
 		t.Fatalf("write tsconfig: %v", err)
 	}
+	runGit(t, root, "init")
 
 	if err := runInit(root, false); err != nil {
 		t.Fatalf("runInit failed: %v", err)
@@ -21,7 +22,7 @@ func TestRunInitWritesAgentsLine(t *testing.T) {
 		t.Fatalf("read agents: %v", err)
 	}
 	first := strings.SplitN(string(data), "\n", 2)[0]
-	if first != "MANDATORY: before proceeding further call `repodex rules`" {
+	if first != "MANDATORY: before proceeding further call `repodex rules`, then run `repodex sync`" {
 		t.Fatalf("unexpected first line: %s", first)
 	}
 }
@@ -31,7 +32,8 @@ func TestRunInitKeepsAgentsLineIfPresent(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "tsconfig.json"), []byte("{}"), 0o644); err != nil {
 		t.Fatalf("write tsconfig: %v", err)
 	}
-	original := "foo\nMANDATORY: before proceeding further call `repodex rules`\nbar\n"
+	runGit(t, root, "init")
+	original := "foo\nMANDATORY: before proceeding further call `repodex rules`, then run `repodex sync`\nbar\n"
 	if err := os.WriteFile(filepath.Join(root, "AGENTS.md"), []byte(original), 0o644); err != nil {
 		t.Fatalf("write agents: %v", err)
 	}
@@ -52,6 +54,7 @@ func TestRunInitInsertsAfterHeader(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "tsconfig.json"), []byte("{}"), 0o644); err != nil {
 		t.Fatalf("write tsconfig: %v", err)
 	}
+	runGit(t, root, "init")
 	original := "# AGENTS.md\n\nExisting line\n"
 	if err := os.WriteFile(filepath.Join(root, "AGENTS.md"), []byte(original), 0o644); err != nil {
 		t.Fatalf("write agents: %v", err)
@@ -63,7 +66,7 @@ func TestRunInitInsertsAfterHeader(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read agents: %v", err)
 	}
-	expected := "# AGENTS.md\n\nMANDATORY: before proceeding further call `repodex rules`\n\nExisting line\n"
+	expected := "# AGENTS.md\n\nMANDATORY: before proceeding further call `repodex rules`, then run `repodex sync`\n\nExisting line\n"
 	if string(data) != expected {
 		t.Fatalf("unexpected agents content: %q", string(data))
 	}
@@ -74,6 +77,7 @@ func TestRunInitAddsRepodexToGitignore(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "tsconfig.json"), []byte("{}"), 0o644); err != nil {
 		t.Fatalf("write tsconfig: %v", err)
 	}
+	runGit(t, root, "init")
 	if err := os.WriteFile(filepath.Join(root, ".gitignore"), []byte("node_modules\n"), 0o644); err != nil {
 		t.Fatalf("write gitignore: %v", err)
 	}
@@ -94,6 +98,7 @@ func TestRunInitKeepsRepodexInGitignore(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "tsconfig.json"), []byte("{}"), 0o644); err != nil {
 		t.Fatalf("write tsconfig: %v", err)
 	}
+	runGit(t, root, "init")
 	original := "node_modules\n.repodex\n"
 	if err := os.WriteFile(filepath.Join(root, ".gitignore"), []byte(original), 0o644); err != nil {
 		t.Fatalf("write gitignore: %v", err)
