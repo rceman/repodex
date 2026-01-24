@@ -6,6 +6,7 @@ import (
 	"github.com/memkit/repodex/internal/lang"
 	golang "github.com/memkit/repodex/internal/lang/go"
 	"github.com/memkit/repodex/internal/lang/php"
+	"github.com/memkit/repodex/internal/lang/python"
 	"github.com/memkit/repodex/internal/lang/ts"
 )
 
@@ -36,6 +37,13 @@ func PluginsForProfiles(profiles []string) []lang.LanguagePlugin {
 			}
 			seen[plugin.ID()] = struct{}{}
 			out = append(out, plugin)
+		case "python":
+			plugin := python.PythonPlugin{}
+			if _, ok := seen[plugin.ID()]; ok {
+				continue
+			}
+			seen[plugin.ID()] = struct{}{}
+			out = append(out, plugin)
 		}
 	}
 	return out
@@ -53,6 +61,8 @@ func ExtensionMapForProfiles(profiles []string) map[string]lang.LanguagePlugin {
 			addExts(out, plugin, ".go", ".mod", ".work")
 		case "php":
 			addExts(out, plugin, ".php")
+		case "python":
+			addExts(out, plugin, ".py", ".pyi", ".pyw")
 		}
 	}
 	return out

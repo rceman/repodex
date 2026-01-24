@@ -16,6 +16,7 @@ import (
 	"github.com/memkit/repodex/internal/lang"
 	golang "github.com/memkit/repodex/internal/lang/go"
 	php "github.com/memkit/repodex/internal/lang/php"
+	"github.com/memkit/repodex/internal/lang/python"
 	"github.com/memkit/repodex/internal/profile"
 	"github.com/memkit/repodex/internal/store"
 )
@@ -119,7 +120,7 @@ func buildMap(root string, format string) (string, error) {
 		}
 		ext := strings.ToLower(filepath.Ext(path))
 		switch ext {
-		case ".go", ".php":
+		case ".go", ".php", ".py", ".pyi", ".pyw":
 			src, err := os.ReadFile(fullPath)
 			if err != nil {
 				return "", err
@@ -127,8 +128,10 @@ func buildMap(root string, format string) (string, error) {
 			var entries []lang.StructureEntry
 			if ext == ".go" {
 				entries, err = golang.GoStructureExtractor{}.Structure(path, src)
-			} else {
+			} else if ext == ".php" {
 				entries, err = php.PHPStructureExtractor{}.Structure(path, src)
+			} else {
+				entries, err = python.PythonStructureExtractor{}.Structure(path, src)
 			}
 			if err != nil {
 				return "", err

@@ -11,6 +11,7 @@ import (
 	"github.com/memkit/repodex/internal/lang"
 	golang "github.com/memkit/repodex/internal/lang/go"
 	php "github.com/memkit/repodex/internal/lang/php"
+	python "github.com/memkit/repodex/internal/lang/python"
 )
 
 func structureEntries(root, path string) ([]lang.StructureEntry, error) {
@@ -37,6 +38,8 @@ func structureEntries(root, path string) ([]lang.StructureEntry, error) {
 		entries, err = golang.GoStructureExtractor{}.Structure(path, src)
 	case ".php":
 		entries, err = php.PHPStructureExtractor{}.Structure(path, src)
+	case ".py", ".pyi", ".pyw":
+		entries, err = python.PythonStructureExtractor{}.Structure(path, src)
 	default:
 		return nil, fmt.Errorf("structure: unsupported file type: %s", path)
 	}

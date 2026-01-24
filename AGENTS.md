@@ -16,3 +16,11 @@ When the user asks to "feature plan", "create feature plan", "plan feature", or 
 - If a target file is specified, create `<path>.feat.md` next to it.
 - If no target file is specified, ask which file the plan is for (unless the file is obvious from recent context).
 - Use a numbered checklist format: `1. [ ] ...` for each item.
+
+## New language support (mandatory)
+
+When asked to add support for a new language, follow both specs:
+- Profile + detection + indexing/tokenization: `spec_example/new_profile_spec.md`
+- Map/structure support: `spec_example/new_map_structure_spec.md`
+
+Do not skip any sections; treat both specs as the checklist of required steps.

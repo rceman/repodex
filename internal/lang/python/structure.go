@@ -1,0 +1,303 @@
+package python
+
+import (
+	"path/filepath"
+	"strings"
+
+	"github.com/memkit/repodex/internal/lang"
+	"github.com/memkit/repodex/internal/textutil"
+)
+
+// PythonStructureExtractor extracts class and function structure entries.
+type PythonStructureExtractor struct{}
+
+type openBlock struct {
+	entryIndex int
+	indent     int
+	kind       string
+}
+
+// Structure scans a Python file and returns structure entries using indentation heuristics.
+func (PythonStructureExtractor) Structure(path string, src []byte) ([]lang.StructureEntry, error) {
+	ext := strings.ToLower(filepath.Ext(path))
+	if ext != ".py" && ext != ".pyi" && ext != ".pyw" {
+		return nil, nil
+	}
+	normalized := textutil.NormalizeNewlinesString(string(src))
+	lines := strings.Split(normalized, "\n")
+	if len(lines) == 0 {
+		return nil, nil
+	}
+
+	entries := make([]lang.StructureEntry, 0, len(lines)/4)
+	var blocks []openBlock
+	lastContentLine := 0
+
+	for i := 0; i < len(lines); i++ {
+		raw := lines[i]
+		lineNum := i + 1
+		trimmed := strings.TrimSpace(raw)
+		indent := leadingIndent(raw)
+		prevContentLine := lastContentLine
+		if trimmed != "" {
+			lastContentLine = lineNum
+		}
+
+		if trimmed != "" {
+			closeBlocks(&blocks, indent, prevContentLine, &entries)
+		}
+		if trimmed == "" || strings.HasPrefix(trimmed, "#") || strings.HasPrefix(trimmed, "@") {
+			continue
+		}
+
+		signature, headerEnd, kind, name := parseHeader(lines, i)
+		if kind == "" || name == "" || signature == "" {
+			continue
+		}
+		entryKind := kind
+		if kind == "func" && isInsideClass(blocks, indent) {
+			entryKind = "method"
+		}
+		entries = append(entries, lang.StructureEntry{
+			StartLine: lineNum,
+			EndLine:   lineNum,
+			Signature: signature,
+			Name:      name,
+			Kind:      entryKind,
+		})
+		blocks = append(blocks, openBlock{entryIndex: len(entries) - 1, indent: indent, kind: entryKind})
+
+		for j := i + 1; j <= headerEnd && j < len(lines); j++ {
+			if strings.TrimSpace(lines[j]) != "" {
+				lastContentLine = j + 1
+			}
+		}
+		i = headerEnd
+	}
+
+	if lastContentLine == 0 {
+		lastContentLine = len(lines)
+	}
+	for len(blocks) > 0 {
+		block := blocks[len(blocks)-1]
+		blocks = blocks[:len(blocks)-1]
+		endLine := lastContentLine
+		if endLine < entries[block.entryIndex].StartLine {
+			endLine = entries[block.entryIndex].StartLine
+		}
+		entries[block.entryIndex].EndLine = endLine
+	}
+	return entries, nil
+}
+
+func closeBlocks(blocks *[]openBlock, indent int, endLine int, entries *[]lang.StructureEntry) {
+	for len(*blocks) > 0 && indent <= (*blocks)[len(*blocks)-1].indent {
+		block := (*blocks)[len(*blocks)-1]
+		*blocks = (*blocks)[:len(*blocks)-1]
+		if endLine <= 0 {
+			endLine = (*entries)[block.entryIndex].StartLine
+		}
+		(*entries)[block.entryIndex].EndLine = endLine
+	}
+}
+
+func isInsideClass(blocks []openBlock, indent int) bool {
+	for i := len(blocks) - 1; i >= 0; i-- {
+		if blocks[i].kind == "class" && indent > blocks[i].indent {
+			return true
+		}
+	}
+	return false
+}
+
+func parseHeader(lines []string, start int) (string, int, string, string) {
+	raw := strings.TrimSpace(lines[start])
+	kind := ""
+	name := ""
+
+	fields := strings.Fields(raw)
+	if len(fields) >= 1 && fields[0] == "class" {
+		kind = "class"
+		name = extractNameAfterKeyword(raw, "class")
+	} else if len(fields) >= 2 && fields[0] == "async" && fields[1] == "def" {
+		kind = "func"
+		name = extractNameAfterKeyword(raw, "def")
+	} else if len(fields) >= 1 && fields[0] == "def" {
+		kind = "func"
+		name = extractNameAfterKeyword(raw, "def")
+	} else {
+		return "", start, "", ""
+	}
+
+	parts := make([]string, 0, 2)
+	parenDepth := 0
+	inString := byte(0)
+	escaped := false
+	end := start
+	for {
+		line := strings.TrimSpace(lines[end])
+		line = stripInlineComment(line)
+		if line != "" {
+			parts = append(parts, line)
+		}
+		parenDepth = updateParenDepth(line, parenDepth, &inString, &escaped)
+		if parenDepth == 0 && headerEndsHere(line) {
+			break
+		}
+		if end+1 >= len(lines) {
+			break
+		}
+		end++
+	}
+
+	signature := normalizeSignature(strings.Join(parts, " "))
+	signature = trimHeaderSuffix(signature)
+	if signature == "" {
+		return "", end, "", ""
+	}
+	return signature, end, kind, name
+}
+
+func headerEndsHere(line string) bool {
+	colon := strings.LastIndex(line, ":")
+	if colon < 0 {
+		return false
+	}
+	lastParen := strings.LastIndex(line, ")")
+	if lastParen < 0 {
+		return true
+	}
+	return colon > lastParen
+}
+
+func trimHeaderSuffix(signature string) string {
+	colon := strings.LastIndex(signature, ":")
+	if colon < 0 {
+		return signature
+	}
+	lastParen := strings.LastIndex(signature, ")")
+	if lastParen >= 0 && colon <= lastParen {
+		return signature
+	}
+	return strings.TrimSpace(signature[:colon])
+}
+
+func normalizeSignature(signature string) string {
+	signature = strings.ReplaceAll(signature, "\\", " ")
+	return strings.Join(strings.Fields(signature), " ")
+}
+
+func extractNameAfterKeyword(line string, keyword string) string {
+	idx := strings.Index(line, keyword)
+	if idx < 0 {
+		return ""
+	}
+	rest := strings.TrimSpace(line[idx+len(keyword):])
+	return extractIdentifier(rest)
+}
+
+func extractIdentifier(value string) string {
+	if value == "" {
+		return ""
+	}
+	start := -1
+	for i, r := range value {
+		if (r >= 'A' && r <= 'Z') || (r >= 'a' && r <= 'z') || r == '_' {
+			start = i
+			break
+		}
+		if r != ' ' && r != '\t' {
+			return ""
+		}
+	}
+	if start == -1 {
+		return ""
+	}
+	end := start
+	for end < len(value) {
+		r := value[end]
+		if (r >= 'A' && r <= 'Z') || (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '_' {
+			end++
+			continue
+		}
+		break
+	}
+	return value[start:end]
+}
+
+func stripInlineComment(line string) string {
+	inString := byte(0)
+	escaped := false
+	for i := 0; i < len(line); i++ {
+		ch := line[i]
+		if inString != 0 {
+			if escaped {
+				escaped = false
+				continue
+			}
+			if ch == '\\' {
+				escaped = true
+				continue
+			}
+			if ch == inString {
+				inString = 0
+			}
+			continue
+		}
+		switch ch {
+		case '"', '\'':
+			inString = ch
+		case '#':
+			return strings.TrimSpace(line[:i])
+		}
+	}
+	return line
+}
+
+func updateParenDepth(line string, depth int, inString *byte, escaped *bool) int {
+	for i := 0; i < len(line); i++ {
+		ch := line[i]
+		if *inString != 0 {
+			if *escaped {
+				*escaped = false
+				continue
+			}
+			if ch == '\\' {
+				*escaped = true
+				continue
+			}
+			if ch == *inString {
+				*inString = 0
+			}
+			continue
+		}
+		switch ch {
+		case '#':
+			return depth
+		case '"', '\'':
+			*inString = ch
+		case '(':
+			depth++
+		case ')':
+			if depth > 0 {
+				depth--
+			}
+		}
+	}
+	return depth
+}
+
+func leadingIndent(line string) int {
+	indent := 0
+	for i := 0; i < len(line); i++ {
+		switch line[i] {
+		case ' ':
+			indent++
+		case '\t':
+			indent += 4
+		default:
+			return indent
+		}
+	}
+	return indent
+}

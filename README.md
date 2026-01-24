@@ -21,7 +21,7 @@ Small CLI for indexing TypeScript/TSX or Go codebases and serving simple search/
 
 ## Profiles
 
-Supported profiles: `ts_js`, `go`. `repodex init` auto-detects profiles based on repo contents when possible.
+Supported profiles: `ts_js`, `go`, `php`, `python`, `node`. `repodex init` auto-detects profiles based on repo contents when possible.
 
 ## Config
 
