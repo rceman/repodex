@@ -345,6 +345,9 @@ func runInit(root string, force bool) error {
 	if err := ensureAgentsRulesLine(root); err != nil {
 		return err
 	}
+	if err := ensureGitignoreRepodex(root); err != nil {
+		return err
+	}
 
 	defaults := config.DefaultRuntimeConfig()
 	detected, err := profile.DetectProfiles(profile.DetectContext{Root: root})
@@ -439,6 +442,30 @@ func ensureAgentsRulesLine(root string) error {
 		return err
 	}
 	content := mandatoryLine + "\n\n"
+	return os.WriteFile(path, []byte(content), 0o644)
+}
+
+func ensureGitignoreRepodex(root string) error {
+	path := filepath.Join(root, ".gitignore")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
+	}
+	lines := strings.Split(string(data), "\n")
+	for _, line := range lines {
+		if strings.TrimSpace(line) == ".repodex" {
+			return nil
+		}
+	}
+	needsNewline := len(data) > 0 && data[len(data)-1] != '\n'
+	content := string(data)
+	if needsNewline {
+		content += "\n"
+	}
+	content += ".repodex\n"
 	return os.WriteFile(path, []byte(content), 0o644)
 }
 

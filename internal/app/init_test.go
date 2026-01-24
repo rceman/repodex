@@ -68,3 +68,44 @@ func TestRunInitInsertsAfterHeader(t *testing.T) {
 		t.Fatalf("unexpected agents content: %q", string(data))
 	}
 }
+
+func TestRunInitAddsRepodexToGitignore(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "tsconfig.json"), []byte("{}"), 0o644); err != nil {
+		t.Fatalf("write tsconfig: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(root, ".gitignore"), []byte("node_modules\n"), 0o644); err != nil {
+		t.Fatalf("write gitignore: %v", err)
+	}
+	if err := runInit(root, false); err != nil {
+		t.Fatalf("runInit failed: %v", err)
+	}
+	data, err := os.ReadFile(filepath.Join(root, ".gitignore"))
+	if err != nil {
+		t.Fatalf("read gitignore: %v", err)
+	}
+	if !strings.Contains(string(data), "\n.repodex\n") && !strings.HasSuffix(string(data), "\n.repodex\n") {
+		t.Fatalf("expected .repodex to be added, got: %q", string(data))
+	}
+}
+
+func TestRunInitKeepsRepodexInGitignore(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "tsconfig.json"), []byte("{}"), 0o644); err != nil {
+		t.Fatalf("write tsconfig: %v", err)
+	}
+	original := "node_modules\n.repodex\n"
+	if err := os.WriteFile(filepath.Join(root, ".gitignore"), []byte(original), 0o644); err != nil {
+		t.Fatalf("write gitignore: %v", err)
+	}
+	if err := runInit(root, false); err != nil {
+		t.Fatalf("runInit failed: %v", err)
+	}
+	data, err := os.ReadFile(filepath.Join(root, ".gitignore"))
+	if err != nil {
+		t.Fatalf("read gitignore: %v", err)
+	}
+	if string(data) != original {
+		t.Fatalf("gitignore content changed: %q", string(data))
+	}
+}
