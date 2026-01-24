@@ -31,22 +31,22 @@ func (PythonStructureExtractor) Structure(path string, src []byte) ([]lang.Struc
 
 	entries := make([]lang.StructureEntry, 0, len(lines)/4)
 	var blocks []openBlock
-	lastContentLine := 0
+	lastCodeLine := 0
 
 	for i := 0; i < len(lines); i++ {
 		raw := lines[i]
 		lineNum := i + 1
 		trimmed := strings.TrimSpace(raw)
 		indent := leadingIndent(raw)
-		prevContentLine := lastContentLine
+		prevCodeLine := lastCodeLine
 		isDecorator := strings.HasPrefix(trimmed, "@")
 		isComment := strings.HasPrefix(trimmed, "#")
-		if trimmed != "" && !isDecorator {
-			lastContentLine = lineNum
+		if trimmed != "" && !isDecorator && !isComment {
+			lastCodeLine = lineNum
 		}
 
 		if trimmed != "" && !isDecorator && !isComment {
-			closeBlocks(&blocks, indent, lineNum, prevContentLine, lines, &entries)
+			closeBlocks(&blocks, indent, lineNum, prevCodeLine, lines, &entries)
 		}
 		if trimmed == "" || isComment || isDecorator {
 			continue
@@ -71,20 +71,21 @@ func (PythonStructureExtractor) Structure(path string, src []byte) ([]lang.Struc
 		blocks = append(blocks, openBlock{entryIndex: len(entries) - 1, indent: indent, kind: entryKind})
 
 		for j := i + 1; j <= headerEnd && j < len(lines); j++ {
-			if strings.TrimSpace(lines[j]) != "" {
-				lastContentLine = j + 1
+			text := strings.TrimSpace(lines[j])
+			if text != "" && !strings.HasPrefix(text, "@") && !strings.HasPrefix(text, "#") {
+				lastCodeLine = j + 1
 			}
 		}
 		i = headerEnd
 	}
 
-	if lastContentLine == 0 {
-		lastContentLine = len(lines)
+	if lastCodeLine == 0 {
+		lastCodeLine = len(lines)
 	}
 	for len(blocks) > 0 {
 		block := blocks[len(blocks)-1]
 		blocks = blocks[:len(blocks)-1]
-		endLine := lastContentLine
+		endLine := lastCodeLine
 		if endLine < entries[block.entryIndex].StartLine {
 			endLine = entries[block.entryIndex].StartLine
 		}

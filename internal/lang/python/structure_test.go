@@ -34,7 +34,7 @@ func TestPythonStructureExtractorFixture(t *testing.T) {
 		"Baz":      {"class", 17, 18, "class Baz", ""},
 		"Qux":      {"class", 20, 21, "class Qux", ""},
 		"Bar":      {"class", 23, 25, "class Bar(Baz, Qux)", ""},
-		"coro":     {"func", 27, 31, "async def coro(a, b)", ""},
+		"coro":     {"func", 27, 29, "async def coro(a, b)", ""},
 		"stub":     {"func", 32, 32, "def stub(x: int) -> int", "int"},
 	}
 	if len(entries) != len(expected) {
@@ -109,6 +109,45 @@ func TestPythonStructureExtractorStubFixture(t *testing.T) {
 		}
 		if entry.ReturnType != want.ret {
 			t.Fatalf("entry %s return type mismatch: %s", entry.Name, entry.ReturnType)
+		}
+	}
+}
+
+func TestPythonStructureExtractorDedentComments(t *testing.T) {
+	src := []byte(`class Foo:
+    def bar(self):
+        return 1
+    # comment
+    @decorator
+def top():
+    pass
+`)
+	entries, err := PythonStructureExtractor{}.Structure("fixture.py", src)
+	if err != nil {
+		t.Fatalf("extract structure: %v", err)
+	}
+	expected := map[string]struct {
+		kind  string
+		start int
+		end   int
+	}{
+		"Foo": {"class", 1, 3},
+		"bar": {"method", 2, 3},
+		"top": {"func", 6, 7},
+	}
+	if len(entries) != len(expected) {
+		t.Fatalf("unexpected entry count %d", len(entries))
+	}
+	for _, entry := range entries {
+		want, ok := expected[entry.Name]
+		if !ok {
+			t.Fatalf("unexpected entry %s", entry.Name)
+		}
+		if entry.Kind != want.kind {
+			t.Fatalf("entry %s kind mismatch: %s", entry.Name, entry.Kind)
+		}
+		if entry.StartLine != want.start || entry.EndLine != want.end {
+			t.Fatalf("entry %s range mismatch: %d-%d", entry.Name, entry.StartLine, entry.EndLine)
 		}
 	}
 }
