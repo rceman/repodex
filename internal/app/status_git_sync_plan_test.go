@@ -30,6 +30,9 @@ func TestGitChangeDetectionAndSyncPlan(t *testing.T) {
 	if err := os.WriteFile(aPath, []byte("const a = 1;\n"), 0o644); err != nil {
 		t.Fatalf("failed to write a.ts: %v", err)
 	}
+	if err := os.WriteFile(filepath.Join(root, "AGENTS.md"), []byte("MANDATORY: before proceeding further call `repodex rules`\n"), 0o644); err != nil {
+		t.Fatalf("failed to write agents: %v", err)
+	}
 	runGit(t, root, "add", ".")
 	runGit(t, root, "commit", "-m", "initial")
 
@@ -209,6 +212,9 @@ func TestRepodexOnlyDirtySyncPlanNoop(t *testing.T) {
 	aPath := filepath.Join(root, "a.ts")
 	if err := os.WriteFile(aPath, []byte("const a = 1;\n"), 0o644); err != nil {
 		t.Fatalf("failed to write a.ts: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "AGENTS.md"), []byte("MANDATORY: before proceeding further call `repodex rules`\n"), 0o644); err != nil {
+		t.Fatalf("failed to write agents: %v", err)
 	}
 	runGit(t, root, "add", ".")
 	runGit(t, root, "commit", "-m", "initial")

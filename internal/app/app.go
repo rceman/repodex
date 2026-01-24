@@ -128,6 +128,17 @@ func Run(args []string) int {
 			return 1
 		}
 		return 0
+	case "rules":
+		repoRoot, err := resolveRepoRoot(".")
+		if err != nil {
+			_, _ = fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		if err := runRules(repoRoot); err != nil {
+			_, _ = fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		return 0
 	case "sync":
 		repoRoot, err := resolveRepoRoot(".")
 		if err != nil {
@@ -331,6 +342,9 @@ func runInit(root string, force bool) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
+	if err := ensureAgentsRulesLine(root); err != nil {
+		return err
+	}
 
 	defaults := config.DefaultRuntimeConfig()
 	detected, err := profile.DetectProfiles(profile.DetectContext{Root: root})
@@ -391,6 +405,41 @@ func runInit(root string, force bool) error {
 		return err
 	}
 	return nil
+}
+
+func ensureAgentsRulesLine(root string) error {
+	const mandatoryLine = "MANDATORY: before proceeding further call `repodex rules`"
+	path := filepath.Join(root, "AGENTS.md")
+	data, err := os.ReadFile(path)
+	if err == nil {
+		content := string(data)
+		if strings.Contains(content, "call `repodex rules`") {
+			return nil
+		}
+		lines := strings.Split(content, "\n")
+		if len(lines) > 0 && strings.HasPrefix(strings.TrimSpace(lines[0]), "# AGENTS.md") {
+			restStart := 1
+			if len(lines) > 1 && strings.TrimSpace(lines[1]) == "" {
+				restStart = 2
+			}
+			rest := strings.Join(lines[restStart:], "\n")
+			content = lines[0] + "\n\n" + mandatoryLine + "\n\n"
+			if rest != "" {
+				content += rest
+			}
+			return os.WriteFile(path, []byte(content), 0o644)
+		}
+		if content != "" && !strings.HasSuffix(content, "\n") {
+			content += "\n"
+		}
+		content = mandatoryLine + "\n\n" + content
+		return os.WriteFile(path, []byte(content), 0o644)
+	}
+	if !os.IsNotExist(err) {
+		return err
+	}
+	content := mandatoryLine + "\n\n"
+	return os.WriteFile(path, []byte(content), 0o644)
 }
 
 func precomputedFromCache(entry cachex.CacheEntry) (index.PrecomputedFile, error) {

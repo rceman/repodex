@@ -132,17 +132,6 @@ Example of the header followed by structure lines:
 lines313 87c834023b63eddc pages2
 13 type PHPStructureExtractor
 15-20 type openBlock
-22-25 type scanResult
-28-139 method Structure
-141-159 func appendBlockEntry []openBlock
-161-168 func hasOpenClass bool
-170-189 func stripLeadingModifiers string
-191-202 func extractNamespaceName string
-204-212 func extractNameAfter string
-214-224 func extractIdentifier string
-226-236 func trimSignature string
-238-295 func scanLine scanResult
-297-313 func normalizeSignature string
 ```
 
 Examples:
@@ -159,6 +148,9 @@ Output is a single 16-hex line.
 ## Hash (`repodex hash <path>`)
 Use to confirm a file has not changed since the last read or edit.
 Output is a single hex hash line.
+
+## Rules (`repodex rules`)
+Print the embedded rules text.
 
 ## Files (`repodex files`)
 Examples: `repodex files`, `repodex files internal/**/*.go`, `repodex files internal/profile`, `repodex files ext:go,md`

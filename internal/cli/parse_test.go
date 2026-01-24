@@ -392,6 +392,22 @@ func TestParseTokensUsage(t *testing.T) {
 	}
 }
 
+func TestParseRules(t *testing.T) {
+	cmd, err := Parse([]string{"rules"})
+	if err != nil {
+		t.Fatalf("parse failed: %v", err)
+	}
+	if cmd.Action != "rules" {
+		t.Fatalf("expected action rules, got %q", cmd.Action)
+	}
+}
+
+func TestParseRulesUsage(t *testing.T) {
+	if _, err := Parse([]string{"rules", "extra"}); err == nil {
+		t.Fatalf("expected error")
+	}
+}
+
 func TestParseFilesWithFlagsAndGlob(t *testing.T) {
 	cmd, err := Parse([]string{"files", "ext:go,md", "internal/**/*.go"})
 	if err != nil {
