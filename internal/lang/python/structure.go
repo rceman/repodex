@@ -43,9 +43,6 @@ func (PythonStructureExtractor) Structure(path string, src []byte) ([]lang.Struc
 		isComment := strings.HasPrefix(trimmed, "#")
 		if trimmed != "" && !isDecorator && !isComment {
 			lastCodeLine = lineNum
-		}
-
-		if trimmed != "" && !isDecorator && !isComment {
 			closeBlocks(&blocks, indent, lineNum, prevCodeLine, lines, &entries)
 		}
 		if trimmed == "" || isComment || isDecorator {
@@ -80,7 +77,7 @@ func (PythonStructureExtractor) Structure(path string, src []byte) ([]lang.Struc
 	}
 
 	if lastCodeLine == 0 {
-		lastCodeLine = len(lines)
+		lastCodeLine = lastNonEmptyCodeLine(lines)
 	}
 	for len(blocks) > 0 {
 		block := blocks[len(blocks)-1]
@@ -337,4 +334,15 @@ func leadingIndent(line string) int {
 		}
 	}
 	return indent
+}
+
+func lastNonEmptyCodeLine(lines []string) int {
+	for i := len(lines) - 1; i >= 0; i-- {
+		trimmed := strings.TrimSpace(lines[i])
+		if trimmed == "" || strings.HasPrefix(trimmed, "#") || strings.HasPrefix(trimmed, "@") {
+			continue
+		}
+		return i + 1
+	}
+	return 1
 }

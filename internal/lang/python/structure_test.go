@@ -151,3 +151,17 @@ def top():
 		}
 	}
 }
+
+func TestPythonStructureExtractorAllCommentsEOF(t *testing.T) {
+	src := []byte(`# only comments
+@decorator
+
+`)
+	entries, err := PythonStructureExtractor{}.Structure("fixture.py", src)
+	if err != nil {
+		t.Fatalf("extract structure: %v", err)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("unexpected entry count %d", len(entries))
+	}
+}
