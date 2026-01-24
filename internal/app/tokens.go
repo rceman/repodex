@@ -88,7 +88,23 @@ func runTokens(root string, target string, timing bool) error {
 	if file != "" {
 		entry, ok := indexed[file]
 		if !ok {
-			return fmt.Errorf("file not indexed: %s", file)
+			count, approx, skipped, err := tokenCountForPath(rootReal, file, getTokenizer, false)
+			if err != nil {
+				return err
+			}
+			if skipped {
+				return fmt.Errorf("file not eligible for token count: %s", file)
+			}
+			if approx {
+				if _, err = fmt.Fprintf(os.Stdout, "~%d\n", count); err != nil {
+					return err
+				}
+				return printTiming()
+			}
+			if _, err = fmt.Fprintln(os.Stdout, count); err != nil {
+				return err
+			}
+			return printTiming()
 		}
 		count, approx, skipped, updated, err := tokenCountForEntry(rootReal, entry, getTokenizer, false, cache)
 		if err != nil {

@@ -11,6 +11,7 @@ import (
 	"github.com/memkit/repodex/internal/config"
 	"github.com/memkit/repodex/internal/index"
 	"github.com/memkit/repodex/internal/profile"
+	"github.com/memkit/repodex/internal/scan"
 	"github.com/memkit/repodex/internal/store"
 )
 
@@ -55,11 +56,16 @@ func runFiles(root string, glob string, extSpec string, extProvided bool) error 
 		indexedSet[path] = struct{}{}
 	}
 
-	if directFile != "" {
-		return writeDirectFile(root, cfg, directFile, indexedSet, lineCounts, extSet)
+	matcher, hasMatcher, err := loadGitignoreMatcher(root)
+	if err != nil {
+		return err
 	}
 
-	repoFiles, err := listRepoFiles(root)
+	if directFile != "" {
+		return writeDirectFile(root, cfg, directFile, indexedSet, lineCounts, extSet, matcher, hasMatcher)
+	}
+
+	repoFiles, err := listRepoFiles(root, matcher, hasMatcher)
 	if err != nil {
 		return err
 	}
@@ -141,7 +147,7 @@ func filterOtherFiles(root string, repoFiles []string, indexedSet map[string]str
 	return out, nil
 }
 
-func listRepoFiles(root string) ([]string, error) {
+func listRepoFiles(root string, matcher scan.IgnoreMatcher, hasMatcher bool) ([]string, error) {
 	out := make([]string, 0, 256)
 	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
 		if err != nil {
@@ -161,6 +167,12 @@ func listRepoFiles(root string) ([]string, error) {
 			}
 			return nil
 		}
+		if hasMatcher && matcher.ShouldIgnore(rel, d.IsDir()) {
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
 		if d.IsDir() {
 			return nil
 		}
@@ -173,6 +185,39 @@ func listRepoFiles(root string) ([]string, error) {
 	return out, nil
 }
 
+func loadGitignoreMatcher(root string) (scan.IgnoreMatcher, bool, error) {
+	path := filepath.Join(root, ".gitignore")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return scan.IgnoreMatcher{}, false, nil
+		}
+		return scan.IgnoreMatcher{}, false, err
+	}
+	lines := strings.Split(string(data), "\n")
+	patterns := make([]string, 0, len(lines))
+	for _, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+			continue
+		}
+		negate := strings.HasPrefix(trimmed, "!")
+		value := strings.TrimPrefix(trimmed, "!")
+		value = filepath.ToSlash(value)
+		if !strings.Contains(value, "/") {
+			value = "**/" + value
+		}
+		if negate {
+			value = "!" + value
+		}
+		patterns = append(patterns, value)
+	}
+	if len(patterns) == 0 {
+		return scan.IgnoreMatcher{}, false, nil
+	}
+	return scan.NewIgnoreMatcher(patterns), true, nil
+}
+
 func isHardExcludedPath(rel string) bool {
 	if rel == ".repodex" || strings.HasPrefix(rel, ".repodex/") {
 		return true
@@ -180,10 +225,13 @@ func isHardExcludedPath(rel string) bool {
 	if rel == ".git" || strings.HasPrefix(rel, ".git/") {
 		return true
 	}
+	if rel == ".gitignore" {
+		return true
+	}
 	return false
 }
 
-func writeDirectFile(root string, cfg config.Config, path string, indexedSet map[string]struct{}, lineCounts map[string]uint32, extSet map[string]struct{}) error {
+func writeDirectFile(root string, cfg config.Config, path string, indexedSet map[string]struct{}, lineCounts map[string]uint32, extSet map[string]struct{}, matcher scan.IgnoreMatcher, hasMatcher bool) error {
 	if len(extSet) > 0 && !matchExt(path, extSet) {
 		return nil
 	}
@@ -192,6 +240,9 @@ func writeDirectFile(root string, cfg config.Config, path string, indexedSet map
 	if _, ok := indexedSet[path]; ok {
 		indexedList = append(indexedList, fileLine{path: path, lines: lineCounts[path]})
 	} else {
+		if hasMatcher && matcher.ShouldIgnore(path, false) {
+			return nil
+		}
 		lines, err := countLines(filepath.Join(root, filepath.FromSlash(path)))
 		if err == nil {
 			otherList = append(otherList, fileLine{path: path, lines: uint32(lines)})

@@ -64,10 +64,11 @@ Commands (quick reference)
     info: lines/pages (and maybe structure); p:<k>: page; N: head; -N: tail.
 
   `repodex files [glob|dir|ext:<spec>]`
-    List files + line counts, grouped under `INDEX` and `OTHER` as out-of-scope
+    List files with line counts as first part, grouped under `INDEX` as indexed and `OTHER` as out-of-scope
 
   `repodex tokens [path] [--time]`
-    Token counts for indexed files. Lists sorted by count desc.
+    Without path lists token count for all indexed files
+    With path prints token count for that file
 
   `repodex sync`
     Refresh search index after edits (run before `repodex q`).

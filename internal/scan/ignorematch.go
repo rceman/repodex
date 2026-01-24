@@ -12,11 +12,11 @@ type pattern struct {
 	dirOnly bool
 }
 
-type ignoreMatcher struct {
+type IgnoreMatcher struct {
 	patterns []pattern
 }
 
-func newIgnoreMatcher(patterns []string) ignoreMatcher {
+func NewIgnoreMatcher(patterns []string) IgnoreMatcher {
 	var compiled []pattern
 	for _, raw := range patterns {
 		if raw == "" {
@@ -40,10 +40,10 @@ func newIgnoreMatcher(patterns []string) ignoreMatcher {
 			dirOnly: dirOnly,
 		})
 	}
-	return ignoreMatcher{patterns: compiled}
+	return IgnoreMatcher{patterns: compiled}
 }
 
-func (m ignoreMatcher) shouldIgnore(path string, isDir bool) bool {
+func (m IgnoreMatcher) ShouldIgnore(path string, isDir bool) bool {
 	ignored := false
 	for _, p := range m.patterns {
 		if p.matches(path, isDir) {

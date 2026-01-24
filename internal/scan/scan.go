@@ -102,7 +102,7 @@ func WalkRefsWithExts(root string, rules profile.EffectiveRules, includeExts []s
 }
 
 func collectWithExts(root string, rules profile.EffectiveRules, includeExts []string) ([]candidate, error) {
-	matcher := newIgnoreMatcher(rules.ScanIgnore)
+	matcher := NewIgnoreMatcher(rules.ScanIgnore)
 	var candidates []candidate
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -130,7 +130,7 @@ func collectWithExts(root string, rules profile.EffectiveRules, includeExts []st
 		}
 
 		if d.IsDir() {
-			if matcher.shouldIgnore(rel, true) {
+			if matcher.ShouldIgnore(rel, true) {
 				if rules.PreviewAllow.PreviewAllowsPrefix(rel) {
 					return nil
 				}
@@ -140,7 +140,7 @@ func collectWithExts(root string, rules profile.EffectiveRules, includeExts []st
 		}
 
 		lowerRel := strings.ToLower(rel)
-		if matcher.shouldIgnore(rel, false) {
+		if matcher.ShouldIgnore(rel, false) {
 			return nil
 		}
 		if profile.IsKnownBinaryExt(lowerRel) {

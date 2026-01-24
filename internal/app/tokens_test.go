@@ -89,6 +89,24 @@ func TestRunTokensFile(t *testing.T) {
 	}
 }
 
+func TestRunTokensFileOutOfScope(t *testing.T) {
+	root := t.TempDir()
+	content := "alpha beta\n"
+	writeTokensFile(t, root, "note.md", content)
+	writeTokenIndex(t, root, nil)
+
+	out, err := captureTokensStdout(t, func() error {
+		return runTokens(root, "note.md", false)
+	})
+	if err != nil {
+		t.Fatalf("run tokens: %v", err)
+	}
+	want := fmt.Sprintf("%d\n", exactTokens(t, content))
+	if out != want {
+		t.Fatalf("unexpected output: %q", out)
+	}
+}
+
 func TestRunTokensCacheInvalidatesOnIndexChange(t *testing.T) {
 	root := t.TempDir()
 	contentA := strings.Repeat("alpha beta gamma delta ", 20)

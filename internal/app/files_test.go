@@ -146,6 +146,9 @@ func TestRunFilesGroupsOtherEntries(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(root, "dir"), 0o755); err != nil {
 		t.Fatalf("mkdir: %v", err)
 	}
+	if err := os.WriteFile(filepath.Join(root, ".gitignore"), []byte("other.txt\n"), 0o644); err != nil {
+		t.Fatalf("write gitignore: %v", err)
+	}
 	if err := os.WriteFile(filepath.Join(root, "other.txt"), []byte("one\ntwo\n"), 0o644); err != nil {
 		t.Fatalf("write other: %v", err)
 	}
@@ -166,8 +169,33 @@ func TestRunFilesGroupsOtherEntries(t *testing.T) {
 	if err != nil {
 		t.Fatalf("run files: %v", err)
 	}
-	expected := "INDEX\n5 dir/b.go\n20 dir/a.go\nOTHER\n2 other.txt\n"
+	expected := "INDEX\n5 dir/b.go\n20 dir/a.go\n"
 	if out != expected {
+		t.Fatalf("unexpected output: %q", out)
+	}
+}
+
+func TestRunFilesHonorsGitignoreNestedMatch(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "reposcout", "__pycache__"), 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(root, ".gitignore"), []byte("__pycache__\n"), 0o644); err != nil {
+		t.Fatalf("write gitignore: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "reposcout", "__pycache__", "mod.pyc"), []byte("x"), 0o644); err != nil {
+		t.Fatalf("write cache: %v", err)
+	}
+	if err := index.Serialize(root, nil, nil, map[string][]uint32{}); err != nil {
+		t.Fatalf("serialize: %v", err)
+	}
+	out, err := captureStdout(t, func() error {
+		return runFiles(root, "", "", false)
+	})
+	if err != nil {
+		t.Fatalf("run files: %v", err)
+	}
+	if out != "" {
 		t.Fatalf("unexpected output: %q", out)
 	}
 }

@@ -157,13 +157,13 @@ Examples: `repodex files`, `repodex files internal/**/*.go`, `repodex files inte
 Notes:
 - If a single path argument is a directory, it expands to `<dir>/**`.
 - Output is grouped by `INDEX` and `OTHER` sections; each section lists `<line_count><sep><path>` sorted by line count (asc), then path (asc).
-- Direct path and fallback name matches include out-of-scope files in `OTHER`.
+- Direct path and fallback name matches include out-of-scope files in `OTHER` (filtered by `.gitignore`).
 
 ## Tokens (`repodex tokens [path] [--time]`)
 Use to report token counts for indexed files only.
 Notes:
 - No path: list all indexed files.
-- File path: print a single token count line.
+- File path: print a single token count line (even if the file is out-of-scope).
 - Directory path: list files under that prefix.
 - Uses `o200k_base`; list output approximates files under 256 bytes as `bytes/3.25`.
 - Direct file counts are exact (no approximation), even for small files.
