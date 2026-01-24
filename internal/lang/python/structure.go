@@ -39,18 +39,20 @@ func (PythonStructureExtractor) Structure(path string, src []byte) ([]lang.Struc
 		trimmed := strings.TrimSpace(raw)
 		indent := leadingIndent(raw)
 		prevContentLine := lastContentLine
-		if trimmed != "" {
+		isDecorator := strings.HasPrefix(trimmed, "@")
+		isComment := strings.HasPrefix(trimmed, "#")
+		if trimmed != "" && !isDecorator {
 			lastContentLine = lineNum
 		}
 
-		if trimmed != "" {
-			closeBlocks(&blocks, indent, prevContentLine, &entries)
+		if trimmed != "" && !isDecorator && !isComment {
+			closeBlocks(&blocks, indent, lineNum, prevContentLine, lines, &entries)
 		}
-		if trimmed == "" || strings.HasPrefix(trimmed, "#") || strings.HasPrefix(trimmed, "@") {
+		if trimmed == "" || isComment || isDecorator {
 			continue
 		}
 
-		signature, headerEnd, kind, name := parseHeader(lines, i)
+		signature, returnType, headerEnd, kind, name := parseHeader(lines, i)
 		if kind == "" || name == "" || signature == "" {
 			continue
 		}
@@ -59,11 +61,12 @@ func (PythonStructureExtractor) Structure(path string, src []byte) ([]lang.Struc
 			entryKind = "method"
 		}
 		entries = append(entries, lang.StructureEntry{
-			StartLine: lineNum,
-			EndLine:   lineNum,
-			Signature: signature,
-			Name:      name,
-			Kind:      entryKind,
+			StartLine:  lineNum,
+			EndLine:    lineNum,
+			Signature:  signature,
+			ReturnType: returnType,
+			Name:       name,
+			Kind:       entryKind,
 		})
 		blocks = append(blocks, openBlock{entryIndex: len(entries) - 1, indent: indent, kind: entryKind})
 
@@ -90,10 +93,18 @@ func (PythonStructureExtractor) Structure(path string, src []byte) ([]lang.Struc
 	return entries, nil
 }
 
-func closeBlocks(blocks *[]openBlock, indent int, endLine int, entries *[]lang.StructureEntry) {
+func closeBlocks(blocks *[]openBlock, indent int, lineNum int, prevContentLine int, lines []string, entries *[]lang.StructureEntry) {
 	for len(*blocks) > 0 && indent <= (*blocks)[len(*blocks)-1].indent {
 		block := (*blocks)[len(*blocks)-1]
 		*blocks = (*blocks)[:len(*blocks)-1]
+		candidateEnd := lineNum - 1
+		endLine := prevContentLine
+		if candidateEnd >= 1 {
+			text := strings.TrimSpace(lines[candidateEnd-1])
+			if text != "" && !strings.HasPrefix(text, "@") && !strings.HasPrefix(text, "#") {
+				endLine = candidateEnd
+			}
+		}
 		if endLine <= 0 {
 			endLine = (*entries)[block.entryIndex].StartLine
 		}
@@ -110,7 +121,7 @@ func isInsideClass(blocks []openBlock, indent int) bool {
 	return false
 }
 
-func parseHeader(lines []string, start int) (string, int, string, string) {
+func parseHeader(lines []string, start int) (string, string, int, string, string) {
 	raw := strings.TrimSpace(lines[start])
 	kind := ""
 	name := ""
@@ -126,7 +137,7 @@ func parseHeader(lines []string, start int) (string, int, string, string) {
 		kind = "func"
 		name = extractNameAfterKeyword(raw, "def")
 	} else {
-		return "", start, "", ""
+		return "", "", start, "", ""
 	}
 
 	parts := make([]string, 0, 2)
@@ -150,12 +161,13 @@ func parseHeader(lines []string, start int) (string, int, string, string) {
 		end++
 	}
 
-	signature := normalizeSignature(strings.Join(parts, " "))
-	signature = trimHeaderSuffix(signature)
+	header := normalizeSignature(strings.Join(parts, " "))
+	returnType := extractReturnType(header)
+	signature := trimHeaderSuffix(header)
 	if signature == "" {
-		return "", end, "", ""
+		return "", "", end, "", ""
 	}
-	return signature, end, kind, name
+	return signature, returnType, end, kind, name
 }
 
 func headerEndsHere(line string) bool {
@@ -171,20 +183,44 @@ func headerEndsHere(line string) bool {
 }
 
 func trimHeaderSuffix(signature string) string {
-	colon := strings.LastIndex(signature, ":")
-	if colon < 0 {
+	term := headerTerminatorIndex(signature)
+	if term < 0 {
 		return signature
 	}
-	lastParen := strings.LastIndex(signature, ")")
-	if lastParen >= 0 && colon <= lastParen {
-		return signature
-	}
-	return strings.TrimSpace(signature[:colon])
+	return strings.TrimSpace(signature[:term])
 }
 
 func normalizeSignature(signature string) string {
 	signature = strings.ReplaceAll(signature, "\\", " ")
 	return strings.Join(strings.Fields(signature), " ")
+}
+
+func extractReturnType(signature string) string {
+	idx := strings.Index(signature, "->")
+	if idx < 0 {
+		return ""
+	}
+	start := idx + 2
+	end := len(signature)
+	if term := headerTerminatorIndex(signature); term >= 0 {
+		end = term
+	}
+	if end <= start {
+		return ""
+	}
+	return strings.Join(strings.Fields(strings.TrimSpace(signature[start:end])), " ")
+}
+
+func headerTerminatorIndex(signature string) int {
+	colon := strings.LastIndex(signature, ":")
+	if colon < 0 {
+		return -1
+	}
+	lastParen := strings.LastIndex(signature, ")")
+	if lastParen >= 0 && colon <= lastParen {
+		return -1
+	}
+	return colon
 }
 
 func extractNameAfterKeyword(line string, keyword string) string {

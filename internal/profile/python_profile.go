@@ -21,12 +21,12 @@ func (pythonProfile) ID() string {
 
 func (pythonProfile) Detect(ctx DetectContext) (DetectionOutcome, error) {
 	const (
-		manifestDepth    = 2
-		pythonThreshold  = 5
-		pythonCountLimit = 1000
+		manifestDepth             = 2
+		pythonThresholdNoManifest = 20
+		pythonCountLimit          = 1000
 	)
 
-	manifest, err := findPythonManifest(ctx.Root, manifestDepth)
+	strongManifest, weakManifest, err := findPythonManifest(ctx.Root, manifestDepth)
 	if err != nil {
 		return DetectionOutcome{}, err
 	}
@@ -36,10 +36,13 @@ func (pythonProfile) Detect(ctx DetectContext) (DetectionOutcome, error) {
 	}
 
 	parts := make([]string, 0, 2)
-	if manifest != "" {
-		parts = append(parts, fmt.Sprintf("%s present", manifest))
-	} else if count >= pythonThreshold {
-		parts = append(parts, fmt.Sprintf("%d .py files found (>= %d threshold)", count, pythonThreshold))
+	switch {
+	case strongManifest != "" && count >= 1:
+		parts = append(parts, fmt.Sprintf("%s present", strongManifest))
+	case weakManifest != "" && count >= 1:
+		parts = append(parts, fmt.Sprintf("%s present", weakManifest))
+	case strongManifest == "" && weakManifest == "" && count >= pythonThresholdNoManifest:
+		parts = append(parts, fmt.Sprintf("%d .py files found (>= %d threshold)", count, pythonThresholdNoManifest))
 	}
 	if len(parts) == 0 {
 		return DetectionOutcome{Matched: false, MatchCount: count}, nil
@@ -82,28 +85,33 @@ func (pythonProfile) Rules() Rules {
 				"elif", "else", "except", "false", "finally", "for", "from", "global",
 				"if", "import", "in", "is", "lambda", "none", "nonlocal", "not", "or",
 				"pass", "raise", "return", "true", "try", "while", "with", "yield",
+				"async", "await", "match", "case",
 				"self", "cls",
 			},
 		},
 	}
 }
 
-func findPythonManifest(root string, maxDepth int) (string, error) {
+func findPythonManifest(root string, maxDepth int) (string, string, error) {
 	manifests := []string{
 		"pyproject.toml",
 		"requirements.txt",
+		"requirements.in",
 		"setup.py",
 		"setup.cfg",
 		"pipfile",
+		"pipfile.lock",
 		"poetry.lock",
+		"uv.lock",
+		"pyrightconfig.json",
 		"environment.yml",
 	}
 	manifestSet := make(map[string]struct{}, len(manifests))
 	for _, name := range manifests {
-		manifestSet[name] = struct{}{}
+		manifestSet[strings.ToLower(name)] = struct{}{}
 	}
-	stop := fs.SkipAll
-	var found string
+	var strong string
+	var weak string
 	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -125,16 +133,22 @@ func findPythonManifest(root string, maxDepth int) (string, error) {
 			return nil
 		}
 		name := strings.ToLower(d.Name())
-		if _, ok := manifestSet[name]; ok {
-			found = d.Name()
-			return stop
+		_, ok := manifestSet[name]
+		if ok {
+			if relDepth <= 1 {
+				strong = d.Name()
+				return fs.SkipAll
+			}
+			if relDepth == 2 && weak == "" {
+				weak = d.Name()
+			}
 		}
 		return nil
 	})
-	if err != nil && !errors.Is(err, stop) {
-		return "", err
+	if err != nil && !errors.Is(err, fs.SkipAll) {
+		return "", "", err
 	}
-	return found, nil
+	return strong, weak, nil
 }
 
 func countPythonFiles(root string, limit int) (int, error) {

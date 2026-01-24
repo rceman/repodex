@@ -19,6 +19,7 @@ func TestPythonProfileDetect(t *testing.T) {
 			name: "pyproject present",
 			files: map[string]string{
 				"pyproject.toml": "[project]\nname = \"demo\"",
+				"app.py":         "print('hi')",
 			},
 			want:           true,
 			reasonContains: "pyproject.toml",
@@ -27,14 +28,25 @@ func TestPythonProfileDetect(t *testing.T) {
 			name: "requirements present",
 			files: map[string]string{
 				"requirements.txt": "requests==2.0.0",
+				"app.py":           "print('hi')",
 			},
 			want:           true,
 			reasonContains: "requirements.txt",
 		},
 		{
+			name: "requirements.in present",
+			files: map[string]string{
+				"requirements.in": "requests",
+				"app.py":          "print('hi')",
+			},
+			want:           true,
+			reasonContains: "requirements.in",
+		},
+		{
 			name: "setup.py present",
 			files: map[string]string{
 				"setup.py": "from setuptools import setup\nsetup()",
+				"app.py":   "print('hi')",
 			},
 			want:           true,
 			reasonContains: "setup.py",
@@ -43,6 +55,7 @@ func TestPythonProfileDetect(t *testing.T) {
 			name: "setup.cfg present",
 			files: map[string]string{
 				"setup.cfg": "[metadata]\nname=demo",
+				"app.py":    "print('hi')",
 			},
 			want:           true,
 			reasonContains: "setup.cfg",
@@ -51,22 +64,52 @@ func TestPythonProfileDetect(t *testing.T) {
 			name: "pipfile present",
 			files: map[string]string{
 				"Pipfile": "[packages]\nrequests = \"*\"",
+				"app.py":  "print('hi')",
 			},
 			want:           true,
 			reasonContains: "Pipfile",
 		},
 		{
+			name: "pipfile.lock present",
+			files: map[string]string{
+				"Pipfile.lock": "{\n}",
+				"app.py":       "print('hi')",
+			},
+			want:           true,
+			reasonContains: "Pipfile.lock",
+		},
+		{
 			name: "poetry.lock present",
 			files: map[string]string{
 				"poetry.lock": "[[package]]\nname = \"requests\"",
+				"app.py":      "print('hi')",
 			},
 			want:           true,
 			reasonContains: "poetry.lock",
 		},
 		{
+			name: "uv.lock present",
+			files: map[string]string{
+				"uv.lock": "version = 1",
+				"app.py":  "print('hi')",
+			},
+			want:           true,
+			reasonContains: "uv.lock",
+		},
+		{
+			name: "pyrightconfig present",
+			files: map[string]string{
+				"pyrightconfig.json": "{}",
+				"app.py":             "print('hi')",
+			},
+			want:           true,
+			reasonContains: "pyrightconfig.json",
+		},
+		{
 			name: "environment.yml present",
 			files: map[string]string{
 				"environment.yml": "name: demo",
+				"app.py":          "print('hi')",
 			},
 			want:           true,
 			reasonContains: "environment.yml",
@@ -75,9 +118,17 @@ func TestPythonProfileDetect(t *testing.T) {
 			name: "manifest depth2",
 			files: map[string]string{
 				"packages/app/pyproject.toml": "[project]\nname = \"demo\"",
+				"packages/app/main.py":        "print('hi')",
 			},
 			want:           true,
 			reasonContains: "pyproject.toml",
+		},
+		{
+			name: "manifest root without python files",
+			files: map[string]string{
+				"pyproject.toml": "[project]\nname = \"demo\"",
+			},
+			want: false,
 		},
 		{
 			name: "manifest too deep",
@@ -94,6 +145,21 @@ func TestPythonProfileDetect(t *testing.T) {
 				"c.py": "",
 				"d.py": "",
 				"e.py": "",
+				"f.py": "",
+				"g.py": "",
+				"h.py": "",
+				"i.py": "",
+				"j.py": "",
+				"k.py": "",
+				"l.py": "",
+				"m.py": "",
+				"n.py": "",
+				"o.py": "",
+				"p.py": "",
+				"q.py": "",
+				"r.py": "",
+				"s.py": "",
+				"t.py": "",
 			},
 			want:           true,
 			reasonContains: ".py files found",
@@ -135,6 +201,14 @@ func TestPythonProfileDetect(t *testing.T) {
 			files: map[string]string{
 				".venv/pyproject.toml":  "[project]\nname = \"demo\"",
 				".git/requirements.txt": "requests==2.0.0",
+			},
+			want: false,
+		},
+		{
+			name: "weak manifest without non-ignored python files",
+			files: map[string]string{
+				"packages/app/pyproject.toml": "[project]\nname = \"demo\"",
+				"packages/app/.venv/app.py":   "print('hi')",
 			},
 			want: false,
 		},
