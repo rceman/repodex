@@ -135,7 +135,93 @@ func TestRunFilesWithLinesAndDirGlob(t *testing.T) {
 	if err != nil {
 		t.Fatalf("run files: %v", err)
 	}
-	expected := "5 dir/b.go\n20 dir/a.go\n"
+	expected := "INDEX\n5 dir/b.go\n20 dir/a.go\n"
+	if out != expected {
+		t.Fatalf("unexpected output: %q", out)
+	}
+}
+
+func TestRunFilesGroupsOtherEntries(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "dir"), 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "other.txt"), []byte("one\ntwo\n"), 0o644); err != nil {
+		t.Fatalf("write other: %v", err)
+	}
+	files := []index.FileEntry{
+		{FileID: 1, Path: "dir/a.go"},
+		{FileID: 2, Path: "dir/b.go"},
+	}
+	chunks := []index.ChunkEntry{
+		{ChunkID: 1, FileID: 1, Path: "dir/a.go", StartLine: 1, EndLine: 20},
+		{ChunkID: 2, FileID: 2, Path: "dir/b.go", StartLine: 1, EndLine: 5},
+	}
+	if err := index.Serialize(root, files, chunks, map[string][]uint32{}); err != nil {
+		t.Fatalf("serialize: %v", err)
+	}
+	out, err := captureStdout(t, func() error {
+		return runFiles(root, "", "", false)
+	})
+	if err != nil {
+		t.Fatalf("run files: %v", err)
+	}
+	expected := "INDEX\n5 dir/b.go\n20 dir/a.go\nOTHER\n2 other.txt\n"
+	if out != expected {
+		t.Fatalf("unexpected output: %q", out)
+	}
+}
+
+func TestRunFilesDirectOutOfScope(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "note.md"), []byte("one\ntwo\n"), 0o644); err != nil {
+		t.Fatalf("write note: %v", err)
+	}
+	if err := index.Serialize(root, nil, nil, map[string][]uint32{}); err != nil {
+		t.Fatalf("serialize: %v", err)
+	}
+	out, err := captureStdout(t, func() error {
+		return runFiles(root, "note.md", "", false)
+	})
+	if err != nil {
+		t.Fatalf("run files: %v", err)
+	}
+	expected := "OTHER\n2 note.md\n"
+	if out != expected {
+		t.Fatalf("unexpected output: %q", out)
+	}
+}
+
+func TestRunFilesFallbackNameMatch(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "dir"), 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, "nested"), 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "dir", "task.md"), []byte("one\ntwo\nthree\n"), 0o644); err != nil {
+		t.Fatalf("write indexed: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "nested", "task.md"), []byte("one\n"), 0o644); err != nil {
+		t.Fatalf("write other: %v", err)
+	}
+	files := []index.FileEntry{
+		{FileID: 1, Path: "dir/task.md"},
+	}
+	chunks := []index.ChunkEntry{
+		{ChunkID: 1, FileID: 1, Path: "dir/task.md", StartLine: 1, EndLine: 3},
+	}
+	if err := index.Serialize(root, files, chunks, map[string][]uint32{}); err != nil {
+		t.Fatalf("serialize: %v", err)
+	}
+	out, err := captureStdout(t, func() error {
+		return runFiles(root, "task.md", "", false)
+	})
+	if err != nil {
+		t.Fatalf("run files: %v", err)
+	}
+	expected := "INDEX\n3 dir/task.md\nOTHER\n1 nested/task.md\n"
 	if out != expected {
 		t.Fatalf("unexpected output: %q", out)
 	}

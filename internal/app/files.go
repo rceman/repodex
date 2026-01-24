@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/memkit/repodex/internal/config"
 	"github.com/memkit/repodex/internal/index"
 	"github.com/memkit/repodex/internal/profile"
 	"github.com/memkit/repodex/internal/store"
@@ -22,10 +23,6 @@ func runFiles(root string, glob string, extSpec string, extProvided bool) error 
 	if err != nil {
 		return err
 	}
-	glob, err = expandFilesGlob(root, glob)
-	if err != nil {
-		return err
-	}
 	var extSet map[string]struct{}
 	if extProvided {
 		extSet, err = parseFilesExts(extSpec)
@@ -33,29 +30,222 @@ func runFiles(root string, glob string, extSpec string, extProvided bool) error 
 			return fmt.Errorf("invalid ext filter: %v", err)
 		}
 	}
+	glob, err = expandFilesGlob(root, glob)
+	if err != nil {
+		return err
+	}
+
+	rawGlob := strings.TrimSpace(glob)
+	directFile, nameFallback, err := resolveFilesTarget(root, rawGlob)
+	if err != nil {
+		return err
+	}
 	paths := make([]string, 0, len(entries))
 	for _, entry := range entries {
 		paths = append(paths, entry.Path)
-	}
-	filtered, err := filterIndexedPaths(paths, extSet, glob)
-	if err != nil {
-		return err
 	}
 	chunks, err := index.LoadChunkEntries(store.ChunksPath(root))
 	if err != nil {
 		return err
 	}
 	lineCounts := collectLineCounts(chunks)
-	list := make([]fileLine, 0, len(filtered))
-	for _, path := range filtered {
-		list = append(list, fileLine{path: path, lines: lineCounts[path]})
+
+	indexedSet := make(map[string]struct{}, len(paths))
+	for _, path := range paths {
+		indexedSet[path] = struct{}{}
 	}
-	sort.Slice(list, func(i, j int) bool {
-		if list[i].lines != list[j].lines {
-			return list[i].lines < list[j].lines
+
+	if directFile != "" {
+		return writeDirectFile(root, cfg, directFile, indexedSet, lineCounts, extSet)
+	}
+
+	repoFiles, err := listRepoFiles(root)
+	if err != nil {
+		return err
+	}
+
+	if nameFallback != "" {
+		return writeNameMatches(root, cfg, nameFallback, indexedSet, lineCounts, extSet, repoFiles)
+	}
+
+	filtered, err := filterIndexedPaths(paths, extSet, glob)
+	if err != nil {
+		return err
+	}
+	indexedList := make([]fileLine, 0, len(filtered))
+	for _, path := range filtered {
+		indexedList = append(indexedList, fileLine{path: path, lines: lineCounts[path]})
+	}
+	otherList, err := filterOtherFiles(root, repoFiles, indexedSet, extSet, glob)
+	if err != nil {
+		return err
+	}
+	return writeGroupedFiles(cfg, indexedList, otherList)
+}
+
+type fileLine struct {
+	path  string
+	lines uint32
+}
+
+func resolveFilesTarget(root string, raw string) (string, string, error) {
+	if raw == "" || hasGlobWildcard(raw) {
+		return "", "", nil
+	}
+	trimmed := strings.TrimSuffix(raw, "/")
+	if trimmed == "" {
+		return "", "", nil
+	}
+	full := filepath.Join(root, filepath.FromSlash(trimmed))
+	info, err := os.Stat(full)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return "", pathpkg.Base(trimmed), nil
 		}
-		return list[i].path < list[j].path
+		return "", "", err
+	}
+	if info.IsDir() {
+		return "", "", nil
+	}
+	return normalizeGlob(trimmed), "", nil
+}
+
+func filterOtherFiles(root string, repoFiles []string, indexedSet map[string]struct{}, extSet map[string]struct{}, glob string) ([]fileLine, error) {
+	normalizedGlob := ""
+	if glob != "" {
+		normalizedGlob = normalizeGlob(glob)
+	}
+	out := make([]fileLine, 0, len(repoFiles))
+	for _, path := range repoFiles {
+		if _, ok := indexedSet[path]; ok {
+			continue
+		}
+		if len(extSet) > 0 && !matchExt(path, extSet) {
+			continue
+		}
+		if normalizedGlob != "" {
+			ok, err := profile.GlobMatch(normalizedGlob, path)
+			if err != nil {
+				return nil, err
+			}
+			if !ok {
+				continue
+			}
+		}
+		lines, err := countLines(filepath.Join(root, filepath.FromSlash(path)))
+		if err != nil {
+			continue
+		}
+		out = append(out, fileLine{path: path, lines: uint32(lines)})
+	}
+	return out, nil
+}
+
+func listRepoFiles(root string) ([]string, error) {
+	out := make([]string, 0, 256)
+	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if path == root {
+			return nil
+		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		rel = filepath.ToSlash(rel)
+		if isHardExcludedPath(rel) {
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if d.IsDir() {
+			return nil
+		}
+		out = append(out, rel)
+		return nil
 	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func isHardExcludedPath(rel string) bool {
+	if rel == ".repodex" || strings.HasPrefix(rel, ".repodex/") {
+		return true
+	}
+	if rel == ".git" || strings.HasPrefix(rel, ".git/") {
+		return true
+	}
+	return false
+}
+
+func writeDirectFile(root string, cfg config.Config, path string, indexedSet map[string]struct{}, lineCounts map[string]uint32, extSet map[string]struct{}) error {
+	if len(extSet) > 0 && !matchExt(path, extSet) {
+		return nil
+	}
+	indexedList := []fileLine{}
+	otherList := []fileLine{}
+	if _, ok := indexedSet[path]; ok {
+		indexedList = append(indexedList, fileLine{path: path, lines: lineCounts[path]})
+	} else {
+		lines, err := countLines(filepath.Join(root, filepath.FromSlash(path)))
+		if err == nil {
+			otherList = append(otherList, fileLine{path: path, lines: uint32(lines)})
+		}
+	}
+	return writeGroupedFiles(cfg, indexedList, otherList)
+}
+
+func writeNameMatches(root string, cfg config.Config, name string, indexedSet map[string]struct{}, lineCounts map[string]uint32, extSet map[string]struct{}, repoFiles []string) error {
+	indexedList := []fileLine{}
+	otherList := []fileLine{}
+	for _, path := range repoFiles {
+		if pathpkg.Base(path) != name {
+			continue
+		}
+		if len(extSet) > 0 && !matchExt(path, extSet) {
+			continue
+		}
+		if _, ok := indexedSet[path]; ok {
+			indexedList = append(indexedList, fileLine{path: path, lines: lineCounts[path]})
+			continue
+		}
+		lines, err := countLines(filepath.Join(root, filepath.FromSlash(path)))
+		if err != nil {
+			continue
+		}
+		otherList = append(otherList, fileLine{path: path, lines: uint32(lines)})
+	}
+	return writeGroupedFiles(cfg, indexedList, otherList)
+}
+
+func writeGroupedFiles(cfg config.Config, indexedList []fileLine, otherList []fileLine) error {
+	sortFileLines(indexedList)
+	sortFileLines(otherList)
+	if len(indexedList) > 0 {
+		if _, err := fmt.Fprintln(os.Stdout, "INDEX"); err != nil {
+			return err
+		}
+		if err := writeFileLines(cfg, indexedList); err != nil {
+			return err
+		}
+	}
+	if len(otherList) > 0 {
+		if _, err := fmt.Fprintln(os.Stdout, "OTHER"); err != nil {
+			return err
+		}
+		if err := writeFileLines(cfg, otherList); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func writeFileLines(cfg config.Config, list []fileLine) error {
 	for _, item := range list {
 		if _, err := fmt.Fprintf(os.Stdout, "%s\n", formatLineWithSeparator(int(item.lines), item.path, cfg.LinesSeparator)); err != nil {
 			return err
@@ -64,9 +254,13 @@ func runFiles(root string, glob string, extSpec string, extProvided bool) error 
 	return nil
 }
 
-type fileLine struct {
-	path  string
-	lines uint32
+func sortFileLines(list []fileLine) {
+	sort.Slice(list, func(i, j int) bool {
+		if list[i].lines != list[j].lines {
+			return list[i].lines < list[j].lines
+		}
+		return list[i].path < list[j].path
+	})
 }
 
 func filterIndexedPaths(paths []string, extSet map[string]struct{}, glob string) ([]string, error) {

@@ -156,7 +156,8 @@ Print the embedded rules text.
 Examples: `repodex files`, `repodex files internal/**/*.go`, `repodex files internal/profile`, `repodex files ext:go,md`
 Notes:
 - If a single path argument is a directory, it expands to `<dir>/**`.
-- Output format is `<line_count><sep><path>` sorted by line count (asc), then path (asc), where `sep` is `lines_separator`.
+- Output is grouped by `INDEX` and `OTHER` sections; each section lists `<line_count><sep><path>` sorted by line count (asc), then path (asc).
+- Direct path and fallback name matches include out-of-scope files in `OTHER`.
 
 ## Tokens (`repodex tokens [path] [--time]`)
 Use to report token counts for indexed files only.

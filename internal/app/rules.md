@@ -64,7 +64,7 @@ Commands (quick reference)
     info: lines/pages (and maybe structure); p:<k>: page; N: head; -N: tail.
 
   `repodex files [glob|dir|ext:<spec>]`
-    List files + line counts.
+    List files + line counts, grouped under `INDEX` and `OTHER` as out-of-scope
 
   `repodex tokens [path] [--time]`
     Token counts for indexed files. Lists sorted by count desc.
