@@ -11,6 +11,7 @@ var registry = []Profile{
 	newTSJSProfile(),
 	newPHPProfile(),
 	newPythonProfile(),
+	newRustProfile(),
 	newGoProfile(),
 }
 

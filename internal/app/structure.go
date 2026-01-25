@@ -12,6 +12,7 @@ import (
 	golang "github.com/memkit/repodex/internal/lang/go"
 	php "github.com/memkit/repodex/internal/lang/php"
 	python "github.com/memkit/repodex/internal/lang/python"
+	rust "github.com/memkit/repodex/internal/lang/rust"
 )
 
 func structureEntries(root, path string) ([]lang.StructureEntry, error) {
@@ -40,6 +41,8 @@ func structureEntries(root, path string) ([]lang.StructureEntry, error) {
 		entries, err = php.PHPStructureExtractor{}.Structure(path, src)
 	case ".py", ".pyi", ".pyw":
 		entries, err = python.PythonStructureExtractor{}.Structure(path, src)
+	case ".rs":
+		entries, err = rust.RustStructureExtractor{}.Structure(path, src)
 	default:
 		return nil, fmt.Errorf("structure: unsupported file type: %s", path)
 	}

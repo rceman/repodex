@@ -178,6 +178,7 @@ func writeMapFixtureFiles(t *testing.T, root string) {
 	writeMapFile(t, root, "internal/app/app_test.go", "package app\n\nimport \"testing\"\n\nfunc TestRun(t *testing.T) {\n\t_ = t\n}\n")
 	writeMapFile(t, root, "internal/app/sample.php", "<?php\nnamespace Sample;\n\nclass Foo {\n\tpublic function Bar($x) {\n\t}\n}\n\nfunction Top($a, $b) {\n}\n")
 	writeMapFile(t, root, "internal/app/sample.py", "class Foo:\n    def Bar(self, x):\n        return x\n\ndef Top(a, b):\n    return a + b\n")
+	writeMapFile(t, root, "internal/app/sample.rs", "struct Foo {\n    value: i32,\n}\n\nfn top(x: i32) -> i32 {\n    x\n}\n")
 	writeMapFile(t, root, "go.mod", "module example.com/testrepo\n\ngo 1.22\n")
 	writeMapFile(t, root, "vendor/lib.php", "<?php\nfunction Vendor() {}\n")
 }
@@ -205,7 +206,8 @@ func writeMapIndex(t *testing.T, root string) {
 		{FileID: 3, Path: "internal/app/files.go"},
 		{FileID: 5, Path: "internal/app/sample.php"},
 		{FileID: 6, Path: "internal/app/sample.py"},
-		{FileID: 7, Path: "vendor/lib.php"},
+		{FileID: 7, Path: "internal/app/sample.rs"},
+		{FileID: 8, Path: "vendor/lib.php"},
 	}
 	writeIndexEntries(t, root, files)
 }
@@ -242,7 +244,10 @@ func expectedMapOutput() string {
 		"-internal/app/sample.py:6\n" +
 		"1-3: class Foo\n" +
 		"2-3: def Bar(self, x)\n" +
-		"5-6: def Top(a, b)\n"
+		"5-6: def Top(a, b)\n" +
+		"-internal/app/sample.rs:7\n" +
+		"1-2: struct Foo\n" +
+		"5-6: fn top(x: i32) -> i32\n"
 }
 
 func expectedMapOutputCompact() string {
@@ -263,7 +268,10 @@ func expectedMapOutputCompact() string {
 		"-internal/app/sample.py:6\n" +
 		"1-3 class Foo\n" +
 		"2-3 def Bar self x\n" +
-		"5-6 def Top a b\n"
+		"5-6 def Top a b\n" +
+		"-internal/app/sample.rs:7\n" +
+		"1-2 struct Foo\n" +
+		"5-6 fn top x: i32 -> i32\n"
 }
 
 func expectedMapSnapshotOutput() string {
