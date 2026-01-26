@@ -94,10 +94,10 @@ func TestRunMapSnapshotSyncDiffAndAdvance(t *testing.T) {
 	}
 	expectedDiff := "" +
 		"@@ -internal/app/app.go\n" +
-		"- 6-7: func B()\n" +
+		"- 6-7 func B()\n" +
 		"- lines=16\n" +
-		"+ 18-19: func B()\n" +
-		"+ 6-7: func C()\n" +
+		"+ 18-19 func B()\n" +
+		"+ 6-7 func C()\n" +
 		"+ lines=19\n"
 	if diffOut != expectedDiff {
 		t.Fatalf("unexpected diff:\n%s", diffOut)
@@ -143,16 +143,16 @@ func TestRunMapSnapshotSyncBrokenSyncGuard(t *testing.T) {
 
 	snapshot := "" +
 		"-internal/app/app.go:20\n" +
-		"1-2: func A()\n" +
-		"3-4: func B()\n" +
-		"5-6: func C()\n" +
-		"7-8: func D()\n" +
-		"9-10: func E()\n" +
-		"11-12: func F()\n" +
-		"13-14: func G()\n" +
-		"15-16: func H()\n" +
-		"17-18: func I()\n" +
-		"19-20: func J()\n"
+		"1-2 func A()\n" +
+		"3-4 func B()\n" +
+		"5-6 func C()\n" +
+		"7-8 func D()\n" +
+		"9-10 func E()\n" +
+		"11-12 func F()\n" +
+		"13-14 func G()\n" +
+		"15-16 func H()\n" +
+		"17-18 func I()\n" +
+		"19-20 func J()\n"
 	if err := os.MkdirAll(store.Dir(root), 0o755); err != nil {
 		t.Fatalf("mkdir store: %v", err)
 	}
@@ -179,6 +179,7 @@ func writeMapFixtureFiles(t *testing.T, root string) {
 	writeMapFile(t, root, "internal/app/sample.php", "<?php\nnamespace Sample;\n\nclass Foo {\n\tpublic function Bar($x) {\n\t}\n}\n\nfunction Top($a, $b) {\n}\n")
 	writeMapFile(t, root, "internal/app/sample.py", "class Foo:\n    def Bar(self, x):\n        return x\n\ndef Top(a, b):\n    return a + b\n")
 	writeMapFile(t, root, "internal/app/sample.rs", "struct Foo {\n    value: i32,\n}\n\nfn top(x: i32) -> i32 {\n    x\n}\n")
+	writeMapFile(t, root, "internal/app/sample.svelte", "<script>\n  export let name;\n  function greet() {\n  }\n</script>\n\n<div id=\"hero\" class=\"title\" on:click={greet} placeholder=\"Hello world\">\n</div>\n\n<style>\n  .title {\n  }\n</style>\n")
 	writeMapFile(t, root, "go.mod", "module example.com/testrepo\n\ngo 1.22\n")
 	writeMapFile(t, root, "vendor/lib.php", "<?php\nfunction Vendor() {}\n")
 }
@@ -207,7 +208,8 @@ func writeMapIndex(t *testing.T, root string) {
 		{FileID: 5, Path: "internal/app/sample.php"},
 		{FileID: 6, Path: "internal/app/sample.py"},
 		{FileID: 7, Path: "internal/app/sample.rs"},
-		{FileID: 8, Path: "vendor/lib.php"},
+		{FileID: 8, Path: "internal/app/sample.svelte"},
+		{FileID: 9, Path: "vendor/lib.php"},
 	}
 	writeIndexEntries(t, root, files)
 }
@@ -230,24 +232,32 @@ func expectedMapOutput() string {
 	return "" +
 		"-go.mod:3\n" +
 		"-internal/app/app.go:9\n" +
-		"3-5: type StatusResponse struct { Indexed bool }\n" +
-		"7-9: func Run(args []string) int\n" +
+		"3-5 type StatusResponse struct { Indexed bool }\n" +
+		"7-9 func Run(args []string) int\n" +
 		"-internal/app/app_test.go:7\n" +
-		"5-7: func TestRun(t *testing.T)\n" +
+		"5-7 func TestRun(t *testing.T)\n" +
 		"-internal/app/files.go:5\n" +
-		"3-5: func normalizeGlob(glob string) string\n" +
+		"3-5 func normalizeGlob(glob string) string\n" +
 		"-internal/app/sample.php:10\n" +
-		"2-2: namespace Sample;\n" +
-		"4-7: class Foo\n" +
-		"5-6: public function Bar($x)\n" +
-		"9-10: function Top($a, $b)\n" +
+		"2 namespace Sample;\n" +
+		"4-7 class Foo\n" +
+		"5-6 public function Bar($x)\n" +
+		"9-10 function Top($a, $b)\n" +
 		"-internal/app/sample.py:6\n" +
-		"1-3: class Foo\n" +
-		"2-3: def Bar(self, x)\n" +
-		"5-6: def Top(a, b)\n" +
+		"1-3 class Foo\n" +
+		"2-3 def Bar(self, x)\n" +
+		"5-6 def Top(a, b)\n" +
 		"-internal/app/sample.rs:7\n" +
-		"1-2: struct Foo\n" +
-		"5-6: fn top(x: i32) -> i32\n"
+		"1-2 struct Foo\n" +
+		"5-6 fn top(x: i32) -> i32\n" +
+		"-internal/app/sample.svelte:13\n" +
+		"SCRIPT\n" +
+		"2 prop name\n" +
+		"3-4 func greet()\n" +
+		"HTML\n" +
+		"7-8 div#hero.title click.greet\n" +
+		"CSS\n" +
+		"11 .title\n"
 }
 
 func expectedMapOutputCompact() string {
@@ -261,7 +271,7 @@ func expectedMapOutputCompact() string {
 		"-internal/app/files.go:5\n" +
 		"3-5 func normalizeGlob glob string string\n" +
 		"-internal/app/sample.php:10\n" +
-		"2-2 namespace Sample\n" +
+		"2 namespace Sample\n" +
 		"4-7 class Foo\n" +
 		"5-6 public function Bar $x\n" +
 		"9-10 function Top $a $b\n" +
@@ -271,7 +281,15 @@ func expectedMapOutputCompact() string {
 		"5-6 def Top a b\n" +
 		"-internal/app/sample.rs:7\n" +
 		"1-2 struct Foo\n" +
-		"5-6 fn top x: i32 -> i32\n"
+		"5-6 fn top x: i32 -> i32\n" +
+		"-internal/app/sample.svelte:13\n" +
+		"SCRIPT\n" +
+		"2 prop name\n" +
+		"3-4 func greet\n" +
+		"HTML\n" +
+		"7-8 div#hero.title click.greet\n" +
+		"CSS\n" +
+		"11 .title\n"
 }
 
 func expectedMapSnapshotOutput() string {
@@ -332,9 +350,9 @@ func snapshotUpdatedLines() []string {
 func expectedSnapshotMapOutput() string {
 	return "" +
 		"-internal/app/app.go:16\n" +
-		"3-4: func A()\n" +
-		"6-7: func B()\n" +
-		"9-10: func D()\n" +
-		"12-13: func E()\n" +
-		"15-16: func F()\n"
+		"3-4 func A()\n" +
+		"6-7 func B()\n" +
+		"9-10 func D()\n" +
+		"12-13 func E()\n" +
+		"15-16 func F()\n"
 }

@@ -1,4 +1,4 @@
-repodex is the primary nav + read tool. Use it instead of ad-hoc grep or full-file reads.
+`repodex` is the primary nav + read tool. Use it instead of ad-hoc grep or full-file reads.
 
 After reading these rules, run `repodex sync` now to align the index.
 
@@ -7,7 +7,7 @@ Mandatory workflow (in order)
      run `repodex sync` immediately after reading this file (first action in session).
   2) Baseline once per session
      `repodex map snapshot`
-     Run only at session start, after /compact, or if baseline missing.
+     Run only at session start, after `/compact`, or if baseline missing.
   3) Search before reading unknown code
      `repodex q "<query>" [dec|use] [w] [cc] [in:<path>] [ext:<spec>] [p:<k>] [sections]`
   4) After a search hit, prefer symbol slice

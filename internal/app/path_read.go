@@ -239,8 +239,7 @@ func runReadPathMode(root string, req readPathRequest) error {
 	}
 	if req.Mode == readPathInfo {
 		for _, entry := range infoEntries {
-			line := fmt.Sprintf("%d-%d: %s", entry.StartLine, entry.EndLine, entry.Signature)
-			line = formatStructureLine(line, req.StructureFormat)
+			line := formatStructureEntryLine(entry, req.StructureFormat, cfg.CompressSingleLineRanges, cfg.MapSingleLineNoRange)
 			if _, err := fmt.Fprintln(os.Stdout, line); err != nil {
 				return err
 			}

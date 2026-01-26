@@ -420,7 +420,7 @@ func ensureAgentsRulesLine(root string) error {
 			return nil
 		}
 		lines := strings.Split(content, "\n")
-		if len(lines) > 0 && strings.HasPrefix(strings.TrimSpace(lines[0]), "# AGENTS.md") {
+		if len(lines) > 0 && strings.Contains(strings.TrimSpace(lines[0]), "# AGENTS.md") {
 			restStart := 1
 			if len(lines) > 1 && strings.TrimSpace(lines[1]) == "" {
 				restStart = 2

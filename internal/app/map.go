@@ -18,12 +18,18 @@ import (
 	php "github.com/memkit/repodex/internal/lang/php"
 	"github.com/memkit/repodex/internal/lang/python"
 	rust "github.com/memkit/repodex/internal/lang/rust"
+	svelte "github.com/memkit/repodex/internal/lang/svelte"
 	"github.com/memkit/repodex/internal/profile"
 	"github.com/memkit/repodex/internal/store"
 )
 
 func runMap(root string, format string) error {
-	content, err := buildMap(root, format)
+	cfg, err := loadRuntimeConfig(root)
+	if err != nil {
+		return err
+	}
+	configureSvelteFromConfig(cfg)
+	content, err := buildMap(root, format, cfg.CompressSingleLineRanges, cfg.MapSingleLineNoRange)
 	if err != nil {
 		return err
 	}
@@ -35,7 +41,12 @@ func runMap(root string, format string) error {
 }
 
 func runMapSnapshot(root string, format string) error {
-	content, err := buildMap(root, format)
+	cfg, err := loadRuntimeConfig(root)
+	if err != nil {
+		return err
+	}
+	configureSvelteFromConfig(cfg)
+	content, err := buildMap(root, format, cfg.CompressSingleLineRanges, cfg.MapSingleLineNoRange)
 	if err != nil {
 		return err
 	}
@@ -53,7 +64,12 @@ func runMapSnapshot(root string, format string) error {
 }
 
 func runMapSnapshotSync(root string, format string) error {
-	content, err := buildMap(root, format)
+	cfg, err := loadRuntimeConfig(root)
+	if err != nil {
+		return err
+	}
+	configureSvelteFromConfig(cfg)
+	content, err := buildMap(root, format, cfg.CompressSingleLineRanges, cfg.MapSingleLineNoRange)
 	if err != nil {
 		return err
 	}
@@ -88,7 +104,7 @@ func runMapSnapshotSync(root string, format string) error {
 	return os.WriteFile(snapshotPath, []byte(content), 0o644)
 }
 
-func buildMap(root string, format string) (string, error) {
+func buildMap(root string, format string, compressRanges bool, noRangeSeparator bool) (string, error) {
 	if _, err := store.LoadMeta(store.MetaPath(root)); err != nil {
 		return "", err
 	}
@@ -121,7 +137,7 @@ func buildMap(root string, format string) (string, error) {
 		}
 		ext := strings.ToLower(filepath.Ext(path))
 		switch ext {
-		case ".go", ".php", ".py", ".pyi", ".pyw", ".rs":
+		case ".go", ".php", ".py", ".pyi", ".pyw", ".rs", ".svelte":
 			src, err := os.ReadFile(fullPath)
 			if err != nil {
 				return "", err
@@ -131,6 +147,8 @@ func buildMap(root string, format string) (string, error) {
 				entries, err = golang.GoStructureExtractor{}.Structure(path, src)
 			} else if ext == ".php" {
 				entries, err = php.PHPStructureExtractor{}.Structure(path, src)
+			} else if ext == ".svelte" {
+				entries, err = svelte.SvelteStructureExtractor{}.Structure(path, src)
 			} else if ext == ".rs" {
 				entries, err = rust.RustStructureExtractor{}.Structure(path, src)
 			} else {
@@ -139,7 +157,7 @@ func buildMap(root string, format string) (string, error) {
 			if err != nil {
 				return "", err
 			}
-			if err := writeStructureEntries(&builder, entries, format); err != nil {
+			if err := writeStructureEntries(&builder, entries, format, compressRanges, noRangeSeparator); err != nil {
 				return "", err
 			}
 		}
@@ -163,10 +181,9 @@ func countNonEmptyLines(text string) int {
 	return count
 }
 
-func writeStructureEntries(w io.Writer, entries []lang.StructureEntry, format string) error {
+func writeStructureEntries(w io.Writer, entries []lang.StructureEntry, format string, compressRanges bool, noRangeSeparator bool) error {
 	for _, entry := range entries {
-		line := fmt.Sprintf("%d-%d: %s", entry.StartLine, entry.EndLine, entry.Signature)
-		line = formatStructureLine(line, format)
+		line := formatStructureEntryLine(entry, format, compressRanges, noRangeSeparator)
 		if _, err := fmt.Fprintf(w, "%s\n", line); err != nil {
 			return err
 		}

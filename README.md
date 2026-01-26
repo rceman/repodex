@@ -22,7 +22,7 @@ Small CLI for indexing TypeScript/TSX or Go codebases and serving simple search/
 
 ## Profiles
 
-Supported profiles: `ts_js`, `go`, `php`, `python`, `rust`, `node`. `repodex init` auto-detects profiles based on repo contents when possible.
+Supported profiles: `ts_js`, `svelte`, `go`, `php`, `python`, `rust`, `node`. `repodex init` auto-detects profiles based on repo contents when possible.
 
 ## Config
 
@@ -32,3 +32,11 @@ Supported profiles: `ts_js`, `go`, `php`, `python`, `rust`, `node`. `repodex ini
 - `enable_file_hash_in_headers`: include file hash in `repodex <path> info` headers (default false).
 - `enable_etag_in_headers`: include etag in `repodex <range> <path>` headers (default false).
 - `lines_separator`: separator between line numbers and line content (default single space).
+- `map_single_line_no_range`: when true, render structure/map entries as `N entry` (single-line) or `N-M entry` (multi-line) with no colon separator (default true).
+- `map_svelte_show_groups`: include SCRIPT/HTML/CSS headers in Svelte map output (default true).
+- `map_svelte_tag_attr_filter`: allowlist for Svelte HTML tag attrs in map output (default `["id","class","on:*"]`).
+- `map_svelte_component_attr_filter`: allowlist for Svelte component attrs; empty means allow all.
+- `map_svelte_component_expr_policy`: `all` or `literal_only` for component attr expressions (default `literal_only`).
+- `map_svelte_event_value_separator`: joiner between event name and handler (default ".").
+- `map_svelte_html_show_event_value`: show handler value in event tokens (default true).
+- `map_handler_qualifier`: `full`, `tail`, or `drop_prefix` for event handler values (default `full`).

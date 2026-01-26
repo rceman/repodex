@@ -9,14 +9,23 @@ import (
 
 // Config holds the root configuration for Repodex.
 type Config struct {
-	Scan                    ScanConfig
-	Chunk                   ChunkingConfig
-	Token                   TokenizationConfig
-	Limits                  LimitsConfig
-	StructureFormat         string
-	EnableFileHashInHeaders bool
-	EnableETagInHeaders     bool
-	LinesSeparator          string
+	Scan                         ScanConfig
+	Chunk                        ChunkingConfig
+	Token                        TokenizationConfig
+	Limits                       LimitsConfig
+	StructureFormat              string
+	EnableFileHashInHeaders      bool
+	EnableETagInHeaders          bool
+	LinesSeparator               string
+	CompressSingleLineRanges     bool
+	MapSingleLineNoRange         bool
+	MapSvelteShowGroups          bool
+	MapSvelteTagAttrFilter       []string
+	MapSvelteComponentAttrFilter []string
+	MapSvelteComponentExprPolicy string
+	MapSvelteEventValueSeparator string
+	MapSvelteHTMLShowEventValue  bool
+	MapHandlerQualifier          string
 }
 
 // ChunkingConfig configures how files are chunked.
@@ -54,12 +63,20 @@ const IndexVersion = 1
 
 // UserConfig holds user overrides stored on disk.
 type UserConfig struct {
-	Profiles                []string `json:"profiles"`
-	PreviewAllow            []string `json:"preview_allow,omitempty"`
-	StructureFormat         string   `json:"structure_format,omitempty"`
-	EnableFileHashInHeaders bool     `json:"enable_file_hash_in_headers,omitempty"`
-	EnableETagInHeaders     bool     `json:"enable_etag_in_headers,omitempty"`
-	LinesSeparator          string   `json:"lines_separator,omitempty"`
+	Profiles                     []string `json:"profiles"`
+	PreviewAllow                 []string `json:"preview_allow,omitempty"`
+	StructureFormat              string   `json:"structure_format,omitempty"`
+	EnableFileHashInHeaders      bool     `json:"enable_file_hash_in_headers,omitempty"`
+	EnableETagInHeaders          bool     `json:"enable_etag_in_headers,omitempty"`
+	LinesSeparator               string   `json:"lines_separator,omitempty"`
+	MapSingleLineNoRange         *bool    `json:"map_single_line_no_range,omitempty"`
+	MapSvelteShowGroups          *bool    `json:"map_svelte_show_groups,omitempty"`
+	MapSvelteTagAttrFilter       []string `json:"map_svelte_tag_attr_filter,omitempty"`
+	MapSvelteComponentAttrFilter []string `json:"map_svelte_component_attr_filter,omitempty"`
+	MapSvelteComponentExprPolicy string   `json:"map_svelte_component_expr_policy,omitempty"`
+	MapSvelteEventValueSeparator string   `json:"map_svelte_event_value_separator,omitempty"`
+	MapSvelteHTMLShowEventValue  *bool    `json:"map_svelte_html_show_event_value,omitempty"`
+	MapHandlerQualifier          string   `json:"map_handler_qualifier,omitempty"`
 }
 
 // DefaultRuntimeConfig returns a Config populated with defaults.
@@ -85,10 +102,19 @@ func DefaultRuntimeConfig() Config {
 		Limits: LimitsConfig{
 			MaxSnippetBytes: 800,
 		},
-		StructureFormat:         "compact",
-		EnableFileHashInHeaders: false,
-		EnableETagInHeaders:     false,
-		LinesSeparator:          " ",
+		StructureFormat:              "compact",
+		EnableFileHashInHeaders:      false,
+		EnableETagInHeaders:          false,
+		LinesSeparator:               " ",
+		CompressSingleLineRanges:     true,
+		MapSingleLineNoRange:         true,
+		MapSvelteShowGroups:          true,
+		MapSvelteTagAttrFilter:       []string{"id", "class", "on:*"},
+		MapSvelteComponentAttrFilter: nil,
+		MapSvelteComponentExprPolicy: "literal_only",
+		MapSvelteEventValueSeparator: ".",
+		MapSvelteHTMLShowEventValue:  true,
+		MapHandlerQualifier:          "full",
 	}
 }
 
@@ -147,7 +173,81 @@ func ApplyOverrides(defaults Config, user UserConfig) (Config, []string, error) 
 	if user.LinesSeparator != "" {
 		cfg.LinesSeparator = user.LinesSeparator
 	}
+	if user.MapSingleLineNoRange != nil {
+		cfg.MapSingleLineNoRange = *user.MapSingleLineNoRange
+		cfg.CompressSingleLineRanges = *user.MapSingleLineNoRange
+	}
+	if user.MapSvelteShowGroups != nil {
+		cfg.MapSvelteShowGroups = *user.MapSvelteShowGroups
+	}
+	if user.MapSvelteTagAttrFilter != nil {
+		cfg.MapSvelteTagAttrFilter = sanitizeSvelteAttrFilter(user.MapSvelteTagAttrFilter)
+	}
+	if user.MapSvelteComponentAttrFilter != nil {
+		cfg.MapSvelteComponentAttrFilter = sanitizeSvelteAttrFilter(user.MapSvelteComponentAttrFilter)
+	}
+	if user.MapSvelteEventValueSeparator != "" {
+		trimmed := strings.TrimSpace(user.MapSvelteEventValueSeparator)
+		if trimmed != "" {
+			cfg.MapSvelteEventValueSeparator = trimmed
+		}
+	}
+	if user.MapSvelteHTMLShowEventValue != nil {
+		cfg.MapSvelteHTMLShowEventValue = *user.MapSvelteHTMLShowEventValue
+	}
+	exprPolicy, err := sanitizeSvelteExprPolicy(user.MapSvelteComponentExprPolicy, defaults.MapSvelteComponentExprPolicy)
+	if err != nil {
+		return Config{}, nil, err
+	}
+	cfg.MapSvelteComponentExprPolicy = exprPolicy
+	cfg.MapHandlerQualifier = sanitizeHandlerQualifier(user.MapHandlerQualifier, defaults.MapHandlerQualifier)
 	return cfg, profiles, nil
+}
+
+func sanitizeSvelteAttrFilter(values []string) []string {
+	if len(values) == 0 {
+		return []string{}
+	}
+	seen := make(map[string]struct{}, len(values))
+	out := make([]string, 0, len(values))
+	for _, raw := range values {
+		item := strings.ToLower(strings.TrimSpace(raw))
+		if item == "" {
+			continue
+		}
+		if _, ok := seen[item]; ok {
+			continue
+		}
+		seen[item] = struct{}{}
+		out = append(out, item)
+	}
+	return out
+}
+
+func sanitizeSvelteExprPolicy(value string, fallback string) (string, error) {
+	trimmed := strings.ToLower(strings.TrimSpace(value))
+	if trimmed == "" {
+		return fallback, nil
+	}
+	switch trimmed {
+	case "all", "literal_only":
+		return trimmed, nil
+	default:
+		return "", fmt.Errorf("invalid map_svelte_component_expr_policy: %s", value)
+	}
+}
+
+func sanitizeHandlerQualifier(value string, fallback string) string {
+	trimmed := strings.ToLower(strings.TrimSpace(value))
+	if trimmed == "" {
+		return fallback
+	}
+	switch trimmed {
+	case "full", "tail", "drop_prefix":
+		return trimmed
+	default:
+		return fallback
+	}
 }
 
 func sanitizeProfiles(values []string) []string {

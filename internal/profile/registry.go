@@ -9,6 +9,7 @@ import (
 var registry = []Profile{
 	newNodeProfile(),
 	newTSJSProfile(),
+	newSvelteProfile(),
 	newPHPProfile(),
 	newPythonProfile(),
 	newRustProfile(),

@@ -8,6 +8,7 @@ import (
 	"github.com/memkit/repodex/internal/lang/php"
 	"github.com/memkit/repodex/internal/lang/python"
 	"github.com/memkit/repodex/internal/lang/rust"
+	"github.com/memkit/repodex/internal/lang/svelte"
 	"github.com/memkit/repodex/internal/lang/ts"
 )
 
@@ -52,6 +53,13 @@ func PluginsForProfiles(profiles []string) []lang.LanguagePlugin {
 			}
 			seen[plugin.ID()] = struct{}{}
 			out = append(out, plugin)
+		case "svelte":
+			plugin := svelte.SveltePlugin{}
+			if _, ok := seen[plugin.ID()]; ok {
+				continue
+			}
+			seen[plugin.ID()] = struct{}{}
+			out = append(out, plugin)
 		}
 	}
 	return out
@@ -73,6 +81,8 @@ func ExtensionMapForProfiles(profiles []string) map[string]lang.LanguagePlugin {
 			addExts(out, plugin, ".py", ".pyi", ".pyw")
 		case "rust":
 			addExts(out, plugin, ".rs")
+		case "svelte":
+			addExts(out, plugin, ".svelte")
 		}
 	}
 	return out

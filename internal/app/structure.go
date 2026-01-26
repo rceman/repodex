@@ -13,10 +13,15 @@ import (
 	php "github.com/memkit/repodex/internal/lang/php"
 	python "github.com/memkit/repodex/internal/lang/python"
 	rust "github.com/memkit/repodex/internal/lang/rust"
+	svelte "github.com/memkit/repodex/internal/lang/svelte"
 )
 
 func structureEntries(root, path string) ([]lang.StructureEntry, error) {
 	fullPath, err := fetch.ResolvePath(root, path)
+	if err != nil {
+		return nil, err
+	}
+	cfg, err := loadRuntimeConfig(root)
 	if err != nil {
 		return nil, err
 	}
@@ -43,11 +48,17 @@ func structureEntries(root, path string) ([]lang.StructureEntry, error) {
 		entries, err = python.PythonStructureExtractor{}.Structure(path, src)
 	case ".rs":
 		entries, err = rust.RustStructureExtractor{}.Structure(path, src)
+	case ".svelte":
+		configureSvelteFromConfig(cfg)
+		entries, err = svelte.SvelteStructureExtractor{}.Structure(path, src)
 	default:
 		return nil, fmt.Errorf("structure: unsupported file type: %s", path)
 	}
 	if err != nil {
 		return nil, err
+	}
+	if ext == ".svelte" {
+		return entries, nil
 	}
 
 	sort.Slice(entries, func(i, j int) bool {

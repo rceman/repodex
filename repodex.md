@@ -73,7 +73,7 @@ Diff format:
 * File removed: only `- ...` lines. File added: only `+ ...` lines.
 
 Meaning of `<start>-<end>`:
-* Line range of the declaration in that file (start line to end line).
+* Line range of the declaration in that file (start line to end line). Single-line entries may render as `N` (no dash).
 * Use it as a ready-to-fetch range: `repodex <start>-<end> <path>`.
 
 ## Search (`repodex q`)
@@ -125,7 +125,7 @@ Rules:
 ## Path-first read (`repodex <path> [info|p:<k>|N|-N]`)
 Use when you already know the file path.
 Header (default): `>lines<T> out<ranges> [next=p:<k>]` (if `next=` is present, rerun with `p:<k>`).
-Header (`info`): format `lines<num> pages<num>` by default; when `enable_file_hash_in_headers` is true it becomes `lines<num> <hash> pages<num>`. Structure lines follow when available and honor `structure_format` (default `compact`) to reduce token usage.
+Header (`info`): format `lines<num> pages<num>` by default; when file hashes are enabled it becomes `lines<num> <hash> pages<num>`. Structure lines follow when available; output is compact and single-line ranges may be compressed.
 
 Example of the header followed by structure lines:
 ```

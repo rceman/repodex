@@ -1,6 +1,11 @@
 package app
 
-import "strings"
+import (
+	"fmt"
+	"strings"
+
+	"github.com/memkit/repodex/internal/lang"
+)
 
 func formatStructureLine(line string, mode string) string {
 	if strings.TrimSpace(mode) != "compact" {
@@ -23,17 +28,68 @@ func formatStructureLine(line string, mode string) string {
 	return rangePart + " " + signature
 }
 
+func formatStructureEntryLine(entry lang.StructureEntry, mode string, compress bool, noRangeSeparator bool) string {
+	if entry.Kind == "group" {
+		return entry.Signature
+	}
+	separator := ": "
+	if noRangeSeparator {
+		separator = " "
+	}
+	line := fmt.Sprintf("%s%s%s", formatRange(entry.StartLine, entry.EndLine, compress), separator, entry.Signature)
+	return formatStructureLine(line, mode)
+}
+
+func formatRange(start int, end int, compress bool) string {
+	if compress && start == end {
+		return fmt.Sprintf("%d", start)
+	}
+	return fmt.Sprintf("%d-%d", start, end)
+}
+
 func splitRangeSignature(line string) (string, string, bool) {
 	idx := strings.Index(line, ":")
-	if idx == -1 {
+	spaceIdx := strings.Index(line, " ")
+	if idx != -1 && (spaceIdx == -1 || idx < spaceIdx) {
+		rangePart := strings.TrimSpace(line[:idx])
+		signature := strings.TrimSpace(line[idx+1:])
+		if rangePart == "" || signature == "" {
+			return "", "", false
+		}
+		return rangePart, signature, true
+	}
+	fields := strings.Fields(line)
+	if len(fields) < 2 {
 		return "", "", false
 	}
-	rangePart := strings.TrimSpace(line[:idx])
-	signature := strings.TrimSpace(line[idx+1:])
-	if rangePart == "" || signature == "" {
+	rangePart := fields[0]
+	if !isRangeToken(rangePart) {
+		return "", "", false
+	}
+	signature := strings.TrimSpace(line[len(rangePart):])
+	if signature == "" {
 		return "", "", false
 	}
 	return rangePart, signature, true
+}
+
+func isRangeToken(value string) bool {
+	if value == "" {
+		return false
+	}
+	for i := 0; i < len(value); i++ {
+		ch := value[i]
+		if ch == '-' {
+			if i == 0 || i == len(value)-1 {
+				return false
+			}
+			continue
+		}
+		if ch < '0' || ch > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 func compactSignature(signature string) string {
