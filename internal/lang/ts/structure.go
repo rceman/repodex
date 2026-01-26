@@ -200,24 +200,65 @@ func (TSStructureExtractor) Structure(path string, src []byte) ([]lang.Structure
 		}
 	}
 
+	isSvelteScript := strings.Contains(path, ".svelte.") || strings.HasSuffix(path, ".svelte")
 	if len(importGroups) > 0 {
-		prefixes := make([]string, 0, len(importGroups))
-		for prefix := range importGroups {
-			prefixes = append(prefixes, prefix)
+		type importGroup struct {
+			prefix string
+			items  []tsImportEntry
+			start  int
 		}
-		sort.Strings(prefixes)
-		for _, prefix := range prefixes {
-			group := importGroups[prefix]
+		groups := make([]importGroup, 0, len(importGroups))
+		for prefix, entries := range importGroups {
+			merged := mergeImportEntries(entries)
+			minStart := 0
+			for _, entry := range merged {
+				if entry.start == 0 {
+					continue
+				}
+				if minStart == 0 || entry.start < minStart {
+					minStart = entry.start
+				}
+			}
+			groups = append(groups, importGroup{
+				prefix: prefix,
+				items:  merged,
+				start:  minStart,
+			})
+		}
+		sort.Slice(groups, func(i, j int) bool {
+			if groups[i].start != groups[j].start {
+				if groups[i].start == 0 {
+					return false
+				}
+				if groups[j].start == 0 {
+					return true
+				}
+				return groups[i].start < groups[j].start
+			}
+			return groups[i].prefix < groups[j].prefix
+		})
+		for _, groupInfo := range groups {
+			prefix := groupInfo.prefix
+			group := groupInfo.items
 			if len(group) == 0 {
 				continue
 			}
 			sort.Slice(group, func(i, j int) bool {
+				if group[i].start != group[j].start {
+					return group[i].start < group[j].start
+				}
+				if group[i].end != group[j].end {
+					return group[i].end < group[j].end
+				}
 				if group[i].leaf != group[j].leaf {
 					return group[i].leaf < group[j].leaf
 				}
 				return strings.Join(group[i].symbols, ",") < strings.Join(group[j].symbols, ",")
 			})
 			inlineExternal := isExternalImportPrefix(prefix) && len(group) == 1
+			if isSvelteScript && prefix == "svelte" {
+				inlineExternal = false
+			}
 			if inlineExternal {
 				signature := buildImportEntrySignature(group[0])
 				if signature == "" {
@@ -228,7 +269,11 @@ func (TSStructureExtractor) Structure(path string, src []byte) ([]lang.Structure
 				entries = append(entries, lang.StructureEntry{Kind: "group", Signature: "import " + signature})
 				continue
 			}
-			entries = append(entries, lang.StructureEntry{Kind: "group", Signature: "import " + prefix})
+			groupHeader := "import " + prefix
+			if isSvelteScript && prefix == "svelte" {
+				groupHeader = "import"
+			}
+			entries = append(entries, lang.StructureEntry{Kind: "group", Signature: groupHeader})
 			for _, entry := range group {
 				signature := buildImportEntrySignature(entry)
 				if signature == "" {
@@ -249,6 +294,36 @@ func (TSStructureExtractor) Structure(path string, src []byte) ([]lang.Structure
 	appendGroupEntries("func", funcEntries)
 
 	return entries, nil
+}
+
+func mergeImportEntries(group []tsImportEntry) []tsImportEntry {
+	if len(group) < 2 {
+		return group
+	}
+	merged := make(map[string]tsImportEntry, len(group))
+	for _, entry := range group {
+		key := entry.leaf
+		current, ok := merged[key]
+		if !ok {
+			current = entry
+		} else {
+			if entry.start < current.start {
+				current.start = entry.start
+			}
+			if entry.end > current.end {
+				current.end = entry.end
+			}
+			current.symbols = append(current.symbols, entry.symbols...)
+		}
+		merged[key] = current
+	}
+	out := make([]tsImportEntry, 0, len(merged))
+	for _, entry := range merged {
+		entry.symbols = dedupeSymbols(entry.symbols)
+		sort.Strings(entry.symbols)
+		out = append(out, entry)
+	}
+	return out
 }
 
 func scanTSStatementLine(raw string, inBlockComment *bool) tsStatementScanResult {
@@ -477,6 +552,9 @@ func importPrefixLeaf(source string) (string, string) {
 	if trimmed == "" {
 		return "", ""
 	}
+	for strings.HasSuffix(trimmed, "/") && trimmed != "/" {
+		trimmed = strings.TrimSuffix(trimmed, "/")
+	}
 	if idx := strings.Index(trimmed, "?"); idx != -1 {
 		trimmed = trimmed[:idx]
 	}
@@ -531,18 +609,30 @@ func parseImportSymbols(clause string) []string {
 			symbols = append(symbols, prefix)
 		}
 	}
+	symbols = dedupeSymbols(symbols)
 	sort.Strings(symbols)
 	return symbols
 }
 
 func buildImportEntrySignature(entry tsImportEntry) string {
 	signature := entry.leaf
-	if len(entry.symbols) > 0 {
-		symbols := strings.Join(entry.symbols, ",")
+	symbols := entry.symbols
+	if signature != "" && len(symbols) > 0 {
+		filtered := symbols[:0]
+		for _, symbol := range symbols {
+			if symbol == signature {
+				continue
+			}
+			filtered = append(filtered, symbol)
+		}
+		symbols = filtered
+	}
+	if len(symbols) > 0 {
+		joined := strings.Join(symbols, ",")
 		if signature == "" {
-			signature = symbols
+			signature = joined
 		} else {
-			signature = signature + " " + symbols
+			signature = signature + " " + joined
 		}
 	}
 	return signature
@@ -567,7 +657,11 @@ func parseNamedImports(named string) []string {
 			orig := strings.TrimSpace(chunks[0])
 			alias := strings.TrimSpace(chunks[1])
 			if orig != "" && alias != "" {
-				out = append(out, orig+" "+alias)
+				if orig == alias {
+					out = append(out, orig)
+				} else {
+					out = append(out, orig+" "+alias)
+				}
 			} else if orig != "" {
 				out = append(out, orig)
 			}
@@ -589,6 +683,22 @@ func parseNamespaceImport(value string) string {
 		value = strings.TrimSpace(strings.TrimPrefix(value, "as "))
 	}
 	return strings.TrimSpace(value)
+}
+
+func dedupeSymbols(symbols []string) []string {
+	if len(symbols) < 2 {
+		return symbols
+	}
+	seen := make(map[string]struct{}, len(symbols))
+	out := make([]string, 0, len(symbols))
+	for _, symbol := range symbols {
+		if _, ok := seen[symbol]; ok {
+			continue
+		}
+		seen[symbol] = struct{}{}
+		out = append(out, symbol)
+	}
+	return out
 }
 
 func handleTSConst(stmt string, start int, end int, constEntries *[]tsLocalEntry, funcEntries *[]tsLocalEntry) {
@@ -932,6 +1042,9 @@ func inferTSValue(expr string) string {
 	}
 	if strings.HasPrefix(expr, "\"") || strings.HasPrefix(expr, "'") {
 		if lit := readStringLiteral(expr); lit != "" {
+			if lit == "\"\"" || lit == "''" {
+				return "string"
+			}
 			return lit
 		}
 	}

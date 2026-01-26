@@ -5,9 +5,12 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
+
+	tiktoken "github.com/pkoukk/tiktoken-go"
 
 	"github.com/memkit/repodex/internal/fetch"
 	"github.com/memkit/repodex/internal/hash"
@@ -199,6 +202,31 @@ func runReadPathMode(root string, req readPathRequest) error {
 	if err != nil {
 		return err
 	}
+	tokenCount := 0
+	tokenApprox := false
+	if req.Mode == readPathInfo {
+		rootReal, err := filepath.EvalSymlinks(root)
+		if err != nil {
+			return err
+		}
+		var tke *tiktoken.Tiktoken
+		var tkeErr error
+		getTokenizer := func() (*tiktoken.Tiktoken, error) {
+			if tke != nil || tkeErr != nil {
+				return tke, tkeErr
+			}
+			tke, tkeErr = tiktoken.GetEncoding(tokenEncoding)
+			return tke, tkeErr
+		}
+		count, approx, skipped, err := tokenCountForPath(rootReal, req.Path, getTokenizer, false)
+		if err != nil {
+			return err
+		}
+		if !skipped {
+			tokenCount = count
+			tokenApprox = approx
+		}
+	}
 	var infoEntries []lang.StructureEntry
 	if req.Mode == readPathInfo {
 		infoEntries, err = structureEntries(root, req.Path)
@@ -216,7 +244,7 @@ func runReadPathMode(root string, req readPathRequest) error {
 			if err != nil {
 				return err
 			}
-			header := formatInfoHeader(0, 0, hashHex, cfg.EnableFileHashInHeaders)
+			header := formatInfoHeader(0, 0, tokenCount, tokenApprox, hashHex, cfg.EnableFileHashInHeaders)
 			_, err = fmt.Fprintln(os.Stdout, header)
 			return err
 		}
@@ -232,7 +260,7 @@ func runReadPathMode(root string, req readPathRequest) error {
 			return err
 		}
 		pages := previewTotalPages(total, req.Head, req.Tail)
-		header = formatInfoHeader(total, pages, hashHex, cfg.EnableFileHashInHeaders)
+		header = formatInfoHeader(total, pages, tokenCount, tokenApprox, hashHex, cfg.EnableFileHashInHeaders)
 	}
 	if _, err := fmt.Fprintln(os.Stdout, header); err != nil {
 		return err
@@ -341,11 +369,15 @@ func fileHashHex(path string) (string, error) {
 	return fmt.Sprintf("%016x", sum), nil
 }
 
-func formatInfoHeader(total int, pages int, hashHex string, includeHash bool) string {
-	if includeHash {
-		return fmt.Sprintf("lines%d %s pages%d", total, hashHex, pages)
+func formatInfoHeader(total int, pages int, tokens int, approx bool, hashHex string, includeHash bool) string {
+	tokensLabel := fmt.Sprintf("tokens%d", tokens)
+	if approx {
+		tokensLabel = fmt.Sprintf("tokens~%d", tokens)
 	}
-	return fmt.Sprintf("lines%d pages%d", total, pages)
+	if includeHash {
+		return fmt.Sprintf("lines%d %s %s pages%d", total, tokensLabel, hashHex, pages)
+	}
+	return fmt.Sprintf("lines%d %s pages%d", total, tokensLabel, pages)
 }
 
 func previewTotalPages(total int, head int, tail int) int {

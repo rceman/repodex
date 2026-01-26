@@ -3,8 +3,11 @@ package app
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	tiktoken "github.com/pkoukk/tiktoken-go"
 
 	"github.com/memkit/repodex/internal/config"
 	"github.com/memkit/repodex/internal/hash"
@@ -258,7 +261,8 @@ func TestRunReadPathModeInfoHeader(t *testing.T) {
 	if err != nil {
 		t.Fatalf("run read path: %v", err)
 	}
-	want := "lines211 pages2\n"
+	tokens := fileTokenCountTest(t, root, path)
+	want := fmt.Sprintf("lines211 tokens%d pages2\n", tokens)
 	if out != want {
 		t.Fatalf("unexpected output: %q", out)
 	}
@@ -306,7 +310,8 @@ func TestRunReadPathModeInfoStructure(t *testing.T) {
 	if err != nil {
 		t.Fatalf("run read path: %v", err)
 	}
-	want := fmt.Sprintf("lines9 %s pages1\n3-5 type Foo struct A int\n7-9 func Bar x int error\n", hashHex)
+	tokens := fileTokenCountTest(t, root, path)
+	want := fmt.Sprintf("lines9 tokens%d %s pages1\n3-5 type Foo struct A int\n7-9 func Bar x int error\n", tokens, hashHex)
 	if out != want {
 		t.Fatalf("unexpected output: %q", out)
 	}
@@ -377,4 +382,29 @@ func fileHashHexTest(t *testing.T, root string, path string) string {
 		t.Fatalf("hash file: %v", err)
 	}
 	return fmt.Sprintf("%016x", sum)
+}
+
+func fileTokenCountTest(t *testing.T, root string, path string) int {
+	t.Helper()
+	rootReal, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		t.Fatalf("eval root: %v", err)
+	}
+	var tke *tiktoken.Tiktoken
+	var tkeErr error
+	getTokenizer := func() (*tiktoken.Tiktoken, error) {
+		if tke != nil || tkeErr != nil {
+			return tke, tkeErr
+		}
+		tke, tkeErr = tiktoken.GetEncoding(tokenEncoding)
+		return tke, tkeErr
+	}
+	count, approx, skipped, err := tokenCountForPath(rootReal, path, getTokenizer, false)
+	if err != nil {
+		t.Fatalf("token count: %v", err)
+	}
+	if skipped || approx {
+		t.Fatalf("expected exact token count for %s", path)
+	}
+	return count
 }

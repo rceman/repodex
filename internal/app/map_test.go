@@ -254,8 +254,8 @@ func expectedMapOutput() string {
 		"5-6 fn top(x: i32) -> i32\n" +
 		"-internal/app/sample.svelte:13\n" +
 		"SCRIPT\n" +
-		"2 prop name\n" +
-		"3-4 func greet()\n" +
+		"func\n" +
+		"3-4 greet\n" +
 		"HTML\n" +
 		"7-8 div#hero.title click.greet\n" +
 		"CSS\n" +
@@ -294,8 +294,8 @@ func expectedMapOutputCompact() string {
 		"5-6 fn top x: i32 -> i32\n" +
 		"-internal/app/sample.svelte:13\n" +
 		"SCRIPT\n" +
-		"2 prop name\n" +
-		"3-4 func greet\n" +
+		"func\n" +
+		"3-4 greet\n" +
 		"HTML\n" +
 		"7-8 div#hero.title click.greet\n" +
 		"CSS\n" +

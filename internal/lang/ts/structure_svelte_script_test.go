@@ -13,7 +13,7 @@ func TestTSStructureExtractorSvelteScriptFixture(t *testing.T) {
 		t.Fatalf("read fixture: %v", err)
 	}
 
-	entries, err := TSStructureExtractor{}.Structure(path, src)
+	entries, err := TSStructureExtractor{}.Structure("svelte_script.svelte.ts", src)
 	if err != nil {
 		t.Fatalf("extract structure: %v", err)
 	}
@@ -23,12 +23,13 @@ func TestTSStructureExtractorSvelteScriptFixture(t *testing.T) {
 		end   int
 		sig   string
 	}{
+		{"group", 0, 0, "import"},
+		{"", 1, 1, "onMount"},
 		{"group", 0, 0, "import $lib/editor"},
-		{"", 3, 3, "editor_build_info formatAppTitleFromGlobal"},
 		{"", 2, 2, "editor_config APP_TITLE,EDITOR_PADDING"},
+		{"", 3, 3, "editor_build_info formatAppTitleFromGlobal"},
 		{"group", 0, 0, "import ../lib/editor"},
 		{"", 4, 4, "editor_controller openFile,openFile openFileIpc"},
-		{"group", 0, 0, "import svelte onMount"},
 		{"group", 0, 0, "const"},
 		{"", 6, 6, "appTitle returns formatAppTitleFromGlobal"},
 		{"", 8, 8, "editorBundle returns createPageEditor"},
