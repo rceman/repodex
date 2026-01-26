@@ -180,6 +180,7 @@ func writeMapFixtureFiles(t *testing.T, root string) {
 	writeMapFile(t, root, "internal/app/sample.py", "class Foo:\n    def Bar(self, x):\n        return x\n\ndef Top(a, b):\n    return a + b\n")
 	writeMapFile(t, root, "internal/app/sample.rs", "struct Foo {\n    value: i32,\n}\n\nfn top(x: i32) -> i32 {\n    x\n}\n")
 	writeMapFile(t, root, "internal/app/sample.svelte", "<script>\n  export let name;\n  function greet() {\n  }\n</script>\n\n<div id=\"hero\" class=\"title\" on:click={greet} placeholder=\"Hello world\">\n</div>\n\n<style>\n  .title {\n  }\n</style>\n")
+	writeMapFile(t, root, "internal/app/sample.ts", "import type { EditorPosition, EditorSelection } from \"./editor_renderer\";\n\nexport function comparePosition(a: EditorPosition, b: EditorPosition): number {\n  if (a.line !== b.line) {\n    return a.line - b.line;\n  }\n  return a.col_utf16 - b.col_utf16;\n}\n\nexport function normalizeSelection(selection: EditorSelection) {\n  const order = comparePosition(selection.anchor, selection.focus);\n  if (order <= 0) {\n    return {\n      start: selection.anchor,\n      end: selection.focus,\n      isEmpty: order === 0,\n    };\n  }\n  return {\n    start: selection.focus,\n    end: selection.anchor,\n    isEmpty: false,\n  };\n}\n\nexport function lineUtf16Length(text: string): number {\n  let length = 0;\n  for (const ch of text) {\n    length += ch.length;\n  }\n  return length;\n}\n\nexport function clampColUtf16(text: string, col_utf16: number): number {\n  return Math.max(0, Math.min(col_utf16, lineUtf16Length(text)));\n}\n")
 	writeMapFile(t, root, "go.mod", "module example.com/testrepo\n\ngo 1.22\n")
 	writeMapFile(t, root, "vendor/lib.php", "<?php\nfunction Vendor() {}\n")
 }
@@ -209,7 +210,8 @@ func writeMapIndex(t *testing.T, root string) {
 		{FileID: 6, Path: "internal/app/sample.py"},
 		{FileID: 7, Path: "internal/app/sample.rs"},
 		{FileID: 8, Path: "internal/app/sample.svelte"},
-		{FileID: 9, Path: "vendor/lib.php"},
+		{FileID: 9, Path: "internal/app/sample.ts"},
+		{FileID: 10, Path: "vendor/lib.php"},
 	}
 	writeIndexEntries(t, root, files)
 }
@@ -257,7 +259,15 @@ func expectedMapOutput() string {
 		"HTML\n" +
 		"7-8 div#hero.title click.greet\n" +
 		"CSS\n" +
-		"11 .title\n"
+		"11 .title\n" +
+		"-internal/app/sample.ts:36\n" +
+		"import ./\n" +
+		"1 editor_renderer EditorPosition,EditorSelection\n" +
+		"func\n" +
+		"3-8 export comparePosition a:EditorPosition b:EditorPosition\n" +
+		"10-24 export normalizeSelection selection:EditorSelection\n" +
+		"26-32 export lineUtf16Length text:string\n" +
+		"34-36 export clampColUtf16 text:string col_utf16:number\n"
 }
 
 func expectedMapOutputCompact() string {
@@ -289,7 +299,15 @@ func expectedMapOutputCompact() string {
 		"HTML\n" +
 		"7-8 div#hero.title click.greet\n" +
 		"CSS\n" +
-		"11 .title\n"
+		"11 .title\n" +
+		"-internal/app/sample.ts:36\n" +
+		"import ./\n" +
+		"1 editor_renderer EditorPosition EditorSelection\n" +
+		"func\n" +
+		"3-8 export comparePosition a:EditorPosition b:EditorPosition\n" +
+		"10-24 export normalizeSelection selection:EditorSelection\n" +
+		"26-32 export lineUtf16Length text:string\n" +
+		"34-36 export clampColUtf16 text:string col_utf16:number\n"
 }
 
 func expectedMapSnapshotOutput() string {

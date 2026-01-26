@@ -8,6 +8,7 @@ import (
 // registry order is stable to keep deterministic rule merging.
 var registry = []Profile{
 	newNodeProfile(),
+	newTypeScriptProfile(),
 	newTSJSProfile(),
 	newSvelteProfile(),
 	newPHPProfile(),

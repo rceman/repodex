@@ -107,6 +107,7 @@ func compactSignature(signature string) string {
 	}
 	signature = strings.ReplaceAll(signature, "(", " ")
 	signature = strings.ReplaceAll(signature, ")", " ")
+	signature = strings.ReplaceAll(signature, " :", ":")
 	return signature
 }
 

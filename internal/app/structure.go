@@ -14,6 +14,7 @@ import (
 	python "github.com/memkit/repodex/internal/lang/python"
 	rust "github.com/memkit/repodex/internal/lang/rust"
 	svelte "github.com/memkit/repodex/internal/lang/svelte"
+	ts "github.com/memkit/repodex/internal/lang/ts"
 )
 
 func structureEntries(root, path string) ([]lang.StructureEntry, error) {
@@ -51,13 +52,15 @@ func structureEntries(root, path string) ([]lang.StructureEntry, error) {
 	case ".svelte":
 		configureSvelteFromConfig(cfg)
 		entries, err = svelte.SvelteStructureExtractor{}.Structure(path, src)
+	case ".ts", ".tsx":
+		entries, err = ts.TSStructureExtractor{}.Structure(path, src)
 	default:
 		return nil, fmt.Errorf("structure: unsupported file type: %s", path)
 	}
 	if err != nil {
 		return nil, err
 	}
-	if ext == ".svelte" {
+	if ext == ".svelte" || ext == ".ts" || ext == ".tsx" || ext == ".mts" || ext == ".cts" {
 		return entries, nil
 	}
 

@@ -9,7 +9,7 @@ import (
 
 func TestTSJSDetectEarlyStop(t *testing.T) {
 	root := t.TempDir()
-	match := filepath.Join(root, "a", "b", "c", "file.ts")
+	match := filepath.Join(root, "a", "b", "c", "file.js")
 	if err := os.MkdirAll(filepath.Dir(match), 0o755); err != nil {
 		t.Fatalf("mkdir: %v", err)
 	}
@@ -40,7 +40,7 @@ func TestTSJSDetectEarlyStop(t *testing.T) {
 	if outcome.Reason == "" {
 		t.Fatalf("expected reason for ts/js detection")
 	}
-	if !strings.Contains(outcome.Reason, "ts/js files counted") {
+	if !strings.Contains(outcome.Reason, "js files counted") {
 		t.Fatalf("unexpected reason: %s", outcome.Reason)
 	}
 }

@@ -2,7 +2,6 @@ package profile
 
 import (
 	"fmt"
-	"os"
 	"strings"
 )
 
@@ -17,17 +16,7 @@ func (tsjsProfile) ID() string {
 }
 
 func (tsjsProfile) Detect(ctx DetectContext) (DetectionOutcome, error) {
-	tsconfigFound := false
-	txPath := ctx.Join("tsconfig.json")
-	if _, err := os.Stat(txPath); err == nil {
-		tsconfigFound = true
-	} else if !os.IsNotExist(err) {
-		return DetectionOutcome{}, err
-	}
-
 	exts := map[string]struct{}{
-		".ts":  {},
-		".tsx": {},
 		".js":  {},
 		".jsx": {},
 		".mjs": {},
@@ -37,20 +26,17 @@ func (tsjsProfile) Detect(ctx DetectContext) (DetectionOutcome, error) {
 	if err != nil {
 		return DetectionOutcome{}, err
 	}
-	matched := tsconfigFound || count > 0
+	matched := count > 0
 	if !matched {
 		return DetectionOutcome{Matched: false}, nil
 	}
 	parts := make([]string, 0, 2)
-	if tsconfigFound {
-		parts = append(parts, "tsconfig.json present")
-	}
 	if count > 0 {
-		parts = append(parts, fmt.Sprintf("%d ts/js files counted", count))
+		parts = append(parts, fmt.Sprintf("%d js files counted", count))
 	}
 	reason := strings.Join(parts, "; ")
 	if reason == "" {
-		reason = "ts/js artifacts detected"
+		reason = "js artifacts detected"
 	}
 	return DetectionOutcome{
 		Matched:    true,
@@ -77,10 +63,10 @@ func (tsjsProfile) Rules() Rules {
 			"**/*.chunk.cjs",
 			"**/*.chunk.css",
 		},
-		IncludeExt: []string{".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"},
+		IncludeExt: []string{".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"},
 		Tokenize: TokenizeRules{
-			PathStripSuffixes: []string{".d.ts.map", ".d.tsx", ".d.ts"},
-			PathStripExts:     []string{".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"},
+			PathStripSuffixes: []string{".d.ts.map", ".d.tsx", ".d.ts", ".d.mts", ".d.cts"},
+			PathStripExts:     []string{".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"},
 		},
 	}
 }

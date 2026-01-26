@@ -18,6 +18,13 @@ func PluginsForProfiles(profiles []string) []lang.LanguagePlugin {
 	var out []lang.LanguagePlugin
 	for _, p := range profiles {
 		switch p {
+		case "typescript":
+			plugin := ts.TSPlugin{}
+			if _, ok := seen[plugin.ID()]; ok {
+				continue
+			}
+			seen[plugin.ID()] = struct{}{}
+			out = append(out, plugin)
 		case "ts_js":
 			plugin := ts.TSPlugin{}
 			if _, ok := seen[plugin.ID()]; ok {
@@ -72,7 +79,7 @@ func ExtensionMapForProfiles(profiles []string) map[string]lang.LanguagePlugin {
 	for _, plugin := range plugins {
 		switch plugin.ID() {
 		case "ts":
-			addExts(out, plugin, ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs")
+			addExts(out, plugin, ".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs")
 		case "go":
 			addExts(out, plugin, ".go", ".mod", ".work")
 		case "php":

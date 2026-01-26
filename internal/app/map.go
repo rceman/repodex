@@ -19,6 +19,7 @@ import (
 	"github.com/memkit/repodex/internal/lang/python"
 	rust "github.com/memkit/repodex/internal/lang/rust"
 	svelte "github.com/memkit/repodex/internal/lang/svelte"
+	ts "github.com/memkit/repodex/internal/lang/ts"
 	"github.com/memkit/repodex/internal/profile"
 	"github.com/memkit/repodex/internal/store"
 )
@@ -137,7 +138,7 @@ func buildMap(root string, format string, compressRanges bool, noRangeSeparator 
 		}
 		ext := strings.ToLower(filepath.Ext(path))
 		switch ext {
-		case ".go", ".php", ".py", ".pyi", ".pyw", ".rs", ".svelte":
+		case ".go", ".php", ".py", ".pyi", ".pyw", ".rs", ".svelte", ".ts", ".tsx":
 			src, err := os.ReadFile(fullPath)
 			if err != nil {
 				return "", err
@@ -151,6 +152,8 @@ func buildMap(root string, format string, compressRanges bool, noRangeSeparator 
 				entries, err = svelte.SvelteStructureExtractor{}.Structure(path, src)
 			} else if ext == ".rs" {
 				entries, err = rust.RustStructureExtractor{}.Structure(path, src)
+			} else if ext == ".ts" || ext == ".tsx" {
+				entries, err = ts.TSStructureExtractor{}.Structure(path, src)
 			} else {
 				entries, err = python.PythonStructureExtractor{}.Structure(path, src)
 			}
