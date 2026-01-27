@@ -30,10 +30,10 @@ type htmlTagOpen struct {
 }
 
 var (
-	htmlAttrRe = regexp.MustCompile(`([A-Za-z][A-Za-z0-9_:-]*)\s*=\s*(\{[^}]*\}|"[^"]*"|'[^']*')`)
-	htmlOnRe   = regexp.MustCompile(`\bon(?:(?::([A-Za-z0-9_-]+)(?:\|[A-Za-z0-9_-]+)*)|([A-Za-z0-9_-]+))\s*(?:=\s*(\{[^}]*\}|"[^"]*"|'[^']*'))?`)
-	htmlIDRe   = regexp.MustCompile(`\bid\s*=\s*(\{[^}]*\}|"[^"]*"|'[^']*')`)
-	htmlClass  = regexp.MustCompile(`\bclass\s*=\s*(\{[^}]*\}|"[^"]*"|'[^']*')`)
+	htmlAttrRe = regexp.MustCompile(`([A-Za-z][A-Za-z0-9_:-]*)\s*=\s*({[^}]*}|"[^"]*"|'[^']*')`)
+	htmlOnRe   = regexp.MustCompile(`\bon(?::([A-Za-z0-9_-]+)(?:\|[A-Za-z0-9_-]+)*|([A-Za-z0-9_-]+))\s*(?:=\s*({[^}]*}|"[^"]*"|'[^']*'))?`)
+	htmlIDRe   = regexp.MustCompile(`\bid\s*=\s*({[^}]*}|"[^"]*"|'[^']*')`)
+	htmlClass  = regexp.MustCompile(`\bclass\s*=\s*({[^}]*}|"[^"]*"|'[^']*')`)
 	htmlClose  = regexp.MustCompile(`</\s*([A-Za-z][A-Za-z0-9:_-]*)\s*>`)
 	handlerRe  = regexp.MustCompile(`([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*)\s*\(`)
 )
@@ -130,22 +130,22 @@ func scanBlocks(lines []string) ([]tagBlock, []tagBlock) {
 		}
 		if idx := strings.Index(line, "<script"); idx != -1 {
 			openEnd, tagText := scanOpenTag(lines, i, idx)
-			lang := extractAttrValue(tagText, "lang")
+			langName := extractAttrValue(tagText, "lang")
 			current = &tagBlock{
 				startLine:   i + 1,
 				openEndLine: openEnd + 1,
-				lang:        lang,
+				lang:        langName,
 			}
 			currentClose = "</script"
 			continue
 		}
 		if idx := strings.Index(line, "<style"); idx != -1 {
 			openEnd, tagText := scanOpenTag(lines, i, idx)
-			lang := extractAttrValue(tagText, "lang")
+			langName := extractAttrValue(tagText, "lang")
 			current = &tagBlock{
 				startLine:   i + 1,
 				openEndLine: openEnd + 1,
-				lang:        lang,
+				lang:        langName,
 			}
 			currentClose = "</style"
 		}

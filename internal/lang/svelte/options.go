@@ -37,7 +37,6 @@ var (
 	defaultTagAttrFilter       = []string{"id", "class", "on:*"}
 	defaultComponentExprPolicy = "literal_only"
 	defaultEventValueSeparator = "."
-	defaultShowEventValue      = true
 	defaultHandlerQualifier    = "full"
 	optionsMu                  sync.RWMutex
 	activeOptions              = svelteOptions{
@@ -45,7 +44,7 @@ var (
 		componentFilter:     buildComponentFilter(nil),
 		exprPolicy:          defaultComponentExprPolicy,
 		eventValueSeparator: defaultEventValueSeparator,
-		showEventValue:      defaultShowEventValue,
+		showEventValue:      true,
 		handlerQualifier:    defaultHandlerQualifier,
 		showGroups:          true,
 		regexFallback:       false,
