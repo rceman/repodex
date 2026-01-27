@@ -51,6 +51,9 @@ func TestApplyOverridesReturnsDefaults(t *testing.T) {
 	if !cfg.MapSvelteHTMLShowEventValue {
 		t.Fatalf("expected show event value default to be true")
 	}
+	if cfg.MapSvelteRegexFallback {
+		t.Fatalf("expected regex fallback default to be false")
+	}
 	if cfg.MapHandlerQualifier != "full" {
 		t.Fatalf("unexpected handler qualifier default: %q", cfg.MapHandlerQualifier)
 	}
@@ -145,6 +148,7 @@ func TestApplyOverridesSvelteConfig(t *testing.T) {
 		MapSvelteComponentAttrFilter: []string{"bar"},
 		MapSvelteEventValueSeparator: "=",
 		MapSvelteHTMLShowEventValue:  boolPtr(false),
+		MapSvelteRegexFallback:       boolPtr(true),
 		MapHandlerQualifier:          "tail",
 	}
 	cfg, _, err := ApplyOverrides(DefaultRuntimeConfig(), userCfg)
@@ -168,6 +172,9 @@ func TestApplyOverridesSvelteConfig(t *testing.T) {
 	}
 	if cfg.MapHandlerQualifier != "tail" {
 		t.Fatalf("unexpected handler qualifier: %q", cfg.MapHandlerQualifier)
+	}
+	if !cfg.MapSvelteRegexFallback {
+		t.Fatalf("expected regex fallback override to be true")
 	}
 }
 

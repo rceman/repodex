@@ -15,6 +15,7 @@ import (
 	"github.com/memkit/repodex/internal/fetch"
 	"github.com/memkit/repodex/internal/hash"
 	"github.com/memkit/repodex/internal/lang"
+	svelte "github.com/memkit/repodex/internal/lang/svelte"
 )
 
 type readPathMode int
@@ -244,7 +245,7 @@ func runReadPathMode(root string, req readPathRequest) error {
 			if err != nil {
 				return err
 			}
-			header := formatInfoHeader(0, 0, tokenCount, tokenApprox, hashHex, cfg.EnableFileHashInHeaders)
+			header := formatInfoHeader(0, 0, tokenCount, tokenApprox, hashHex, cfg.EnableFileHashInHeaders, "")
 			_, err = fmt.Fprintln(os.Stdout, header)
 			return err
 		}
@@ -260,7 +261,11 @@ func runReadPathMode(root string, req readPathRequest) error {
 			return err
 		}
 		pages := previewTotalPages(total, req.Head, req.Tail)
-		header = formatInfoHeader(total, pages, tokenCount, tokenApprox, hashHex, cfg.EnableFileHashInHeaders)
+		parser := ""
+		if strings.EqualFold(filepath.Ext(req.Path), ".svelte") {
+			parser = svelte.HTMLParserUsed()
+		}
+		header = formatInfoHeader(total, pages, tokenCount, tokenApprox, hashHex, cfg.EnableFileHashInHeaders, parser)
 	}
 	if _, err := fmt.Fprintln(os.Stdout, header); err != nil {
 		return err
@@ -369,15 +374,20 @@ func fileHashHex(path string) (string, error) {
 	return fmt.Sprintf("%016x", sum), nil
 }
 
-func formatInfoHeader(total int, pages int, tokens int, approx bool, hashHex string, includeHash bool) string {
+func formatInfoHeader(total int, pages int, tokens int, approx bool, hashHex string, includeHash bool, parser string) string {
 	tokensLabel := fmt.Sprintf("tokens%d", tokens)
 	if approx {
 		tokensLabel = fmt.Sprintf("tokens~%d", tokens)
 	}
-	if includeHash {
-		return fmt.Sprintf("lines%d %s %s pages%d", total, tokensLabel, hashHex, pages)
+	parser = strings.TrimSpace(parser)
+	parserLabel := ""
+	if parser != "" {
+		parserLabel = " " + parser
 	}
-	return fmt.Sprintf("lines%d %s pages%d", total, tokensLabel, pages)
+	if includeHash {
+		return fmt.Sprintf("lines%d %s %s pages%d%s", total, tokensLabel, hashHex, pages, parserLabel)
+	}
+	return fmt.Sprintf("lines%d %s pages%d%s", total, tokensLabel, pages, parserLabel)
 }
 
 func previewTotalPages(total int, head int, tail int) int {

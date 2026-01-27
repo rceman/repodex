@@ -13,6 +13,7 @@ type Options struct {
 	ShowEventValue      bool
 	HandlerQualifier    string
 	ShowGroups          bool
+	RegexFallback       bool
 }
 
 type attrFilter struct {
@@ -29,6 +30,7 @@ type svelteOptions struct {
 	showEventValue      bool
 	handlerQualifier    string
 	showGroups          bool
+	regexFallback       bool
 }
 
 var (
@@ -46,6 +48,7 @@ var (
 		showEventValue:      defaultShowEventValue,
 		handlerQualifier:    defaultHandlerQualifier,
 		showGroups:          true,
+		regexFallback:       false,
 	}
 )
 
@@ -77,6 +80,7 @@ func Configure(opts Options) {
 		showEventValue:      opts.ShowEventValue,
 		handlerQualifier:    qualifier,
 		showGroups:          opts.ShowGroups,
+		regexFallback:       opts.RegexFallback,
 	}
 }
 

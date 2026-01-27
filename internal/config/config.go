@@ -25,6 +25,7 @@ type Config struct {
 	MapSvelteComponentExprPolicy string
 	MapSvelteEventValueSeparator string
 	MapSvelteHTMLShowEventValue  bool
+	MapSvelteRegexFallback       bool
 	MapHandlerQualifier          string
 }
 
@@ -76,6 +77,7 @@ type UserConfig struct {
 	MapSvelteComponentExprPolicy string   `json:"map_svelte_component_expr_policy,omitempty"`
 	MapSvelteEventValueSeparator string   `json:"map_svelte_event_value_separator,omitempty"`
 	MapSvelteHTMLShowEventValue  *bool    `json:"map_svelte_html_show_event_value,omitempty"`
+	MapSvelteRegexFallback       *bool    `json:"map_svelte_regex_fallback,omitempty"`
 	MapHandlerQualifier          string   `json:"map_handler_qualifier,omitempty"`
 }
 
@@ -114,6 +116,7 @@ func DefaultRuntimeConfig() Config {
 		MapSvelteComponentExprPolicy: "literal_only",
 		MapSvelteEventValueSeparator: ".",
 		MapSvelteHTMLShowEventValue:  true,
+		MapSvelteRegexFallback:       false,
 		MapHandlerQualifier:          "full",
 	}
 }
@@ -194,6 +197,9 @@ func ApplyOverrides(defaults Config, user UserConfig) (Config, []string, error) 
 	}
 	if user.MapSvelteHTMLShowEventValue != nil {
 		cfg.MapSvelteHTMLShowEventValue = *user.MapSvelteHTMLShowEventValue
+	}
+	if user.MapSvelteRegexFallback != nil {
+		cfg.MapSvelteRegexFallback = *user.MapSvelteRegexFallback
 	}
 	exprPolicy, err := sanitizeSvelteExprPolicy(user.MapSvelteComponentExprPolicy, defaults.MapSvelteComponentExprPolicy)
 	if err != nil {

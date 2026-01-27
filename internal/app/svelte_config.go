@@ -14,5 +14,6 @@ func configureSvelteFromConfig(cfg config.Config) {
 		ShowEventValue:      cfg.MapSvelteHTMLShowEventValue,
 		HandlerQualifier:    cfg.MapHandlerQualifier,
 		ShowGroups:          cfg.MapSvelteShowGroups,
+		RegexFallback:       cfg.MapSvelteRegexFallback,
 	})
 }

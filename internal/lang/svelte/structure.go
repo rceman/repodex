@@ -54,10 +54,14 @@ func (SvelteStructureExtractor) Structure(path string, src []byte) ([]lang.Struc
 	scriptEntries := make([]lang.StructureEntry, 0, len(lines)/4)
 	htmlEntries := make([]lang.StructureEntry, 0, len(lines)/4)
 	cssEntries := make([]lang.StructureEntry, 0, len(lines)/8)
+	var err error
 	for _, block := range scriptBlocks {
 		scriptEntries = append(scriptEntries, parseScriptBlock(lines, block)...)
 	}
-	htmlEntries = append(htmlEntries, parseHTMLEntries(lines, scriptBlocks, styleBlocks, opts)...)
+	htmlEntries, err = parseHTMLEntries(normalized, lines, scriptBlocks, styleBlocks, opts)
+	if err != nil {
+		return nil, err
+	}
 	cssEntries = append(cssEntries, parseCSSEntries(lines, styleBlocks)...)
 
 	if !opts.showGroups {
@@ -232,7 +236,7 @@ func parseScriptBlock(lines []string, block tagBlock) []lang.StructureEntry {
 	return entries
 }
 
-func parseHTMLEntries(lines []string, scripts []tagBlock, styles []tagBlock, opts svelteOptions) []lang.StructureEntry {
+func parseHTMLEntriesRegex(lines []string, scripts []tagBlock, styles []tagBlock, opts svelteOptions) []lang.StructureEntry {
 	var entries []lang.StructureEntry
 	var tagStack []htmlTagOpen
 	inComment := false
@@ -712,6 +716,18 @@ func attrValueToken(value string, allowIdent bool) (string, bool) {
 			if ident := identRe.FindString(inner); ident != "" && ident == inner {
 				return ident, true
 			}
+		}
+		return "", false
+	}
+	if !strings.HasPrefix(value, "\"") && !strings.HasPrefix(value, "'") {
+		trimmed := strings.TrimSpace(value)
+		if trimmed != "" && !strings.ContainsAny(trimmed, " \t\r\n") {
+			if allowIdent {
+				if ident := identRe.FindString(trimmed); ident != "" && ident == trimmed {
+					return trimmed, true
+				}
+			}
+			return trimmed, true
 		}
 		return "", false
 	}

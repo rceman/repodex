@@ -1,19 +1,27 @@
 .SILENT: test, install
 
-.PHONY: test
+.PHONY: test install build_tools
 
 ifeq ($(OS),Windows_NT)
-test:
+test: build_tools
 	@"C:\Program Files\Git\bin\bash.exe" scripts/test.sh
 else
-test:
+test: build_tools
 	@bash scripts/test.sh
 endif
 
 ifeq ($(OS),Windows_NT)
-install:
+install: build_tools
 	powershell -NoProfile -Command "$$ts=(Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'); go install -ldflags \"-X github.com/memkit/repodex/internal/buildinfo.BuildTime=$$ts\" ./cmd/repodex"
 else
-install:
+install: build_tools
 	go install -ldflags "-X github.com/memkit/repodex/internal/buildinfo.BuildTime=$(shell date -u +%Y-%m-%dT%H:%M:%SZ)" ./cmd/repodex
+endif
+
+ifeq ($(OS),Windows_NT)
+build_tools:
+	@"C:\Program Files\Git\bin\bash.exe" scripts/build_tools.sh
+else
+build_tools:
+	@bash scripts/build_tools.sh
 endif
