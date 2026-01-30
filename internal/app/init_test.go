@@ -7,7 +7,13 @@ import (
 	"testing"
 )
 
+func disableInitPrompt(t *testing.T) {
+	t.Helper()
+	t.Setenv(initNoPromptEnv, "1")
+}
+
 func TestRunInitWritesAgentsLine(t *testing.T) {
+	disableInitPrompt(t)
 	root := t.TempDir()
 	if err := os.WriteFile(filepath.Join(root, "tsconfig.json"), []byte("{}"), 0o644); err != nil {
 		t.Fatalf("write tsconfig: %v", err)
@@ -22,12 +28,13 @@ func TestRunInitWritesAgentsLine(t *testing.T) {
 		t.Fatalf("read agents: %v", err)
 	}
 	first := strings.SplitN(string(data), "\n", 2)[0]
-	if first != "MANDATORY: before proceeding further call `repodex rules`, then run `repodex sync`" {
+	if first != "# AGENTS.md" {
 		t.Fatalf("unexpected first line: %s", first)
 	}
 }
 
 func TestRunInitKeepsAgentsLineIfPresent(t *testing.T) {
+	disableInitPrompt(t)
 	root := t.TempDir()
 	if err := os.WriteFile(filepath.Join(root, "tsconfig.json"), []byte("{}"), 0o644); err != nil {
 		t.Fatalf("write tsconfig: %v", err)
@@ -50,6 +57,7 @@ func TestRunInitKeepsAgentsLineIfPresent(t *testing.T) {
 }
 
 func TestRunInitInsertsAfterHeader(t *testing.T) {
+	disableInitPrompt(t)
 	root := t.TempDir()
 	if err := os.WriteFile(filepath.Join(root, "tsconfig.json"), []byte("{}"), 0o644); err != nil {
 		t.Fatalf("write tsconfig: %v", err)
@@ -73,6 +81,7 @@ func TestRunInitInsertsAfterHeader(t *testing.T) {
 }
 
 func TestRunInitAddsRepodexToGitignore(t *testing.T) {
+	disableInitPrompt(t)
 	root := t.TempDir()
 	if err := os.WriteFile(filepath.Join(root, "tsconfig.json"), []byte("{}"), 0o644); err != nil {
 		t.Fatalf("write tsconfig: %v", err)
@@ -94,6 +103,7 @@ func TestRunInitAddsRepodexToGitignore(t *testing.T) {
 }
 
 func TestRunInitKeepsRepodexInGitignore(t *testing.T) {
+	disableInitPrompt(t)
 	root := t.TempDir()
 	if err := os.WriteFile(filepath.Join(root, "tsconfig.json"), []byte("{}"), 0o644); err != nil {
 		t.Fatalf("write tsconfig: %v", err)
@@ -112,5 +122,24 @@ func TestRunInitKeepsRepodexInGitignore(t *testing.T) {
 	}
 	if string(data) != original {
 		t.Fatalf("gitignore content changed: %q", string(data))
+	}
+}
+
+func TestRunInitCreatesGitignore(t *testing.T) {
+	disableInitPrompt(t)
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "tsconfig.json"), []byte("{}"), 0o644); err != nil {
+		t.Fatalf("write tsconfig: %v", err)
+	}
+	runGit(t, root, "init")
+	if err := runInit(root, false); err != nil {
+		t.Fatalf("runInit failed: %v", err)
+	}
+	data, err := os.ReadFile(filepath.Join(root, ".gitignore"))
+	if err != nil {
+		t.Fatalf("read gitignore: %v", err)
+	}
+	if string(data) != ".repodex\n" {
+		t.Fatalf("unexpected gitignore content: %q", string(data))
 	}
 }

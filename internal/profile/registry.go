@@ -17,6 +17,15 @@ var registry = []Profile{
 	newGoProfile(),
 }
 
+// AvailableProfileIDs returns the registered profile IDs in stable order.
+func AvailableProfileIDs() []string {
+	out := make([]string, 0, len(registry))
+	for _, p := range registry {
+		out = append(out, p.ID())
+	}
+	return out
+}
+
 // DetectResult captures detected profiles and contextual facts.
 type DetectResult struct {
 	Entries []DetectedProfile

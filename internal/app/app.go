@@ -354,20 +354,14 @@ func runInit(root string, force bool) error {
 	if err != nil {
 		return err
 	}
-	if len(detected.Entries) == 0 {
-		return fmt.Errorf("no supported profiles were detected; add files for a supported language or configure .repodex.json manually")
-	}
-	profiles := make([]string, 0, len(detected.Entries))
-	for _, entry := range detected.Entries {
-		profiles = append(profiles, entry.Profile.ID())
+	profiles, err := selectInitProfiles(detected)
+	if err != nil {
+		return err
 	}
 
 	userCfg := config.UserConfig{Profiles: profiles}
 	if err := config.SaveUserConfig(cfgPath, userCfg); err != nil {
 		return err
-	}
-	for _, entry := range detected.Entries {
-		_, _ = fmt.Fprintf(os.Stdout, "Detected profile %s: %s\n", entry.Profile.ID(), entry.Outcome.Reason)
 	}
 
 	resolved, err := profile.ResolveProfiles(profiles)
@@ -441,7 +435,7 @@ func ensureAgentsRulesLine(root string) error {
 	if !os.IsNotExist(err) {
 		return err
 	}
-	content := mandatoryLine + "\n\n"
+	content := "# AGENTS.md\n\n" + mandatoryLine + "\n\n"
 	return os.WriteFile(path, []byte(content), 0o644)
 }
 
@@ -450,7 +444,7 @@ func ensureGitignoreRepodex(root string) error {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return nil
+			return os.WriteFile(path, []byte(".repodex\n"), 0o644)
 		}
 		return err
 	}
