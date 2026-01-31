@@ -22,6 +22,7 @@ import (
 	ts "github.com/memkit/repodex/internal/lang/ts"
 	"github.com/memkit/repodex/internal/profile"
 	"github.com/memkit/repodex/internal/store"
+	"github.com/memkit/repodex/internal/treesitter"
 )
 
 func runMap(root string, format string) error {
@@ -29,6 +30,7 @@ func runMap(root string, format string) error {
 	if err != nil {
 		return err
 	}
+	treesitter.SetCacheDir(root)
 	configureSvelteFromConfig(cfg)
 	content, err := buildMap(root, format, cfg.CompressSingleLineRanges, cfg.MapSingleLineNoRange)
 	if err != nil {
@@ -46,6 +48,7 @@ func runMapSnapshot(root string, format string) error {
 	if err != nil {
 		return err
 	}
+	treesitter.SetCacheDir(root)
 	configureSvelteFromConfig(cfg)
 	content, err := buildMap(root, format, cfg.CompressSingleLineRanges, cfg.MapSingleLineNoRange)
 	if err != nil {
@@ -69,6 +72,7 @@ func runMapSnapshotSync(root string, format string) error {
 	if err != nil {
 		return err
 	}
+	treesitter.SetCacheDir(root)
 	configureSvelteFromConfig(cfg)
 	content, err := buildMap(root, format, cfg.CompressSingleLineRanges, cfg.MapSingleLineNoRange)
 	if err != nil {

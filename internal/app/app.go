@@ -24,6 +24,7 @@ import (
 	"github.com/memkit/repodex/internal/store"
 	"github.com/memkit/repodex/internal/textutil"
 	"github.com/memkit/repodex/internal/tokenize"
+	"github.com/memkit/repodex/internal/treesitter"
 )
 
 // StatusResponse describes output of status command.
@@ -962,5 +963,6 @@ func resolveRepoRoot(start string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("repodex requires a git repository")
 	}
+	treesitter.SetCacheDir(root)
 	return root, nil
 }

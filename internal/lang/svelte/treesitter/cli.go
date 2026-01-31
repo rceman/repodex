@@ -11,6 +11,8 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+
+	"github.com/memkit/repodex/internal/treesitter"
 )
 
 var (
@@ -61,20 +63,19 @@ func ensureCLI() (string, error) {
 			cliErr = errNoLanguage
 			return
 		}
-		cacheDir, err := os.UserCacheDir()
+		sum := sha256.Sum256(data)
+		name := fmt.Sprintf("repodex-tree-sitter-svelte-%x", sum[:8])
+		if runtime.GOOS == "windows" {
+			name += ".exe"
+		}
+		dir, err := resolveCacheDir()
 		if err != nil {
 			cliErr = err
 			return
 		}
-		sum := sha256.Sum256(data)
-		dir := filepath.Join(cacheDir, "repodex", "tree_sitter")
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			cliErr = err
 			return
-		}
-		name := fmt.Sprintf("repodex-tree-sitter-svelte-%x", sum[:8])
-		if runtime.GOOS == "windows" {
-			name += ".exe"
 		}
 		path := filepath.Join(dir, name)
 		if err := writeFileIfNeeded(path, data); err != nil {
@@ -84,6 +85,18 @@ func ensureCLI() (string, error) {
 		cliPath = path
 	})
 	return cliPath, cliErr
+}
+
+func resolveCacheDir() (string, error) {
+	dir := strings.TrimSpace(treesitter.CacheDir())
+	if dir != "" {
+		return dir, nil
+	}
+	base, err := os.UserCacheDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(base, "repodex", "tree_sitter"), nil
 }
 
 func writeFileIfNeeded(path string, data []byte) error {
