@@ -450,6 +450,9 @@ func ensureGitignoreRepodex(root string) error {
 		return err
 	}
 	lines := strings.Split(string(data), "\n")
+	if len(lines) > 0 {
+		lines[0] = strings.TrimPrefix(lines[0], "\ufeff")
+	}
 	for _, line := range lines {
 		if strings.TrimSpace(line) == ".repodex" {
 			return nil

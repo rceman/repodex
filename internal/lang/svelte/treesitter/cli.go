@@ -16,9 +16,12 @@ import (
 )
 
 var (
-	cliOnce sync.Once
-	cliPath string
-	cliErr  error
+	cliMu       sync.Mutex
+	cliPath     string
+	cliDataOnce sync.Once
+	cliData     []byte
+	cliSum      [32]byte
+	cliDataErr  error
 )
 
 // Extract runs the embedded tree-sitter CLI to parse Svelte HTML nodes.
@@ -53,38 +56,52 @@ func DeleteTree(tree *Tree) {
 }
 
 func ensureCLI() (string, error) {
-	cliOnce.Do(func() {
+	data, sum, err := embeddedData()
+	if err != nil {
+		return "", err
+	}
+	name := fmt.Sprintf("repodex-tree-sitter-svelte-%x", sum[:8])
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	dir, err := resolveCacheDir()
+	if err != nil {
+		return "", err
+	}
+	path := filepath.Join(dir, name)
+
+	cliMu.Lock()
+	defer cliMu.Unlock()
+	if cliPath == path {
+		if _, err := os.Stat(path); err == nil {
+			return cliPath, nil
+		}
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", err
+	}
+	if err := writeFileIfNeeded(path, data); err != nil {
+		return "", err
+	}
+	cliPath = path
+	return cliPath, nil
+}
+
+func embeddedData() ([]byte, [32]byte, error) {
+	cliDataOnce.Do(func() {
 		data, err := embeddedBinary()
 		if err != nil {
-			cliErr = err
+			cliDataErr = err
 			return
 		}
 		if len(data) == 0 {
-			cliErr = errNoLanguage
+			cliDataErr = errNoLanguage
 			return
 		}
-		sum := sha256.Sum256(data)
-		name := fmt.Sprintf("repodex-tree-sitter-svelte-%x", sum[:8])
-		if runtime.GOOS == "windows" {
-			name += ".exe"
-		}
-		dir, err := resolveCacheDir()
-		if err != nil {
-			cliErr = err
-			return
-		}
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			cliErr = err
-			return
-		}
-		path := filepath.Join(dir, name)
-		if err := writeFileIfNeeded(path, data); err != nil {
-			cliErr = err
-			return
-		}
-		cliPath = path
+		cliSum = sha256.Sum256(data)
+		cliData = data
 	})
-	return cliPath, cliErr
+	return cliData, cliSum, cliDataErr
 }
 
 func resolveCacheDir() (string, error) {

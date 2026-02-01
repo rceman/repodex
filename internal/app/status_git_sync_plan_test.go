@@ -15,11 +15,13 @@ func TestGitChangeDetectionAndSyncPlan(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git not available")
 	}
+	t.Setenv(initNoPromptEnv, "1")
 
 	root := t.TempDir()
 	runGit(t, root, "init")
 	runGit(t, root, "config", "user.email", "test@example.com")
 	runGit(t, root, "config", "user.name", "Test User")
+	runGit(t, root, "config", "core.autocrlf", "false")
 
 	// Ignore repodex artifacts to keep the worktree clean after syncs.
 	if err := os.WriteFile(filepath.Join(root, ".gitignore"), []byte(".repodex\n.repodex.ignore\n.repodex.json\n"), 0o644); err != nil {
@@ -206,6 +208,7 @@ func TestRepodexOnlyDirtySyncPlanNoop(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git not available")
 	}
+	t.Setenv(initNoPromptEnv, "1")
 
 	root := t.TempDir()
 	runGit(t, root, "init")
@@ -221,6 +224,9 @@ func TestRepodexOnlyDirtySyncPlanNoop(t *testing.T) {
 	}
 	if err := os.WriteFile(filepath.Join(root, "AGENTS.md"), []byte("MANDATORY: before proceeding further call `repodex rules`\n"), 0o644); err != nil {
 		t.Fatalf("failed to write agents: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(root, ".gitignore"), []byte(".repodex\n"), 0o644); err != nil {
+		t.Fatalf("failed to write .gitignore: %v", err)
 	}
 	runGit(t, root, "add", ".")
 	runGit(t, root, "commit", "-m", "initial")

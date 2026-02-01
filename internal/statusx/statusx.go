@@ -1,6 +1,7 @@
 package statusx
 
 import (
+	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -8,6 +9,25 @@ import (
 	"github.com/memkit/repodex/internal/gitx"
 	"github.com/memkit/repodex/internal/store"
 )
+
+func isRepodexOnlyGitignore(root string) bool {
+	data, err := os.ReadFile(filepath.Join(root, ".gitignore"))
+	if err != nil {
+		return false
+	}
+	lines := strings.Split(string(data), "\n")
+	for _, line := range lines {
+		line = strings.TrimSpace(strings.TrimSuffix(line, "\r"))
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		if line == ".repodex" || line == ".repodex.ignore" || line == ".repodex.json" {
+			continue
+		}
+		return false
+	}
+	return true
+}
 
 type GitInfo struct {
 	Repo             bool
@@ -146,7 +166,11 @@ func CollectGitInfo(root string, baseHead string, allowExts []string) GitInfo {
 		if len(paths) > 0 {
 			repodexOnly := true
 			for _, p := range paths {
-				if p == ".repodex" || strings.HasPrefix(p, ".repodex/") || p == ".repodex.ignore" || p == ".repodex.json" {
+				normalized := strings.ReplaceAll(p, "\\", "/")
+				if normalized == ".gitignore" && isRepodexOnlyGitignore(root) {
+					continue
+				}
+				if normalized == ".repodex" || strings.HasPrefix(normalized, ".repodex/") || normalized == ".repodex.ignore" || normalized == ".repodex.json" {
 					continue
 				}
 				repodexOnly = false

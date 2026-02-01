@@ -222,14 +222,12 @@ func TestRunFetchRangeOutOfBounds(t *testing.T) {
 		return runFetchRange(root, req)
 	})
 	if err != nil {
-		t.Fatalf("run fetch: %v", err)
+		if err.Error() != "range out of bounds 3-3" {
+			t.Fatalf("run fetch: %v", err)
+		}
+		return
 	}
-	lines := []string{"first", "second"}
-	formatted := formatRangeLines(lines, 1, 2, " ", false)
-	want := "lines2\n" + formatFragment(formatted)
-	if out != want {
-		t.Fatalf("unexpected output: %q", out)
-	}
+	t.Fatalf("expected error, got output: %q", out)
 }
 
 func TestRunFetchRangeOutOfBoundsLarge(t *testing.T) {

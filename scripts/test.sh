@@ -23,6 +23,11 @@ if [[ $status -eq 0 ]]; then
   exit 0
 fi
 
+if [[ "${RAW_TEST_OUTPUT:-}" == "1" ]]; then
+  echo "$out"
+  exit $status
+fi
+
 # Print only the failure-relevant parts. If nothing matched, print full output (do not hide root cause).
 filtered="$(
   echo "$out" | awk '
