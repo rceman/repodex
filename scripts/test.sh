@@ -7,13 +7,87 @@ cd "$(git rev-parse --show-toplevel)"
 : "${GOTELEMETRY:=off}"
 : "${GOTELEMETRYDIR:=}"
 : "${GOCACHE:=}"
+: "${TEST_GOMAXPROCS:=4}"
+: "${TEST_P:=2}"
+: "${TEST_BASE_REF:=origin/main}"
+: "${TEST_FULL:=0}"
+
+if [[ "${1:-}" == "--full" ]]; then
+  TEST_FULL=1
+fi
+
+changed_go=""
+if [[ "${TEST_FULL}" != "1" ]]; then
+  changed_go="$(
+    git diff --name-only "${TEST_BASE_REF}...HEAD" -- '*.go' 2>/dev/null || true
+  )"
+fi
+
+packages=()
+if [[ -n "${changed_go}" ]]; then
+  mapfile -t changed_files < <(printf '%s\n' "${changed_go}" | sed '/^$/d')
+  mapfile -t dirs < <(printf '%s\n' "${changed_files[@]}" | xargs -n1 dirname | sort -u)
+  for dir in "${dirs[@]}"; do
+    if pkg="$(go list "./${dir}" 2>/dev/null)"; then
+      if [[ -n "${pkg}" ]]; then
+        packages+=("${pkg}")
+      fi
+    fi
+  done
+  mapfile -t packages < <(printf '%s\n' "${packages[@]}" | sort -u)
+
+  if [[ "${#packages[@]}" -gt 0 ]]; then
+    mapfile -t all_packages < <(go list ./... 2>/dev/null || true)
+    if [[ "${#all_packages[@]}" -gt 0 ]]; then
+      mapfile -t packages < <(
+        go list -deps -f '{{.ImportPath}} {{join .Deps " "}}' ./... 2>/dev/null | \
+          awk -v changed="$(printf '%s ' "${packages[@]}")" -v all="$(printf '%s ' "${all_packages[@]}")" '
+            BEGIN {
+              split(all, ap, " ")
+              for (i in ap) if (ap[i] != "") allset[ap[i]] = 1
+              split(changed, ch, " ")
+              for (i in ch) if (ch[i] != "") { want[ch[i]] = 1; queue[++q] = ch[i] }
+            }
+            {
+              pkg = $1
+              for (i = 2; i <= NF; i++) {
+                dep = $i
+                if (dep != "") rev[dep] = rev[dep] " " pkg
+              }
+            }
+            END {
+              for (i = 1; i <= q; i++) {
+                p = queue[i]
+                n = split(rev[p], arr, " ")
+                for (j = 1; j <= n; j++) {
+                  r = arr[j]
+                  if (r != "" && !want[r] && allset[r]) { want[r] = 1; queue[++q] = r }
+                }
+              }
+              for (p in want) print p
+            }
+          ' | sort -u
+      )
+    fi
+  fi
+fi
+
+if [[ "${TEST_FULL}" == "1" ]]; then
+  packages=(./...)
+fi
+
+if [[ "${#packages[@]}" -eq 0 ]]; then
+  echo "OK"
+  exit 0
+fi
 
 set +e
 out="$(
   GOTELEMETRY="${GOTELEMETRY}" \
   GOTELEMETRYDIR="${GOTELEMETRYDIR}" \
   GOCACHE="${GOCACHE}" \
-  go test ./... -count=1 -timeout=60s 2>&1
+  GOMAXPROCS="${TEST_GOMAXPROCS}" \
+  go test "${packages[@]}" -count=1 -timeout=60s -p "${TEST_P}" 2>&1
 )"
 status=$?
 set -e

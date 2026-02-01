@@ -1,13 +1,17 @@
 .SILENT: test, install
 
-.PHONY: test install build_tools
+.PHONY: test full_test install build_tools
 
 ifeq ($(OS),Windows_NT)
 test: build_tools
 	@"C:\Program Files\Git\bin\bash.exe" scripts/test.sh
+full_test: build_tools
+	@"C:\Program Files\Git\bin\bash.exe" scripts/test.sh --full
 else
 test: build_tools
 	@bash scripts/test.sh
+full_test: build_tools
+	@bash scripts/test.sh --full
 endif
 
 ifeq ($(OS),Windows_NT)
