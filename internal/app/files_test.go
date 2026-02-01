@@ -130,12 +130,51 @@ func TestRunFilesWithLinesAndDirGlob(t *testing.T) {
 		t.Fatalf("serialize: %v", err)
 	}
 	out, err := captureStdout(t, func() error {
-		return runFiles(root, "dir", "", false)
+		return runFiles(root, "dir", "", false, false)
 	})
 	if err != nil {
 		t.Fatalf("run files: %v", err)
 	}
 	expected := "INDEX\n5 dir/b.go\n20 dir/a.go\n"
+	if out != expected {
+		t.Fatalf("unexpected output: %q", out)
+	}
+}
+
+func TestRunFilesTreeDefault(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "dir", "sub"), 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "dir", "a.go"), []byte("a\n"), 0o644); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "dir", "sub", "b.go"), []byte("b\n"), 0o644); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "c.go"), []byte("c\n"), 0o644); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	files := []index.FileEntry{
+		{FileID: 1, Path: "dir/a.go"},
+		{FileID: 2, Path: "dir/sub/b.go"},
+		{FileID: 3, Path: "c.go"},
+	}
+	chunks := []index.ChunkEntry{
+		{ChunkID: 1, FileID: 1, Path: "dir/a.go", StartLine: 1, EndLine: 20},
+		{ChunkID: 2, FileID: 2, Path: "dir/sub/b.go", StartLine: 1, EndLine: 5},
+		{ChunkID: 3, FileID: 3, Path: "c.go", StartLine: 1, EndLine: 3},
+	}
+	if err := index.Serialize(root, files, chunks, map[string][]uint32{}); err != nil {
+		t.Fatalf("serialize: %v", err)
+	}
+	out, err := captureStdout(t, func() error {
+		return runFiles(root, "", "", false, true)
+	})
+	if err != nil {
+		t.Fatalf("run files: %v", err)
+	}
+	expected := "DOTS:DEPTH FOLDER\n. dir\n.. sub\n5 b.go\n20 a.go\n3 c.go\n"
 	if out != expected {
 		t.Fatalf("unexpected output: %q", out)
 	}
@@ -164,7 +203,7 @@ func TestRunFilesGroupsOtherEntries(t *testing.T) {
 		t.Fatalf("serialize: %v", err)
 	}
 	out, err := captureStdout(t, func() error {
-		return runFiles(root, "", "", false)
+		return runFiles(root, "", "", false, false)
 	})
 	if err != nil {
 		t.Fatalf("run files: %v", err)
@@ -190,7 +229,7 @@ func TestRunFilesHonorsGitignoreNestedMatch(t *testing.T) {
 		t.Fatalf("serialize: %v", err)
 	}
 	out, err := captureStdout(t, func() error {
-		return runFiles(root, "", "", false)
+		return runFiles(root, "", "", false, false)
 	})
 	if err != nil {
 		t.Fatalf("run files: %v", err)
@@ -209,7 +248,7 @@ func TestRunFilesDirectOutOfScope(t *testing.T) {
 		t.Fatalf("serialize: %v", err)
 	}
 	out, err := captureStdout(t, func() error {
-		return runFiles(root, "note.md", "", false)
+		return runFiles(root, "note.md", "", false, false)
 	})
 	if err != nil {
 		t.Fatalf("run files: %v", err)
@@ -244,7 +283,7 @@ func TestRunFilesFallbackNameMatch(t *testing.T) {
 		t.Fatalf("serialize: %v", err)
 	}
 	out, err := captureStdout(t, func() error {
-		return runFiles(root, "task.md", "", false)
+		return runFiles(root, "task.md", "", false, false)
 	})
 	if err != nil {
 		t.Fatalf("run files: %v", err)

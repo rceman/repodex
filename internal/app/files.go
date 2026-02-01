@@ -15,7 +15,7 @@ import (
 	"github.com/memkit/repodex/internal/store"
 )
 
-func runFiles(root string, glob string, extSpec string, extProvided bool) error {
+func runFiles(root string, glob string, extSpec string, extProvided bool, tree bool) error {
 	cfg, err := loadRuntimeConfig(root)
 	if err != nil {
 		return err
@@ -62,7 +62,7 @@ func runFiles(root string, glob string, extSpec string, extProvided bool) error 
 	}
 
 	if directFile != "" {
-		return writeDirectFile(root, cfg, directFile, indexedSet, lineCounts, extSet, matcher, hasMatcher)
+		return writeDirectFile(root, cfg, directFile, indexedSet, lineCounts, extSet, matcher, hasMatcher, tree)
 	}
 
 	repoFiles, err := listRepoFiles(root, matcher, hasMatcher)
@@ -71,7 +71,7 @@ func runFiles(root string, glob string, extSpec string, extProvided bool) error 
 	}
 
 	if nameFallback != "" {
-		return writeNameMatches(root, cfg, nameFallback, indexedSet, lineCounts, extSet, repoFiles)
+		return writeNameMatches(root, cfg, nameFallback, indexedSet, lineCounts, extSet, repoFiles, tree)
 	}
 
 	filtered, err := filterIndexedPaths(paths, extSet, glob)
@@ -85,6 +85,9 @@ func runFiles(root string, glob string, extSpec string, extProvided bool) error 
 	otherList, err := filterOtherFiles(root, repoFiles, indexedSet, extSet, glob)
 	if err != nil {
 		return err
+	}
+	if tree {
+		return writeTreeFiles(cfg, indexedList, otherList)
 	}
 	return writeGroupedFiles(cfg, indexedList, otherList)
 }
@@ -231,7 +234,7 @@ func isHardExcludedPath(rel string) bool {
 	return false
 }
 
-func writeDirectFile(root string, cfg config.Config, path string, indexedSet map[string]struct{}, lineCounts map[string]uint32, extSet map[string]struct{}, matcher scan.IgnoreMatcher, hasMatcher bool) error {
+func writeDirectFile(root string, cfg config.Config, path string, indexedSet map[string]struct{}, lineCounts map[string]uint32, extSet map[string]struct{}, matcher scan.IgnoreMatcher, hasMatcher bool, tree bool) error {
 	if len(extSet) > 0 && !matchExt(path, extSet) {
 		return nil
 	}
@@ -248,10 +251,13 @@ func writeDirectFile(root string, cfg config.Config, path string, indexedSet map
 			otherList = append(otherList, fileLine{path: path, lines: uint32(lines)})
 		}
 	}
+	if tree {
+		return writeTreeFiles(cfg, indexedList, otherList)
+	}
 	return writeGroupedFiles(cfg, indexedList, otherList)
 }
 
-func writeNameMatches(root string, cfg config.Config, name string, indexedSet map[string]struct{}, lineCounts map[string]uint32, extSet map[string]struct{}, repoFiles []string) error {
+func writeNameMatches(root string, cfg config.Config, name string, indexedSet map[string]struct{}, lineCounts map[string]uint32, extSet map[string]struct{}, repoFiles []string, tree bool) error {
 	indexedList := []fileLine{}
 	otherList := []fileLine{}
 	for _, path := range repoFiles {
@@ -270,6 +276,9 @@ func writeNameMatches(root string, cfg config.Config, name string, indexedSet ma
 			continue
 		}
 		otherList = append(otherList, fileLine{path: path, lines: uint32(lines)})
+	}
+	if tree {
+		return writeTreeFiles(cfg, indexedList, otherList)
 	}
 	return writeGroupedFiles(cfg, indexedList, otherList)
 }
@@ -290,6 +299,77 @@ func writeGroupedFiles(cfg config.Config, indexedList []fileLine, otherList []fi
 			return err
 		}
 		if err := writeFileLines(cfg, otherList); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+type treeNode struct {
+	name  string
+	dirs  map[string]*treeNode
+	files map[string]uint32
+}
+
+func writeTreeFiles(cfg config.Config, indexedList []fileLine, otherList []fileLine) error {
+	root := &treeNode{
+		dirs:  make(map[string]*treeNode),
+		files: make(map[string]uint32),
+	}
+	addFileLine := func(item fileLine) {
+		parts := strings.Split(filepath.ToSlash(item.path), "/")
+		node := root
+		for i := 0; i < len(parts)-1; i++ {
+			part := parts[i]
+			if part == "" {
+				continue
+			}
+			next := node.dirs[part]
+			if next == nil {
+				next = &treeNode{name: part, dirs: make(map[string]*treeNode), files: make(map[string]uint32)}
+				node.dirs[part] = next
+			}
+			node = next
+		}
+		base := parts[len(parts)-1]
+		if base == "" {
+			return
+		}
+		node.files[base] = item.lines
+	}
+	for _, item := range indexedList {
+		addFileLine(item)
+	}
+	for _, item := range otherList {
+		addFileLine(item)
+	}
+	if _, err := fmt.Fprintln(os.Stdout, "DOTS:DEPTH FOLDER"); err != nil {
+		return err
+	}
+	return writeTreeNode(cfg, root, 0)
+}
+
+func writeTreeNode(cfg config.Config, node *treeNode, depth int) error {
+	dirNames := make([]string, 0, len(node.dirs))
+	for name := range node.dirs {
+		dirNames = append(dirNames, name)
+	}
+	sort.Strings(dirNames)
+	for _, name := range dirNames {
+		if _, err := fmt.Fprintf(os.Stdout, "%s %s\n", strings.Repeat(".", depth+1), name); err != nil {
+			return err
+		}
+		if err := writeTreeNode(cfg, node.dirs[name], depth+1); err != nil {
+			return err
+		}
+	}
+	fileNames := make([]string, 0, len(node.files))
+	for name := range node.files {
+		fileNames = append(fileNames, name)
+	}
+	sort.Strings(fileNames)
+	for _, name := range fileNames {
+		if _, err := fmt.Fprintf(os.Stdout, "%s\n", formatLineWithSeparator(int(node.files[name]), name, cfg.LinesSeparator)); err != nil {
 			return err
 		}
 	}

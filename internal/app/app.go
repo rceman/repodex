@@ -168,7 +168,7 @@ func Run(args []string) int {
 			_, _ = fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
-		if err := runFiles(repoRoot, cmd.FilesGlob, cmd.FilesExt, cmd.FilesExtProvided); err != nil {
+		if err := runFiles(repoRoot, cmd.FilesGlob, cmd.FilesExt, cmd.FilesExtProvided, cmd.FilesTree); err != nil {
 			_, _ = fmt.Fprintln(os.Stderr, err)
 			return 1
 		}

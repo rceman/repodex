@@ -323,6 +323,41 @@ func TestParseFilesDefaults(t *testing.T) {
 	if cmd.FilesExtProvided || cmd.FilesExt != "" {
 		t.Fatalf("unexpected ext %q", cmd.FilesExt)
 	}
+	if !cmd.FilesTree || cmd.FilesFull {
+		t.Fatalf("unexpected files flags tree=%v full=%v", cmd.FilesTree, cmd.FilesFull)
+	}
+}
+
+func TestParseFilesFullFlag(t *testing.T) {
+	cmd, err := Parse([]string{"files", "--full"})
+	if err != nil {
+		t.Fatalf("parse failed: %v", err)
+	}
+	if cmd.Action != "files" {
+		t.Fatalf("expected action files, got %q", cmd.Action)
+	}
+	if cmd.FilesTree || !cmd.FilesFull {
+		t.Fatalf("unexpected files flags tree=%v full=%v", cmd.FilesTree, cmd.FilesFull)
+	}
+}
+
+func TestParseFilesTreeFlag(t *testing.T) {
+	cmd, err := Parse([]string{"files", "--tree"})
+	if err != nil {
+		t.Fatalf("parse failed: %v", err)
+	}
+	if cmd.Action != "files" {
+		t.Fatalf("expected action files, got %q", cmd.Action)
+	}
+	if !cmd.FilesTree || cmd.FilesFull {
+		t.Fatalf("unexpected files flags tree=%v full=%v", cmd.FilesTree, cmd.FilesFull)
+	}
+}
+
+func TestParseFilesTreeFullConflict(t *testing.T) {
+	if _, err := Parse([]string{"files", "--tree", "--full"}); err == nil {
+		t.Fatalf("expected error")
+	}
 }
 
 func TestParseTokensDefaults(t *testing.T) {

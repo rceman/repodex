@@ -28,6 +28,8 @@ type Command struct {
 	FilesGlob         string
 	FilesExt          string
 	FilesExtProvided  bool
+	FilesTree         bool
+	FilesFull         bool
 	Timing            bool
 	MapMode           string
 	StructureFormat   string
@@ -173,7 +175,9 @@ func Parse(args []string) (Command, error) {
 		}
 		return parsed, nil
 	case "files":
-		c := Command{Action: "files"}
+		c := Command{Action: "files", FilesTree: true}
+		sawTree := false
+		sawFull := false
 		i := 1
 		for i < len(args) {
 			arg := args[i]
@@ -181,6 +185,25 @@ func Parse(args []string) (Command, error) {
 			if strings.HasPrefix(lower, "ext:") {
 				c.FilesExt = arg[len("ext:"):]
 				c.FilesExtProvided = true
+				i++
+				continue
+			}
+			if lower == "--full" {
+				if sawFull || sawTree {
+					return Command{}, fmt.Errorf("unexpected argument %s", arg)
+				}
+				c.FilesFull = true
+				c.FilesTree = false
+				sawFull = true
+				i++
+				continue
+			}
+			if lower == "--tree" {
+				if sawFull {
+					return Command{}, fmt.Errorf("unexpected argument %s", arg)
+				}
+				c.FilesTree = true
+				sawTree = true
 				i++
 				continue
 			}

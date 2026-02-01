@@ -153,11 +153,16 @@ Output is a single hex hash line.
 Print the embedded rules text.
 
 ## Files (`repodex files`)
-Examples: `repodex files`, `repodex files internal/**/*.go`, `repodex files internal/profile`, `repodex files ext:go,md`
+Examples: `repodex files`, `repodex files internal/**/*.go`, `repodex files internal/profile`, `repodex files ext:go,md`, `repodex files --full`
 Notes:
 - If a single path argument is a directory, it expands to `<dir>/**`.
-- Output is grouped by `INDEX` and `OTHER` sections; each section lists `<line_count><sep><path>` sorted by line count (asc), then path (asc).
-- Direct path and fallback name matches include out-of-scope files in `OTHER` (filtered by `.gitignore`).
+- Default output is tree view with a `DOTS:DEPTH FOLDER` header.
+  - Directories are shown as dot-prefixed depth lines (e.g. `. app`, `.. src`).
+  - Files are listed under their parent directory with `<line_count><sep><filename>`.
+- Use `--full` for legacy output grouped by `INDEX` and `OTHER`; each section lists `<line_count><sep><path>` sorted by line count (asc), then path (asc).
+- `--tree` forces tree output (same as default).
+- `--full` and `--tree` are mutually exclusive.
+- Direct path and fallback name matches include out-of-scope files in `OTHER` (filtered by `.gitignore`) when using `--full`.
 
 ## Tokens (`repodex tokens [path] [--time]`)
 Use to report token counts for indexed files only.

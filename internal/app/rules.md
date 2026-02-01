@@ -64,7 +64,7 @@ Commands (quick reference)
     info: lines/pages (and maybe structure); p:<k>: page; N: head; -N: tail.
 
   `repodex files [glob|dir|ext:<spec>]`
-    List files with line counts as first part, grouped under `INDEX` as indexed and `OTHER` as out-of-scope
+    Default output is tree view as dot-prefixed directories. dots=depth of directory.
 
   `repodex tokens [path] [--time]`
     Without path lists token count for all indexed files
