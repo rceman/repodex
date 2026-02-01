@@ -27,6 +27,9 @@ func resolvePath(rootReal string, chunkPath string) (string, error) {
 	full := filepath.Join(rootReal, clean)
 	fullReal, err := filepath.EvalSymlinks(full)
 	if err != nil {
+		if os.IsNotExist(err) {
+			return "", fmt.Errorf("file not found")
+		}
 		return "", err
 	}
 	separator := string(os.PathSeparator)
