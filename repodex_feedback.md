@@ -7,32 +7,10 @@
 - Improvements:
     - add a `repodex info` command to print active profiles, indexed extensions, and effective ignores
 
-- Task: oversized range read instead of map bounds
-- Timestamp: 2026-01-06 23:20
-- Cmd (exact):
-    - repodex 460-780 internal/app/app.go
-- Issues:
-    - read a large range without using map snapshot to bound the function; could have used smaller targeted range
-- Improvements:
-    - add a guardrail to prefer map ranges for function-scoped reads and avoid large ad-hoc slices
-
 # ----
 
 reading from multiple files using search
 rg -n "lines=|>lines<|lines<" repodex.md README.md
-
-
-# ----
-
-remove : from lines
-
-ran repodex q "Config{" in:internal
-└ >hits=65 next=p:2
--internal/app/app.go:882
-337: userCfg := config.UserConfig{Profiles: profiles}
--internal/app/config_helpers.go:23
-16: return config.Config{}, err
-20: return config.Config{}, err
 
 
 # --- magic calls support ?
@@ -73,3 +51,21 @@ If you want, I can add these to repodex_feedback.md as an improvement request.
     - add `repodex replace <path> <regex> <replacement>` (file-scoped, explicit, no globbing) with a dry-run option that prints changed lines
     - add `repodex q /<regex>/ in:<path> [raw]` to list regex matches with line numbers in one file
     - add `repodex grep <path> <regex>` as a lightweight alternative for quick validation after edits
+
+- Task: add tokens header to map snapshot
+- Timestamp: 2026-02-03 00:00
+- Cmd (exact):
+    - repodex q "expectedMapSnapshotOutput" in:internal/app/map_test.go
+- Issues:
+    - ran `repodex q` after edits without `repodex sync`, so results were stale
+- Improvements:
+    - add a guard/warning when `repodex q` is run after edits without a recent `repodex sync`
+
+- Task: add command `feedback` to submit feedback by agents
+- Timestamp: 2026-02-03 00:00
+- Cmd (exact):
+    - repodex feedback "I want to see a list of all indexed files"
+- Issues:
+    - no way to submit feedback from agents
+- Improvements:
+    - add a `repodex feedback` command to submit feedback from agents that will be saved to users AppData and later can be viewed via repodex feedback list

@@ -278,6 +278,24 @@ func approxTokenCount(size int64) int {
 	return int(float64(size) / 3.25)
 }
 
+func computeMapTokens(content string) (int64, error) {
+	var tke *tiktoken.Tiktoken
+	var tkeErr error
+	getTokenizer := func() (*tiktoken.Tiktoken, error) {
+		if tke != nil || tkeErr != nil {
+			return tke, tkeErr
+		}
+		tke, tkeErr = tiktoken.GetEncoding(tokenEncoding)
+		return tke, tkeErr
+	}
+	tke, err := getTokenizer()
+	if err != nil {
+		return 0, err
+	}
+	ids := tke.Encode(content, nil, nil)
+	return int64(len(ids)), nil
+}
+
 func isBinaryData(data []byte) bool {
 	if bytes.IndexByte(data, 0) >= 0 {
 		return true

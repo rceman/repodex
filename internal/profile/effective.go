@@ -19,18 +19,27 @@ func BuildEffectiveRules(root string, profiles []string, cfg config.Config) (Eff
 		return EffectiveRules{}, err
 	}
 
+	defaultIgnore := buildDefaultIgnore(resolved)
 	scanIgnore, err := loadScanIgnore(root)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return EffectiveRules{}, fmt.Errorf("load .repodex.ignore: %w", err)
 	}
-	if errors.Is(err, os.ErrNotExist) {
-		scanIgnore = buildDefaultIgnore(resolved)
+	gitIgnore, err := loadGitIgnore(root)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return EffectiveRules{}, fmt.Errorf("load .gitignore: %w", err)
+	}
+	combinedIgnore := append([]string{}, defaultIgnore...)
+	if len(gitIgnore) > 0 {
+		combinedIgnore = append(combinedIgnore, gitIgnore...)
+	}
+	if len(scanIgnore) > 0 {
+		combinedIgnore = append(combinedIgnore, scanIgnore...)
 	}
 	previewAllow, err := ResolvePreviewAllow(root, cfg.Scan.PreviewAllow)
 	if err != nil {
 		return EffectiveRules{}, err
 	}
-	scanIgnore = applyPreviewAllow(scanIgnore, previewAllow)
+	combinedIgnore = applyPreviewAllow(combinedIgnore, previewAllow)
 
 	includeExt := mergeIncludeExt(resolved)
 	if len(includeExt) == 0 {
@@ -42,13 +51,13 @@ func BuildEffectiveRules(root string, profiles []string, cfg config.Config) (Eff
 		MaxTextFileSizeBytes: cfg.Scan.MaxTextFileSizeBytes,
 	}
 
-	rulesHash, err := computeRulesHash(profiles, scanIgnore, includeExt, scanSettings, tokenRules, tokenCfg, previewAllow.Paths)
+	rulesHash, err := computeRulesHash(profiles, combinedIgnore, includeExt, scanSettings, tokenRules, tokenCfg, previewAllow.Paths)
 	if err != nil {
 		return EffectiveRules{}, err
 	}
 
 	return EffectiveRules{
-		ScanIgnore:   scanIgnore,
+		ScanIgnore:   combinedIgnore,
 		IncludeExt:   includeExt,
 		Tokenize:     tokenRules,
 		TokenConfig:  tokenCfg,
@@ -174,6 +183,33 @@ func loadScanIgnore(root string) ([]string, error) {
 			continue
 		}
 		patterns = append(patterns, filepath.ToSlash(trimmed))
+	}
+	return patterns, nil
+}
+
+func loadGitIgnore(root string) ([]string, error) {
+	path := filepath.Join(root, ".gitignore")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	lines := strings.Split(string(data), "\n")
+	patterns := make([]string, 0, len(lines))
+	for _, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+			continue
+		}
+		negate := strings.HasPrefix(trimmed, "!")
+		value := strings.TrimPrefix(trimmed, "!")
+		value = filepath.ToSlash(value)
+		if !strings.Contains(value, "/") {
+			value = "**/" + value
+		}
+		if negate {
+			value = "!" + value
+		}
+		patterns = append(patterns, value)
 	}
 	return patterns, nil
 }

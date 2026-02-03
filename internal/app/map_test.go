@@ -3,6 +3,7 @@ package app
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -23,7 +24,8 @@ func TestRunMap(t *testing.T) {
 		t.Fatalf("run map: %v", err)
 	}
 
-	expected := expectedMapSnapshotOutput()
+	tokens := mapExpectedTokens(t, root, expectedMapOutput())
+	expected := expectedMapSnapshotOutputFrom(expectedMapOutput(), tokens)
 	if out != expected {
 		t.Fatalf("unexpected output:\n%s", out)
 	}
@@ -41,7 +43,8 @@ func TestRunMapCompact(t *testing.T) {
 		t.Fatalf("run map: %v", err)
 	}
 
-	expected := expectedMapSnapshotOutputFrom(expectedMapOutputCompact())
+	tokens := mapExpectedTokens(t, root, expectedMapOutputCompact())
+	expected := expectedMapSnapshotOutputFrom(expectedMapOutputCompact(), tokens)
 	if out != expected {
 		t.Fatalf("unexpected output:\n%s", out)
 	}
@@ -58,7 +61,8 @@ func TestRunMapSnapshotCreatesFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("run map snapshot: %v", err)
 	}
-	if out != expectedMapSnapshotOutput() {
+	tokens := mapExpectedTokens(t, root, expectedMapOutput())
+	if out != expectedMapSnapshotOutputFrom(expectedMapOutput(), tokens) {
 		t.Fatalf("unexpected output:\n%s", out)
 	}
 
@@ -68,6 +72,35 @@ func TestRunMapSnapshotCreatesFile(t *testing.T) {
 	}
 	if string(data) != expectedMapOutput() {
 		t.Fatalf("unexpected snapshot contents:\n%s", string(data))
+	}
+}
+
+func TestRunMapSnapshotHonorsIgnore(t *testing.T) {
+	root := t.TempDir()
+	writeMapFile(t, root, "codex_schemas/ts/v2/Account.ts", "export interface Account {}\n")
+	writeMapFile(t, root, "src/keep.ts", "export const keep = true;\n")
+	writeMapFile(t, root, ".gitignore", "codex_schemas/\n")
+	writeMapFile(t, root, ".repodex.ignore", "codex_schemas/\n")
+	if err := config.SaveUserConfig(store.ConfigPath(root), config.UserConfig{Profiles: []string{"ts_js"}}); err != nil {
+		t.Fatalf("write config: %v", err)
+	}
+	files := []index.FileEntry{
+		{FileID: 1, Path: "codex_schemas/ts/v2/Account.ts"},
+		{FileID: 2, Path: "src/keep.ts"},
+	}
+	writeIndexEntries(t, root, files)
+
+	out, err := captureStdout(t, func() error {
+		return runMapSnapshot(root, "compact")
+	})
+	if err != nil {
+		t.Fatalf("run map snapshot: %v", err)
+	}
+	if strings.Contains(out, "codex_schemas/ts/v2/Account.ts") {
+		t.Fatalf("expected ignored path to be excluded, got:\n%s", out)
+	}
+	if !strings.Contains(out, "src/keep.ts") {
+		t.Fatalf("expected kept path to be included, got:\n%s", out)
 	}
 }
 
@@ -81,7 +114,8 @@ func TestRunMapSnapshotSyncDiffAndAdvance(t *testing.T) {
 	if err != nil {
 		t.Fatalf("run map snapshot: %v", err)
 	}
-	if out != expectedMapSnapshotOutputFrom(expectedSnapshotMapOutput()) {
+	tokens := mapExpectedTokens(t, root, expectedSnapshotMapOutput())
+	if out != expectedMapSnapshotOutputFrom(expectedSnapshotMapOutput(), tokens) {
 		t.Fatalf("unexpected output:\n%s", out)
 	}
 
@@ -221,6 +255,14 @@ func writeIndexEntries(t *testing.T, root string, files []index.FileEntry) {
 	if err := os.MkdirAll(store.Dir(root), 0o755); err != nil {
 		t.Fatalf("mkdir store: %v", err)
 	}
+	for i := range files {
+		info, err := os.Stat(pathJoin(root, files[i].Path))
+		if err != nil {
+			t.Fatalf("stat %s: %v", files[i].Path, err)
+		}
+		files[i].Size = info.Size()
+		files[i].MTime = info.ModTime().Unix()
+	}
 	meta := store.NewMeta(config.IndexVersion, len(files), 0, 0, 0, "")
 	if err := store.SaveMeta(store.MetaPath(root), meta); err != nil {
 		t.Fatalf("write meta: %v", err)
@@ -310,12 +352,20 @@ func expectedMapOutputCompact() string {
 		"34-36 export clampColUtf16 text:string col_utf16:number\n"
 }
 
-func expectedMapSnapshotOutput() string {
-	return expectedMapSnapshotOutputFrom(expectedMapOutput())
+func mapExpectedTokens(t *testing.T, root string, content string) int64 {
+	t.Helper()
+	_ = root
+	total, err := computeMapTokens(content)
+	if err != nil {
+		t.Fatalf("compute tokens: %v", err)
+	}
+	return total
 }
 
-func expectedMapSnapshotOutputFrom(content string) string {
-	return ">map_hash=" + mapHash16(content) + "\n" + content
+func expectedMapSnapshotOutputFrom(content string, tokens int64) string {
+	header := ">map_hash=" + mapHash16(content)
+	header += " tokens" + strconv.FormatInt(tokens, 10)
+	return header + "\n" + content
 }
 
 func writeSnapshotRepo(t *testing.T, root string, lines []string) {

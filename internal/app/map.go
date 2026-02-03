@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/memkit/repodex/internal/config"
 	"github.com/memkit/repodex/internal/index"
 	"github.com/memkit/repodex/internal/lang"
 	golang "github.com/memkit/repodex/internal/lang/go"
@@ -21,6 +22,7 @@ import (
 	svelte "github.com/memkit/repodex/internal/lang/svelte"
 	ts "github.com/memkit/repodex/internal/lang/ts"
 	"github.com/memkit/repodex/internal/profile"
+	"github.com/memkit/repodex/internal/scan"
 	"github.com/memkit/repodex/internal/store"
 	"github.com/memkit/repodex/internal/treesitter"
 )
@@ -32,11 +34,11 @@ func runMap(root string, format string) error {
 	}
 	treesitter.SetCacheDir(root)
 	configureSvelteFromConfig(cfg)
-	content, err := buildMap(root, format, cfg.CompressSingleLineRanges, cfg.MapSingleLineNoRange)
+	content, tokens, err := buildMapWithTokens(root, format, cfg.CompressSingleLineRanges, cfg.MapSingleLineNoRange)
 	if err != nil {
 		return err
 	}
-	if _, err := fmt.Fprintf(os.Stdout, ">map_hash=%s\n", mapHash16(content)); err != nil {
+	if err := writeMapHeader(os.Stdout, content, tokens); err != nil {
 		return err
 	}
 	_, err = io.WriteString(os.Stdout, content)
@@ -50,7 +52,7 @@ func runMapSnapshot(root string, format string) error {
 	}
 	treesitter.SetCacheDir(root)
 	configureSvelteFromConfig(cfg)
-	content, err := buildMap(root, format, cfg.CompressSingleLineRanges, cfg.MapSingleLineNoRange)
+	content, tokens, err := buildMapWithTokens(root, format, cfg.CompressSingleLineRanges, cfg.MapSingleLineNoRange)
 	if err != nil {
 		return err
 	}
@@ -60,7 +62,7 @@ func runMapSnapshot(root string, format string) error {
 	if err := os.WriteFile(store.MapSnapshotPath(root), []byte(content), 0o644); err != nil {
 		return err
 	}
-	if _, err := fmt.Fprintf(os.Stdout, ">map_hash=%s\n", mapHash16(content)); err != nil {
+	if err := writeMapHeader(os.Stdout, content, tokens); err != nil {
 		return err
 	}
 	_, err = io.WriteString(os.Stdout, content)
@@ -110,16 +112,59 @@ func runMapSnapshotSync(root string, format string) error {
 }
 
 func buildMap(root string, format string, compressRanges bool, noRangeSeparator bool) (string, error) {
-	if _, err := store.LoadMeta(store.MetaPath(root)); err != nil {
+	result, err := buildMapInternal(root, format, compressRanges, noRangeSeparator)
+	if err != nil {
 		return "", err
+	}
+	return result.content, nil
+}
+
+func buildMapWithTokens(root string, format string, compressRanges bool, noRangeSeparator bool) (string, int64, error) {
+	result, err := buildMapInternal(root, format, compressRanges, noRangeSeparator)
+	if err != nil {
+		return "", 0, err
+	}
+	tokens, err := resolveMapTokens(root, mapTokensKey, mapHash16(result.content), result.content)
+	if err != nil {
+		return "", 0, err
+	}
+	return result.content, tokens, nil
+}
+
+type mapBuildResult struct {
+	content string
+}
+
+func buildMapInternal(root string, format string, compressRanges bool, noRangeSeparator bool) (mapBuildResult, error) {
+	if _, err := store.LoadMeta(store.MetaPath(root)); err != nil {
+		return mapBuildResult{}, err
 	}
 	entries, err := index.LoadFileEntries(store.FilesPath(root))
 	if err != nil {
-		return "", err
+		return mapBuildResult{}, err
 	}
 	allow, err := loadPreviewAllow(root)
 	if err != nil {
-		return "", err
+		return mapBuildResult{}, err
+	}
+	var matcher scan.IgnoreMatcher
+	hasMatcher := false
+	userCfg, _, err := config.LoadUserConfig(store.ConfigPath(root))
+	if err != nil {
+		if !os.IsNotExist(err) {
+			return mapBuildResult{}, err
+		}
+	} else {
+		cfg, profiles, err := config.ApplyOverrides(config.DefaultRuntimeConfig(), userCfg)
+		if err != nil {
+			return mapBuildResult{}, err
+		}
+		rules, err := profile.BuildEffectiveRules(root, profiles, cfg)
+		if err != nil {
+			return mapBuildResult{}, err
+		}
+		matcher = scan.NewIgnoreMatcher(rules.ScanIgnore)
+		hasMatcher = true
 	}
 	paths := make([]string, 0, len(entries))
 	for _, entry := range entries {
@@ -129,23 +174,26 @@ func buildMap(root string, format string, compressRanges bool, noRangeSeparator 
 
 	var builder strings.Builder
 	for _, path := range paths {
+		if hasMatcher && matcher.ShouldIgnore(path, false) {
+			continue
+		}
 		if shouldSkipVendor(path, allow) {
 			continue
 		}
 		fullPath := filepath.Join(root, path)
 		lineCount, err := countLines(fullPath)
 		if err != nil {
-			return "", err
+			return mapBuildResult{}, err
 		}
 		if _, err := fmt.Fprintf(&builder, "-%s:%d\n", path, lineCount); err != nil {
-			return "", err
+			return mapBuildResult{}, err
 		}
 		ext := strings.ToLower(filepath.Ext(path))
 		switch ext {
 		case ".go", ".php", ".py", ".pyi", ".pyw", ".rs", ".svelte", ".ts", ".tsx":
 			src, err := os.ReadFile(fullPath)
 			if err != nil {
-				return "", err
+				return mapBuildResult{}, err
 			}
 			var entries []lang.StructureEntry
 			if ext == ".go" {
@@ -162,14 +210,43 @@ func buildMap(root string, format string, compressRanges bool, noRangeSeparator 
 				entries, err = python.PythonStructureExtractor{}.Structure(path, src)
 			}
 			if err != nil {
-				return "", err
+				return mapBuildResult{}, err
 			}
 			if err := writeStructureEntries(&builder, entries, format, compressRanges, noRangeSeparator); err != nil {
-				return "", err
+				return mapBuildResult{}, err
 			}
 		}
 	}
-	return builder.String(), nil
+	return mapBuildResult{
+		content: builder.String(),
+	}, nil
+}
+
+func resolveMapTokens(root string, key string, mapHash string, content string) (int64, error) {
+	cache, err := loadMapTokensCache(root)
+	if err != nil {
+		return 0, err
+	}
+	if cached, ok := cache[key]; ok && cached.Hash == mapHash {
+		return cached.Tokens, nil
+	}
+	tokens, err := computeMapTokens(content)
+	if err != nil {
+		return 0, err
+	}
+	cache[key] = mapTokensEntry{
+		Hash:   mapHash,
+		Tokens: tokens,
+	}
+	if err := writeMapTokensCache(root, cache); err != nil {
+		return 0, err
+	}
+	return tokens, nil
+}
+
+func writeMapHeader(w io.Writer, content string, tokens int64) error {
+	_, err := fmt.Fprintf(w, ">map_hash=%s tokens%d\n", mapHash16(content), tokens)
+	return err
 }
 
 func mapHash16(content string) string {
