@@ -534,3 +534,13 @@ func TestParseMapInvalidFormat(t *testing.T) {
 		t.Fatalf("expected error")
 	}
 }
+
+func TestParseUpdateCommand(t *testing.T) {
+	cmd, err := Parse([]string{"update"})
+	if err != nil {
+		t.Fatalf("parse failed: %v", err)
+	}
+	if cmd.Action != "update" {
+		t.Fatalf("unexpected action %q", cmd.Action)
+	}
+}

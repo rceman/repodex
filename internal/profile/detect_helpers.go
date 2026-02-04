@@ -13,6 +13,15 @@ import (
 var DefaultProfileDetectionSkipDirs = []string{
 	".git",
 	".repodex",
+	".cache",
+	".idea",
+	".venv",
+	"venv",
+	"env",
+	".tox",
+	".mypy_cache",
+	".pytest_cache",
+	".ruff_cache",
 	"vendor",
 	"node_modules",
 	"dist",
@@ -21,6 +30,7 @@ var DefaultProfileDetectionSkipDirs = []string{
 }
 
 var errStopCounting = errors.New("profile: stop counting matches")
+var errStopFinding = errors.New("profile: stop finding match")
 
 func countFilesWithExtensions(root string, exts map[string]struct{}, limit int, skipDir func(string) bool) (int, error) {
 	count := 0
@@ -59,6 +69,37 @@ func countFilesWithExtensions(root string, exts map[string]struct{}, limit int, 
 		return limit, nil
 	}
 	return count, nil
+}
+
+func findFirstFileWithExtensions(root string, exts map[string]struct{}, skipDir func(string) bool) (string, error) {
+	var match string
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			if os.IsPermission(err) {
+				if d != nil && d.IsDir() {
+					return filepath.SkipDir
+				}
+				return nil
+			}
+			return err
+		}
+		if d.IsDir() {
+			if skipDir != nil && skipDir(d.Name()) {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		ext := strings.ToLower(filepath.Ext(d.Name()))
+		if _, ok := exts[ext]; ok {
+			match = path
+			return errStopFinding
+		}
+		return nil
+	})
+	if err != nil && !errors.Is(err, errStopFinding) {
+		return "", err
+	}
+	return match, nil
 }
 
 func skipDirNames(names ...string) func(string) bool {

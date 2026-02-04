@@ -2,6 +2,7 @@ package profile
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 )
 
@@ -31,7 +32,23 @@ func (tsjsProfile) Detect(ctx DetectContext) (DetectionOutcome, error) {
 		return DetectionOutcome{Matched: false}, nil
 	}
 	parts := make([]string, 0, 2)
-	if count > 0 {
+	if count == 1 {
+		path, err := findFirstFileWithExtensions(ctx.Root, exts, skipDirNames(DefaultProfileDetectionSkipDirs...))
+		if err != nil {
+			return DetectionOutcome{}, err
+		}
+		rel := path
+		if rel != "" {
+			if relPath, err := filepath.Rel(ctx.Root, path); err == nil {
+				rel = relPath
+			}
+		}
+		if rel == "" {
+			parts = append(parts, "1 js file counted")
+		} else {
+			parts = append(parts, fmt.Sprintf("1 js file counted: %s", rel))
+		}
+	} else {
 		parts = append(parts, fmt.Sprintf("%d js files counted", count))
 	}
 	reason := strings.Join(parts, "; ")

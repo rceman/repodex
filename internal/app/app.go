@@ -151,6 +151,17 @@ func Run(args []string) int {
 			return 1
 		}
 		return 0
+	case "update":
+		repoRoot, err := resolveRepoRoot(".")
+		if err != nil {
+			_, _ = fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		if err := runUpdate(repoRoot); err != nil {
+			_, _ = fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		return 0
 	case "search":
 		repoRoot, err := resolveRepoRoot(".")
 		if err != nil {
@@ -943,7 +954,11 @@ func runVersion() error {
 	if commit == "" {
 		commit = "unknown"
 	}
-	if _, err := fmt.Printf("Version: %s\nBuild time: %s\nCommit: %s\n", version, buildTime, commit); err != nil {
+	sourceRoot := info.SourceRoot
+	if sourceRoot == "" {
+		sourceRoot = "unknown"
+	}
+	if _, err := fmt.Printf("Version: %s\nBuild time: %s\nCommit: %s\nSource root: %s\n", version, buildTime, commit, sourceRoot); err != nil {
 		return err
 	}
 	return nil

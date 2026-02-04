@@ -68,6 +68,11 @@ func Parse(args []string) (Command, error) {
 			return Command{}, fmt.Errorf("unknown flag %s", args[1])
 		}
 		return Command{Action: "sync"}, nil
+	case "update":
+		if len(args) > 1 {
+			return Command{}, fmt.Errorf("unknown flag %s", args[1])
+		}
+		return Command{Action: "update"}, nil
 	case "scan":
 		if len(args) > 1 {
 			return Command{}, fmt.Errorf("unknown flag %s", args[1])

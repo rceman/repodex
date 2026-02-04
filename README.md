@@ -7,6 +7,7 @@ Small CLI for indexing TypeScript/TSX or Go codebases and serving simple search/
 - `repodex init [--force]` - create `.repodex/` with default config and ignore (auto-detects profiles when possible).
 - `repodex status [--json]` - show whether the index exists and if it is dirty.
 - `repodex rules` - print the bundled rules/help text.
+- `repodex update` - update the repodex binary from its build source (if known), then `repodex sync`.
 - `repodex search <query...> [<path>] [--exact] [--case] [ext:<spec>] [page:<k>]` - run ranked keyword search (alias: `repodex q`).
 - `repodex grep <query...> [<path>] [--exact] [--case] [ext:<spec>] [page:<k>]` - grep-only search (no index).
 - `--exact` matches whole identifiers only, `--case` matches case (default is case-insensitive substring).

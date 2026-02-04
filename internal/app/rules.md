@@ -1,3 +1,6 @@
+MANDATORY RUN: before each task run `repodex update` to keep repodex up-to-date.
+Before running `repodex update`, make sure the agent has escalated permissions for the command.
+
 `repodex` is the primary nav + read tool. Use it instead of ad-hoc grep or full-file reads.
 
 # Mandatory workflow (in order)

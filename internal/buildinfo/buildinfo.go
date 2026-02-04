@@ -14,20 +14,28 @@ var Version = "dev"
 //	-ldflags "-X 'github.com/memkit/repodex/internal/buildinfo.BuildTime=2025-12-28T13:40:47Z'"
 var BuildTime = ""
 
+// SourceRoot is the absolute path to the repo used to build this binary.
+// Inject via:
+//
+//	-ldflags "-X 'github.com/memkit/repodex/internal/buildinfo.SourceRoot=/path/to/repodex'"
+var SourceRoot = ""
+
 // Info captures build-time metadata embedded by the Go toolchain.
 type Info struct {
-	Version   string
-	BuildTime string
-	VcsTime   string
-	Commit    string
-	Dirty     bool
+	Version    string
+	BuildTime  string
+	VcsTime    string
+	Commit     string
+	Dirty      bool
+	SourceRoot string
 }
 
 // Read returns build metadata when available, falling back to defaults.
 func Read() Info {
 	info := Info{
-		Version:   Version,
-		BuildTime: BuildTime,
+		Version:    Version,
+		BuildTime:  BuildTime,
+		SourceRoot: SourceRoot,
 	}
 
 	bi, ok := debug.ReadBuildInfo()

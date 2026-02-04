@@ -22,7 +22,7 @@ func (pythonProfile) ID() string {
 func (pythonProfile) Detect(ctx DetectContext) (DetectionOutcome, error) {
 	const (
 		manifestDepth             = 2
-		pythonThresholdNoManifest = 20
+		pythonThresholdNoManifest = 3
 		pythonCountLimit          = 1000
 	)
 

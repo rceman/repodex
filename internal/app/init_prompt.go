@@ -31,13 +31,16 @@ func selectInitProfiles(detected profile.DetectResult) ([]string, error) {
 	}
 	printAvailableProfiles(available)
 
+	selected, err := profilesFromDetected(detected)
+	if err != nil && len(detected.Entries) > 0 {
+		return nil, err
+	}
+	printSelectedProfiles(selected)
+	printInitInputHelp()
+
 	reader := bufio.NewReader(os.Stdin)
 	for {
-		if len(detected.Entries) == 0 {
-			_, _ = fmt.Fprint(os.Stdout, "Pick profiles by number or name: ")
-		} else {
-			_, _ = fmt.Fprint(os.Stdout, "Press Enter to accept detected profiles, or pick by number or name: ")
-		}
+		_, _ = fmt.Fprint(os.Stdout, "Select profiles:\n> ")
 		line, readErr := reader.ReadString('\n')
 		if readErr != nil && !errors.Is(readErr, io.EOF) {
 			return nil, readErr
@@ -45,19 +48,16 @@ func selectInitProfiles(detected profile.DetectResult) ([]string, error) {
 		eof := errors.Is(readErr, io.EOF)
 		input := strings.TrimSpace(line)
 		if input == "" {
-			if len(detected.Entries) == 0 {
+			if len(selected) == 0 {
 				_, _ = fmt.Fprintln(os.Stdout, "Select at least one profile.")
 				if eof {
 					return nil, fmt.Errorf("no profiles selected")
 				}
 				continue
 			}
-			return profilesFromDetected(detected)
+			return selected, nil
 		}
-		if len(detected.Entries) > 0 && isYes(input) {
-			return profilesFromDetected(detected)
-		}
-		selection, err := parseProfileSelection(input, available)
+		selection, err := applyProfileSelection(input, available, selected)
 		if err != nil {
 			_, _ = fmt.Fprintf(os.Stdout, "Invalid selection: %v\n", err)
 			if eof {
@@ -72,7 +72,7 @@ func selectInitProfiles(detected profile.DetectResult) ([]string, error) {
 			}
 			continue
 		}
-		return dedupeProfiles(selection), nil
+		return selection, nil
 	}
 }
 
@@ -99,12 +99,29 @@ func profilesFromDetected(detected profile.DetectResult) ([]string, error) {
 }
 
 func printDetectedProfiles(detected profile.DetectResult) {
+	_, _ = fmt.Fprintln(os.Stdout, "Auto-detect:")
 	if len(detected.Entries) == 0 {
+		_, _ = fmt.Fprintln(os.Stdout, "  (none)")
 		return
 	}
 	for _, entry := range detected.Entries {
-		_, _ = fmt.Fprintf(os.Stdout, "Detected profile %s: %s\n", entry.Profile.ID(), entry.Outcome.Reason)
+		_, _ = fmt.Fprintf(os.Stdout, "  + %s  (%s)\n", entry.Profile.ID(), entry.Outcome.Reason)
 	}
+	_, _ = fmt.Fprintln(os.Stdout)
+}
+
+func printSelectedProfiles(selected []string) {
+	_, _ = fmt.Fprintln(os.Stdout, "\nSelected profiles (will be applied):")
+	_, _ = fmt.Fprintf(os.Stdout, "  %s\n\n", formatProfileList(selected))
+}
+
+func printInitInputHelp() {
+	_, _ = fmt.Fprintln(os.Stdout, "Input:")
+	_, _ = fmt.Fprintln(os.Stdout, "  - Press Enter to continue with selected profiles")
+	_, _ = fmt.Fprintln(os.Stdout, "  - Add more:     1,4   or   node,svelte   or   1,svelte")
+	_, _ = fmt.Fprintln(os.Stdout, "  - Remove:       -python  or  -6")
+	_, _ = fmt.Fprintln(os.Stdout, "  - Examples:     1,4,-python   |   node,go   |   2,3")
+	_, _ = fmt.Fprintln(os.Stdout)
 }
 
 func printAvailableProfiles(available []string) {
@@ -147,7 +164,7 @@ func printAvailableProfiles(available []string) {
 	}
 }
 
-func parseProfileSelection(input string, available []string) ([]string, error) {
+func applyProfileSelection(input string, available []string, selected []string) ([]string, error) {
 	if len(available) == 0 {
 		return nil, fmt.Errorf("no available profiles")
 	}
@@ -155,46 +172,50 @@ func parseProfileSelection(input string, available []string) ([]string, error) {
 		return r == ',' || r == ' ' || r == '\t'
 	})
 	if len(parts) == 0 {
-		return nil, nil
+		return selected, nil
 	}
-	selection := make([]string, 0, len(parts))
+	selection := append([]string(nil), selected...)
 	for _, part := range parts {
 		if part == "" {
 			continue
 		}
-		if value, err := strconv.Atoi(part); err == nil {
-			if value < 1 || value > len(available) {
-				return nil, fmt.Errorf("value %d is out of range", value)
-			}
-			selection = append(selection, available[value-1])
+		remove := strings.HasPrefix(part, "-")
+		token := strings.TrimPrefix(part, "-")
+		if token == "" {
+			return nil, fmt.Errorf("invalid token %q", part)
+		}
+		id, ok, err := resolveProfileToken(token, available)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			return nil, fmt.Errorf("unknown profile %q", token)
+		}
+		if remove {
+			selection = removeProfile(selection, id)
 			continue
 		}
-		id, ok := resolveProfileID(part, available)
-		if !ok {
-			return nil, fmt.Errorf("unknown profile %q", part)
+		if !containsProfile(selection, id) {
+			selection = append(selection, id)
 		}
-		selection = append(selection, id)
 	}
-	return selection, nil
+	return dedupeProfiles(selection), nil
 }
 
-func isYes(input string) bool {
-	switch strings.ToLower(input) {
-	case "y", "yes":
-		return true
-	default:
-		return false
+func resolveProfileToken(token string, available []string) (string, bool, error) {
+	if value, err := strconv.Atoi(token); err == nil {
+		if value < 1 || value > len(available) {
+			return "", false, fmt.Errorf("value %d is out of range", value)
+		}
+		return available[value-1], true, nil
 	}
-}
-
-func resolveProfileID(token string, available []string) (string, bool) {
 	lower := strings.ToLower(token)
 	for _, id := range available {
 		if strings.ToLower(id) == lower {
-			return id, true
+			return id, true, nil
 		}
 	}
-	return "", false
+	return "", false, nil
 }
 
 func dedupeProfiles(profiles []string) []string {
@@ -211,4 +232,35 @@ func dedupeProfiles(profiles []string) []string {
 		out = append(out, id)
 	}
 	return out
+}
+
+func containsProfile(profiles []string, id string) bool {
+	for _, existing := range profiles {
+		if existing == id {
+			return true
+		}
+	}
+	return false
+}
+
+func removeProfile(profiles []string, id string) []string {
+	out := profiles[:0]
+	for _, existing := range profiles {
+		if existing == id {
+			continue
+		}
+		out = append(out, existing)
+	}
+	return out
+}
+
+func formatProfileList(profiles []string) string {
+	if len(profiles) == 0 {
+		return "[]"
+	}
+	parts := make([]string, 0, len(profiles))
+	for _, id := range profiles {
+		parts = append(parts, strconv.Quote(id))
+	}
+	return "[" + strings.Join(parts, ", ") + "]"
 }

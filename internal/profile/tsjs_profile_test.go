@@ -40,7 +40,7 @@ func TestTSJSDetectEarlyStop(t *testing.T) {
 	if outcome.Reason == "" {
 		t.Fatalf("expected reason for ts/js detection")
 	}
-	if !strings.Contains(outcome.Reason, "js files counted") {
+	if !strings.Contains(outcome.Reason, "js file counted") {
 		t.Fatalf("unexpected reason: %s", outcome.Reason)
 	}
 }
