@@ -6,7 +6,7 @@
 `repodex map snapshot`
 Run only at session start, after `/compact`, or if baseline missing.
 2) Search before reading unknown code
-`repodex q "<query>" [grep] [w] [cc] [in:<path>] [ext:<spec>] [p:<k>] [sections]`
+`repodex search "<query>" [<path>] [--exact] [--case] [ext:<spec>] [page:<k>]`
 3) After a search hit, prefer symbol slice
 `repodex symbol <path> <line>`
 If "line no symbol" use map ranges or `repodex <path> info`
@@ -36,12 +36,20 @@ Print structure map. Use shown <start>-<end> as read ranges.
 `repodex map snapshot sync`
 Advance baseline after edits (before further range reads).
 
-repodex q "<q>" [grep] [opts...]
-mode: (default) idx+grep; grep = grep-only
-q: string; quote if spaces; "|" OR (foo|bar)
+`repodex search "<q>" [<path>] [opts...]`
+mode: idx+grep
+q: search string, use "|" for OR `foo|bar`
 out: -path:lines; hit: line text
-opts: w exact-id; cc case; in:pfx; p:n; sections
-ext:s md==.md; md,txt allow; +md add; -md drop; +md,-txt mix
+opts: 
+--exact exact match
+--case exact case
+page:<num> page number
+ext:<ext> extension filter (md,txt allow; +md add; -md drop; +md,-txt mix) `ext:md`
+note: `next=page:<n>` indicates more results; rerun with `page:<n>`
+
+`repodex grep "<q>" [<path>] [opts...]`
+mode: grep-only (ideal for logs and non indexed files)
+opts and out: same as `repodex search`
 
 `repodex symbol <path> <line>`
 Print enclosing symbol at line. If none: "line no symbol".

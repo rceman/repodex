@@ -44,8 +44,10 @@ func runSearch(root string, q string, wordsOnly bool, grepOnly bool, matchCase b
 		page = 1
 	}
 
-	if err := runIndexSync(root); err != nil {
-		return err
+	if !grepOnly {
+		if err := runIndexSync(root); err != nil {
+			return err
+		}
 	}
 	cfg, profiles, rules, err := loadSearchState(root)
 	if err != nil {
@@ -237,7 +239,7 @@ func renderQPage(query string, page int, idxEntries []qEntry, grepEntries []qEnt
 	var b strings.Builder
 	_, _ = fmt.Fprintf(&b, ">hits=%d", totalHits)
 	if hasNext {
-		_, _ = fmt.Fprintf(&b, " next=p:%d", page+1)
+		_, _ = fmt.Fprintf(&b, " next=page:%d", page+1)
 	}
 	_, _ = b.WriteString("\n")
 

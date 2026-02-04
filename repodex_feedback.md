@@ -60,3 +60,7 @@ If you want, I can add these to repodex_feedback.md as an improvement request.
     - no way to submit feedback from agents
 - Improvements:
     - add a `repodex feedback` command to submit feedback from agents that will be saved to users AppData and later can be viewed via repodex feedback list
+
+-----------------
+1) repodex map snapshot based on folder / task type 
+2) repodex rules <command>

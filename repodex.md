@@ -5,7 +5,7 @@ Repodex is the primary navigation tool for agents in this repo. Prefer it over a
 1. Baseline (once per session): `repodex map snapshot`
    * Run only at session start, or after /compact, or if baseline is missing.
    * Do not run `repodex map snapshot` again just because you started a new subtask in the same session.
-2. Search: `repodex q <query...> [grep] [w] [cc] [ext:<spec>]`
+2. Search: `repodex search <query...> [<path>] [--exact] [--case] [ext:<spec>]`
    * File headers now include line counts as `-<path>:<lines>`; you may use `<lines>` as the max line number when forming range reads to avoid out-of-bounds requests (do not infer it from map ranges).
 3. Symbol follow-up (after `repodex q`): `repodex symbol <path> <line>`
    * Use the hit line number to fetch the full enclosing symbol with minimal output.
@@ -73,19 +73,18 @@ Meaning of `<start>-<end>`:
 * Line range of the declaration in that file (start line to end line). Single-line entries may render as `N` (no dash).
 * Use it as a ready-to-fetch range: `repodex <start>-<end> <path>`.
 
-## Search (`repodex q`)
+## Search (`repodex search` / `repodex q`)
 Query:
-- The query is the first argument after `q`. Multi-word queries must be quoted.
+- The query is the first argument after `search`/`q`. Multi-word queries must be quoted.
 - Use `|` inside the query for OR (example: `"FilesLimit|--limit|FilesExtProvided"`).
-Tail args:
-- Mode: `grep` = grep-only (no index)
-- Modifiers: `w` = exact identifier match (no substrings), `cc` = case-sensitive (default is case-insensitive)
+ Tail args:
+ - Modifiers: `--exact` = exact identifier match (no substrings), `--case` = case-sensitive (default is case-insensitive)
 - Extension filter: `ext:<spec>` controls which extensions are searched (default behavior unchanged unless provided)
-- Path filter: `in:<path>` limits results to the path prefix
+- Path filter: positional `<path>` limits results to the path prefix
 - Page: `p:<k>` selects page `k` (default is page 1)
 - `sections` enables `>idx`/`>grep` section headers (default is no section headers)
 Example:
-`repodex q "FilesExtProvided" in:internal/cli`
+`repodex search "FilesExtProvided" internal/cli`
 
 `ext:<spec>` rules:
 - only: `ext:md` or `ext:md,txt`
@@ -94,11 +93,16 @@ Example:
 - `ext:` is a tail token, put it at the end
 
 Output interpretation:
-- Header: `>hits=<N> [next=p:<k>]` where `next=` appears only if more results remain after the current page.
+- Header: `>hits=<N> [next=page:<k>]` where `next=` appears only if more results remain after the current page (rerun with `page:<k>` or `p:<k>`).
 - Sections (only with `sections`): `>idx a-b/total` and `>grep a-b/total` (or `0/total` when a page shows none, `0/0` when total is zero).
 - Results are grouped by file header `-<path>:<lines>` where `<lines>` is the total line count for that file. When sections are disabled and both idx/grep have entries, a `~` line separates the streams.
 - Each file header appears once, followed by one or more `<line><sep><text>` hits (`sep` is `lines_separator`, default space).
 - Use the line as a pointer and rely on map snapshot ranges for full symbol reads.
+
+## Grep (`repodex grep`)
+Grep-only search (no index).
+Notes:
+- For logs or non-indexed files use `repodex grep`, not `rg`.
 
 ## Read (`repodex <range> <path>`)
 Examples: `repodex 61 internal/app/app.go`, `repodex 688-721 internal/app/app.go`

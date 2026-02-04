@@ -73,57 +73,11 @@ func Parse(args []string) (Command, error) {
 		}
 		return Command{Action: "sync"}, nil
 	case "q":
-		c := Command{Action: "search"}
-		if len(args) < 2 {
-			return Command{}, fmt.Errorf("missing query")
-		}
-		c.Q = args[1]
-		if c.Q == "" {
-			return Command{}, fmt.Errorf("missing query")
-		}
-		pageSet := false
-		for _, token := range args[2:] {
-			lower := strings.ToLower(token)
-			switch {
-			case strings.HasPrefix(lower, "p:"):
-				raw := strings.TrimPrefix(token, "p:")
-				page, err := strconv.Atoi(raw)
-				if err != nil || page < 1 {
-					return Command{}, fmt.Errorf("invalid p:%s", raw)
-				}
-				if pageSet {
-					return Command{}, fmt.Errorf("duplicate page argument p:%d", page)
-				}
-				c.Page = page
-				pageSet = true
-			case strings.HasPrefix(lower, "ext:"):
-				c.ExtFilter = token[len("ext:"):]
-				c.ExtFilterProvided = true
-			case strings.HasPrefix(lower, "in:"):
-				path := token[len("in:"):]
-				if path == "" {
-					return Command{}, fmt.Errorf("invalid in:%s", path)
-				}
-				if c.QPath != "" {
-					return Command{}, fmt.Errorf("duplicate in:%s", path)
-				}
-				c.QPath = path
-			case lower == "w":
-				c.WordsOnly = true
-			case lower == "grep":
-				c.GrepOnly = true
-			case lower == "cc":
-				c.MatchCase = true
-			case lower == "sections":
-				c.QSections = true
-			default:
-				return Command{}, fmt.Errorf("unexpected argument %s", token)
-			}
-		}
-		if c.Q == "" {
-			return Command{}, fmt.Errorf("missing query")
-		}
-		return c, nil
+		return parseSearchArgs(args, false)
+	case "search":
+		return parseSearchArgs(args, false)
+	case "grep":
+		return parseSearchArgs(args, true)
 	case "list":
 		if len(args) != 2 {
 			return Command{}, fmt.Errorf("usage: repodex list <path>")
@@ -272,4 +226,55 @@ func Parse(args []string) (Command, error) {
 	default:
 		return Command{}, fmt.Errorf("unknown command %s", cmd)
 	}
+}
+
+func parseSearchArgs(args []string, grepOnly bool) (Command, error) {
+	c := Command{Action: "search", GrepOnly: grepOnly}
+	if len(args) < 2 {
+		return Command{}, fmt.Errorf("missing query")
+	}
+	c.Q = args[1]
+	if c.Q == "" {
+		return Command{}, fmt.Errorf("missing query")
+	}
+	pageSet := false
+	for _, token := range args[2:] {
+		lower := strings.ToLower(token)
+		switch {
+		case strings.HasPrefix(lower, "page:") || strings.HasPrefix(lower, "p:"):
+			raw := token
+			if strings.HasPrefix(lower, "page:") {
+				raw = token[len("page:"):]
+			} else {
+				raw = token[len("p:"):]
+			}
+			page, err := strconv.Atoi(raw)
+			if err != nil || page < 1 {
+				return Command{}, fmt.Errorf("invalid page:%s", raw)
+			}
+			if pageSet {
+				return Command{}, fmt.Errorf("duplicate page argument page:%d", page)
+			}
+			c.Page = page
+			pageSet = true
+		case strings.HasPrefix(lower, "ext:"):
+			c.ExtFilter = token[len("ext:"):]
+			c.ExtFilterProvided = true
+		case lower == "--exact":
+			c.WordsOnly = true
+		case lower == "--case":
+			c.MatchCase = true
+		case lower == "sections":
+			c.QSections = true
+		default:
+			if c.QPath != "" {
+				return Command{}, fmt.Errorf("unexpected argument %s", token)
+			}
+			c.QPath = token
+		}
+	}
+	if c.Q == "" {
+		return Command{}, fmt.Errorf("missing query")
+	}
+	return c, nil
 }

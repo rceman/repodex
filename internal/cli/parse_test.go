@@ -16,13 +16,13 @@ func TestParseQSingleWord(t *testing.T) {
 }
 
 func TestParseQRejectsExtraToken(t *testing.T) {
-	if _, err := Parse([]string{"q", "git", "failed"}); err == nil {
+	if _, err := Parse([]string{"q", "git", "src", "extra"}); err == nil {
 		t.Fatalf("expected error")
 	}
 }
 
 func TestParseQWithWordsOnly(t *testing.T) {
-	cmd, err := Parse([]string{"q", "Parse", "w"})
+	cmd, err := Parse([]string{"q", "Parse", "--exact"})
 	if err != nil {
 		t.Fatalf("parse failed: %v", err)
 	}
@@ -37,8 +37,8 @@ func TestParseQWithWordsOnly(t *testing.T) {
 	}
 }
 
-func TestParseQWithGrepOnly(t *testing.T) {
-	cmd, err := Parse([]string{"q", "Parse", "grep"})
+func TestParseGrepCommand(t *testing.T) {
+	cmd, err := Parse([]string{"grep", "Parse"})
 	if err != nil {
 		t.Fatalf("parse failed: %v", err)
 	}
@@ -48,7 +48,7 @@ func TestParseQWithGrepOnly(t *testing.T) {
 }
 
 func TestParseQWithMatchCase(t *testing.T) {
-	cmd, err := Parse([]string{"q", "Parse", "w", "cc"})
+	cmd, err := Parse([]string{"q", "Parse", "--exact", "--case"})
 	if err != nil {
 		t.Fatalf("parse failed: %v", err)
 	}
@@ -67,8 +67,8 @@ func TestParseQWithSections(t *testing.T) {
 	}
 }
 
-func TestParseQRejectsExtraTokenWithFilter(t *testing.T) {
-	if _, err := Parse([]string{"q", "git", "failed", "use"}); err == nil {
+func TestParseQRejectsDuplicatePath(t *testing.T) {
+	if _, err := Parse([]string{"q", "git", "src", "internal"}); err == nil {
 		t.Fatalf("expected error")
 	}
 }
@@ -94,7 +94,7 @@ func TestParseQAllowsDashDashToken(t *testing.T) {
 }
 
 func TestParseQWithPage(t *testing.T) {
-	cmd, err := Parse([]string{"q", "git", "p:2"})
+	cmd, err := Parse([]string{"q", "git", "page:2"})
 	if err != nil {
 		t.Fatalf("parse failed: %v", err)
 	}
@@ -106,36 +106,47 @@ func TestParseQWithPage(t *testing.T) {
 	}
 }
 
-func TestParseQWithInPath(t *testing.T) {
-	cmd, err := Parse([]string{"q", "Parse", "in:internal/cli"})
+func TestParseQWithPageAlias(t *testing.T) {
+	cmd, err := Parse([]string{"q", "git", "p:3"})
+	if err != nil {
+		t.Fatalf("parse failed: %v", err)
+	}
+	if cmd.Page != 3 {
+		t.Fatalf("expected page 3, got %d", cmd.Page)
+	}
+}
+
+func TestParseQWithPath(t *testing.T) {
+	cmd, err := Parse([]string{"q", "Parse", "internal/cli"})
 	if err != nil {
 		t.Fatalf("parse failed: %v", err)
 	}
 	if cmd.QPath != "internal/cli" {
-		t.Fatalf("unexpected in path %q", cmd.QPath)
+		t.Fatalf("unexpected path %q", cmd.QPath)
 	}
 }
 
-func TestParseQRejectsDuplicateInPath(t *testing.T) {
-	if _, err := Parse([]string{"q", "Parse", "in:internal/app", "in:internal/cli"}); err == nil {
-		t.Fatalf("expected error")
+func TestParseSearchCommand(t *testing.T) {
+	cmd, err := Parse([]string{"search", "Parse", "internal/cli", "--case"})
+	if err != nil {
+		t.Fatalf("parse failed: %v", err)
 	}
-}
-
-func TestParseQRejectsEmptyInPath(t *testing.T) {
-	if _, err := Parse([]string{"q", "Parse", "in:"}); err == nil {
-		t.Fatalf("expected error")
+	if cmd.Action != "search" {
+		t.Fatalf("expected action search, got %q", cmd.Action)
+	}
+	if cmd.QPath != "internal/cli" || !cmd.MatchCase {
+		t.Fatalf("unexpected search parse result")
 	}
 }
 
 func TestParseQRejectsInvalidPage(t *testing.T) {
-	if _, err := Parse([]string{"q", "git", "p:0"}); err == nil {
+	if _, err := Parse([]string{"q", "git", "page:0"}); err == nil {
 		t.Fatalf("expected invalid page error")
 	}
 }
 
 func TestParseQRejectsDuplicatePage(t *testing.T) {
-	if _, err := Parse([]string{"q", "git", "p:2", "p:3"}); err == nil {
+	if _, err := Parse([]string{"q", "git", "page:2", "page:3"}); err == nil {
 		t.Fatalf("expected duplicate page error")
 	}
 }
