@@ -121,24 +121,22 @@ func TestRunMapSnapshotSyncDiffAndAdvance(t *testing.T) {
 
 	writeSnapshotRepo(t, root, snapshotUpdatedLines())
 	diffOut, err := captureStdout(t, func() error {
-		return runMapSnapshotSync(root, "original", "")
+		return runMapSnapshotSync(root, "original", "", false)
 	})
 	if err != nil {
 		t.Fatalf("run map snapshot sync: %v", err)
 	}
 	expectedDiff := "" +
 		"@@ -internal/app/app.go\n" +
-		"- 6-7 func B()\n" +
-		"- lines=16\n" +
-		"+ 18-19 func B()\n" +
-		"+ 6-7 func C()\n" +
+		"~ 18-19 func B\n" +
+		"+ 6-7 func C\n" +
 		"+ lines=19\n"
 	if diffOut != expectedDiff {
 		t.Fatalf("unexpected diff:\n%s", diffOut)
 	}
 
 	secondDiff, err := captureStdout(t, func() error {
-		return runMapSnapshotSync(root, "original", "")
+		return runMapSnapshotSync(root, "original", "", false)
 	})
 	if err != nil {
 		t.Fatalf("run map snapshot sync: %v", err)
@@ -148,12 +146,155 @@ func TestRunMapSnapshotSyncDiffAndAdvance(t *testing.T) {
 	}
 }
 
+func TestRunMapSnapshotSyncAddsFunctionAfterSync(t *testing.T) {
+	root := t.TempDir()
+	writeSnapshotRepo(t, root, snapshotInitialLines())
+
+	if _, err := captureStdout(t, func() error {
+		return runMapSnapshot(root, "original", "")
+	}); err != nil {
+		t.Fatalf("run map snapshot: %v", err)
+	}
+	if out, err := captureStdout(t, func() error {
+		return runMapSnapshotSync(root, "original", "", false)
+	}); err != nil {
+		t.Fatalf("run map snapshot sync: %v", err)
+	} else if out != "" {
+		t.Fatalf("expected no diff output, got %q", out)
+	}
+
+	updated := snapshotInitialLines()
+	if len(updated) < 20 {
+		t.Fatalf("expected snapshot lines length, got %d", len(updated))
+	}
+	updated[17] = "func Z() {"
+	updated[18] = "}"
+	writeSnapshotRepo(t, root, updated)
+
+	diffOut, err := captureStdout(t, func() error {
+		return runMapSnapshotSync(root, "original", "", false)
+	})
+	if err != nil {
+		t.Fatalf("run map snapshot sync: %v", err)
+	}
+	if strings.Contains(diffOut, "run `repodex map` ; broken sync") {
+		t.Fatalf("unexpected broken sync warning:\n%s", diffOut)
+	}
+	if !strings.Contains(diffOut, "+ 18-19 func Z") {
+		t.Fatalf("expected new function in diff:\n%s", diffOut)
+	}
+}
+
+func TestRunMapSnapshotSyncMarkers(t *testing.T) {
+	root := t.TempDir()
+	initial := "" +
+		"export function paramUpdatedFunc(demo: string) { return 1; }\n" +
+		"export function removedFunc() { return 0; }\n" +
+		"export function movedFunc() { return 2; }\n" +
+		"export function unchangedFunc() { return 3; }\n"
+	writeTSMapRepo(t, root, initial)
+
+	if _, err := captureStdout(t, func() error {
+		return runMapSnapshot(root, "original", "")
+	}); err != nil {
+		t.Fatalf("run map snapshot: %v", err)
+	}
+
+	updated := "" +
+		"export function paramUpdatedFunc(banana: string) { return 1; }\n" +
+		"export function movedFunc() { return 2; }\n" +
+		"// inserted comment to shift ranges\n" +
+		"export function unchangedFunc() { return 3; }\n" +
+		"export function addedFunc(qwe: string, xxx: number) { return 4; }\n"
+	writeTSMapRepo(t, root, updated)
+
+	diffOut, err := captureStdout(t, func() error {
+		return runMapSnapshotSync(root, "original", "", false)
+	})
+	if err != nil {
+		t.Fatalf("run map snapshot sync: %v", err)
+	}
+	if strings.Contains(diffOut, "run `repodex map` ; broken sync") {
+		t.Fatalf("unexpected broken sync warning:\n%s", diffOut)
+	}
+	if !strings.Contains(diffOut, "= ") || !strings.Contains(diffOut, "paramUpdatedFunc") ||
+		!strings.Contains(diffOut, "+banana string") || !strings.Contains(diffOut, "-demo string") {
+		t.Fatalf("expected signature change diff:\n%s", diffOut)
+	}
+	if !strings.Contains(diffOut, "- ") || !strings.Contains(diffOut, "removedFunc") {
+		t.Fatalf("expected removed func diff:\n%s", diffOut)
+	}
+	if !strings.Contains(diffOut, "+ ") || !strings.Contains(diffOut, "addedFunc") {
+		t.Fatalf("expected added func diff:\n%s", diffOut)
+	}
+	if !strings.Contains(diffOut, "~ ") || !strings.Contains(diffOut, "movedFunc") {
+		t.Fatalf("expected moved func diff:\n%s", diffOut)
+	}
+}
+
+func TestRunMapSnapshotSyncCommentShift(t *testing.T) {
+	root := t.TempDir()
+	initial := []string{
+		"package app",
+		"",
+		"func A() {",
+		"}",
+		"",
+		"func B() {",
+		"}",
+		"",
+		"func C() {",
+		"}",
+		"",
+		"func D() {",
+		"}",
+	}
+	writeSnapshotRepo(t, root, initial)
+
+	if _, err := captureStdout(t, func() error {
+		return runMapSnapshot(root, "original", "")
+	}); err != nil {
+		t.Fatalf("run map snapshot: %v", err)
+	}
+
+	updated := []string{
+		"package app",
+		"",
+		"func A() {",
+		"}",
+		"",
+		"func B() {",
+		"}",
+		"",
+		"// inserted comment",
+		"func C() {",
+		"}",
+		"",
+		"func D() {",
+		"}",
+	}
+	writeSnapshotRepo(t, root, updated)
+
+	diffOut, err := captureStdout(t, func() error {
+		return runMapSnapshotSync(root, "original", "", false)
+	})
+	if err != nil {
+		t.Fatalf("run map snapshot sync: %v", err)
+	}
+	if strings.Contains(diffOut, "run `repodex map` ; broken sync") {
+		t.Fatalf("unexpected broken sync warning:\n%s", diffOut)
+	}
+	if !strings.Contains(diffOut, "~ ") {
+		t.Fatalf("expected moved entries in diff:\n%s", diffOut)
+	}
+}
+
 func TestRunMapSnapshotSyncMissingSnapshot(t *testing.T) {
 	root := t.TempDir()
 	writeSnapshotRepo(t, root, snapshotInitialLines())
 
 	out, err := captureStdout(t, func() error {
-		return runMapSnapshotSync(root, "original", "")
+		return runMapSnapshotSync(root, "original", "", false)
 	})
 	if err != nil {
 		t.Fatalf("run map snapshot sync: %v", err)
@@ -195,7 +336,7 @@ func TestRunMapSnapshotSyncBrokenSyncGuard(t *testing.T) {
 	}
 
 	out, err := captureStdout(t, func() error {
-		return runMapSnapshotSync(root, "original", "")
+		return runMapSnapshotSync(root, "original", "", false)
 	})
 	if err != nil {
 		t.Fatalf("run map snapshot sync: %v", err)
@@ -233,7 +374,7 @@ func TestRunMapSnapshotScopedPathSync(t *testing.T) {
 
 	writeMapFile(t, root, "app/ui/button.ts", "export function Button() { return 1; }\nexport function Extra() { return 2; }\n")
 	diffOut, err := captureStdout(t, func() error {
-		return runMapSnapshotSync(root, "compact", "app/ui")
+		return runMapSnapshotSync(root, "compact", "app/ui", false)
 	})
 	if err != nil {
 		t.Fatalf("run map snapshot sync: %v", err)
@@ -418,6 +559,18 @@ func writeSnapshotRepo(t *testing.T, root string, lines []string) {
 	}
 	files := []index.FileEntry{
 		{FileID: 1, Path: "internal/app/app.go"},
+	}
+	writeIndexEntries(t, root, files)
+}
+
+func writeTSMapRepo(t *testing.T, root string, content string) {
+	t.Helper()
+	writeMapFile(t, root, "src/sample.ts", content)
+	if err := config.SaveUserConfig(store.ConfigPath(root), config.UserConfig{Profiles: []string{"ts_js"}}); err != nil {
+		t.Fatalf("write config: %v", err)
+	}
+	files := []index.FileEntry{
+		{FileID: 1, Path: "src/sample.ts"},
 	}
 	writeIndexEntries(t, root, files)
 }

@@ -130,12 +130,40 @@ func TestRunFilesWithLinesAndDirGlob(t *testing.T) {
 		t.Fatalf("serialize: %v", err)
 	}
 	out, err := captureStdout(t, func() error {
-		return runFiles(root, "dir", "", false, false)
+		return runFiles(root, "dir", "", false, false, true)
 	})
 	if err != nil {
 		t.Fatalf("run files: %v", err)
 	}
 	expected := "INDEX\n5 dir/b.go\n20 dir/a.go\n"
+	if out != expected {
+		t.Fatalf("unexpected output: %q", out)
+	}
+}
+
+func TestRunFilesDefaultNoLines(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "dir"), 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	files := []index.FileEntry{
+		{FileID: 1, Path: "dir/a.go"},
+		{FileID: 2, Path: "dir/b.go"},
+	}
+	chunks := []index.ChunkEntry{
+		{ChunkID: 1, FileID: 1, Path: "dir/a.go", StartLine: 1, EndLine: 10},
+		{ChunkID: 2, FileID: 2, Path: "dir/b.go", StartLine: 1, EndLine: 5},
+	}
+	if err := index.Serialize(root, files, chunks, map[string][]uint32{}); err != nil {
+		t.Fatalf("serialize: %v", err)
+	}
+	out, err := captureStdout(t, func() error {
+		return runFiles(root, "dir", "", false, false, false)
+	})
+	if err != nil {
+		t.Fatalf("run files: %v", err)
+	}
+	expected := "INDEX\ndir/a.go\ndir/b.go\n"
 	if out != expected {
 		t.Fatalf("unexpected output: %q", out)
 	}
@@ -169,12 +197,12 @@ func TestRunFilesTreeDefault(t *testing.T) {
 		t.Fatalf("serialize: %v", err)
 	}
 	out, err := captureStdout(t, func() error {
-		return runFiles(root, "", "", false, true)
+		return runFiles(root, "", "", false, true, false)
 	})
 	if err != nil {
 		t.Fatalf("run files: %v", err)
 	}
-	expected := "DOTS:DEPTH FOLDER\n. dir\n.. sub\n5 b.go\n20 a.go\n3 c.go\n"
+	expected := "DOTS:DEPTH FOLDER\n. dir\n.. sub\nb.go\na.go\nc.go\n"
 	if out != expected {
 		t.Fatalf("unexpected output: %q", out)
 	}
@@ -203,12 +231,12 @@ func TestRunFilesGroupsOtherEntries(t *testing.T) {
 		t.Fatalf("serialize: %v", err)
 	}
 	out, err := captureStdout(t, func() error {
-		return runFiles(root, "", "", false, false)
+		return runFiles(root, "", "", false, false, false)
 	})
 	if err != nil {
 		t.Fatalf("run files: %v", err)
 	}
-	expected := "INDEX\n5 dir/b.go\n20 dir/a.go\n"
+	expected := "INDEX\ndir/a.go\ndir/b.go\n"
 	if out != expected {
 		t.Fatalf("unexpected output: %q", out)
 	}
@@ -229,7 +257,7 @@ func TestRunFilesHonorsGitignoreNestedMatch(t *testing.T) {
 		t.Fatalf("serialize: %v", err)
 	}
 	out, err := captureStdout(t, func() error {
-		return runFiles(root, "", "", false, false)
+		return runFiles(root, "", "", false, false, false)
 	})
 	if err != nil {
 		t.Fatalf("run files: %v", err)
@@ -248,12 +276,12 @@ func TestRunFilesDirectOutOfScope(t *testing.T) {
 		t.Fatalf("serialize: %v", err)
 	}
 	out, err := captureStdout(t, func() error {
-		return runFiles(root, "note.md", "", false, false)
+		return runFiles(root, "note.md", "", false, false, false)
 	})
 	if err != nil {
 		t.Fatalf("run files: %v", err)
 	}
-	expected := "OTHER\n2 note.md\n"
+	expected := "OTHER\nnote.md\n"
 	if out != expected {
 		t.Fatalf("unexpected output: %q", out)
 	}
@@ -283,12 +311,12 @@ func TestRunFilesFallbackNameMatch(t *testing.T) {
 		t.Fatalf("serialize: %v", err)
 	}
 	out, err := captureStdout(t, func() error {
-		return runFiles(root, "task.md", "", false, false)
+		return runFiles(root, "task.md", "", false, false, false)
 	})
 	if err != nil {
 		t.Fatalf("run files: %v", err)
 	}
-	expected := "INDEX\n3 dir/task.md\nOTHER\n1 nested/task.md\n"
+	expected := "INDEX\ndir/task.md\nOTHER\nnested/task.md\n"
 	if out != expected {
 		t.Fatalf("unexpected output: %q", out)
 	}

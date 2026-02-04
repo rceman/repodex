@@ -1,5 +1,5 @@
 MANDATORY RUN: before each task run `repodex update` to keep repodex up-to-date.
-Before running `repodex update`, make sure the agent has escalated permissions for the command.
+If a command prefix is already approved, run it directly without re-requesting approval.
 
 `repodex` is the primary nav + read tool. Use it instead of ad-hoc grep or full-file reads.
 
@@ -7,6 +7,7 @@ Before running `repodex update`, make sure the agent has escalated permissions f
 
 1) Define scope (mandatory)
 Decide the smallest path you will work in for task (scope path).
+If scope is unclear, run `repodex files <path>` to list files and pick the narrowest folder.
 Only use full-repo scope if the project is very small (<15 files) or you truly need global context.
 
 2) Baseline once per session (scoped)
@@ -42,8 +43,11 @@ Create baseline map (once per session). Prefer scoped paths. Full map only if <1
 `repodex map [<path>]`
 Print structure map. Prefer scoped paths. Use shown <start>-<end> as read ranges.
 
-`repodex map snapshot sync [<path>]`
+`repodex map snapshot sync [--full] [<path>]`
 Advance baseline after edits (before further range reads). Prefer scoped paths.
+Diff entries are compact by default (range + name).
+`+` added, `-` removed, `~` moved (range change only), `=` signature changed (token diff).
+Use `--full` for full signatures.
 
 `repodex search "<q>" [<path>] [opts...]`
 mode: idx+grep
@@ -71,8 +75,9 @@ If out-of-bounds and span <=200, tool may fall back to 1-<max_line>.
 Path-first read.
 info: lines/pages (and maybe structure); p:<k>: page; N: head; -N: tail.
 
-`repodex files [glob|dir|ext:<spec>]`
-Default output is tree view as dot-prefixed directories. dots=depth of directory.
+`repodex files [glob|dir|ext:<spec>] [--lines]`
+Default output is tree view as dot-prefixed directories. Use `--lines` to include line counts.
+Use this to choose scope before running map snapshot.
 
 `repodex tokens [path] [--time]`
 Without path lists token count for all indexed files

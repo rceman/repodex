@@ -338,6 +338,9 @@ func TestParseFilesDefaults(t *testing.T) {
 	if !cmd.FilesTree || cmd.FilesFull {
 		t.Fatalf("unexpected files flags tree=%v full=%v", cmd.FilesTree, cmd.FilesFull)
 	}
+	if cmd.FilesLines {
+		t.Fatalf("unexpected files lines flag true")
+	}
 }
 
 func TestParseFilesFullFlag(t *testing.T) {
@@ -369,6 +372,16 @@ func TestParseFilesTreeFlag(t *testing.T) {
 func TestParseFilesTreeFullConflict(t *testing.T) {
 	if _, err := Parse([]string{"files", "--tree", "--full"}); err == nil {
 		t.Fatalf("expected error")
+	}
+}
+
+func TestParseFilesLinesFlag(t *testing.T) {
+	cmd, err := Parse([]string{"files", "--lines"})
+	if err != nil {
+		t.Fatalf("parse failed: %v", err)
+	}
+	if !cmd.FilesLines {
+		t.Fatalf("expected FilesLines=true")
 	}
 }
 
@@ -526,6 +539,25 @@ func TestParseMapSnapshotSyncFormatOriginal(t *testing.T) {
 	}
 	if cmd.StructureFormat != "original" {
 		t.Fatalf("unexpected format %q", cmd.StructureFormat)
+	}
+}
+
+func TestParseMapSnapshotSyncFull(t *testing.T) {
+	cmd, err := Parse([]string{"map", "snapshot", "sync", "--full"})
+	if err != nil {
+		t.Fatalf("parse failed: %v", err)
+	}
+	if !cmd.MapDiffFull {
+		t.Fatalf("expected MapDiffFull=true")
+	}
+	if cmd.MapMode != "snapshot_sync" {
+		t.Fatalf("unexpected map mode %q", cmd.MapMode)
+	}
+}
+
+func TestParseMapFullWithoutSync(t *testing.T) {
+	if _, err := Parse([]string{"map", "--full"}); err == nil {
+		t.Fatalf("expected error")
 	}
 }
 

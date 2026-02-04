@@ -4,13 +4,12 @@ import (
 	"bufio"
 	"errors"
 	"fmt"
+	"github.com/memkit/repodex/internal/buildinfo"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
-
-	"github.com/memkit/repodex/internal/buildinfo"
 )
 
 func runUpdate(repoRoot string) error {
@@ -29,15 +28,15 @@ func updateRepodexBinary(sourceRoot string) error {
 	if err := warnIfSourceBehind(sourceRoot); err != nil {
 		return err
 	}
-	shouldInstall, err := shouldRunMakeInstall(sourceRoot)
+	shouldInstall, err := shouldRunGoInstall(sourceRoot)
 	if err != nil {
 		return err
 	}
 	if !shouldInstall {
-		_, _ = fmt.Fprintln(os.Stderr, "warning: repodex build source does not look like the repodex repo; skipping make install")
+		_, _ = fmt.Fprintln(os.Stderr, "warning: repodex build source does not look like the repodex repo; skipping update")
 		return nil
 	}
-	if err := runMakeInstall(sourceRoot); err != nil {
+	if err := runGoInstall(sourceRoot); err != nil {
 		return err
 	}
 	return nil
@@ -70,12 +69,7 @@ func hasGit() bool {
 	return err == nil
 }
 
-func shouldRunMakeInstall(root string) (bool, error) {
-	makefilePath := filepath.Join(root, "Makefile")
-	hasMakefile, err := fileExistsOk(makefilePath)
-	if err != nil || !hasMakefile {
-		return false, err
-	}
+func shouldRunGoInstall(root string) (bool, error) {
 	goModPath := filepath.Join(root, "go.mod")
 	hasGoMod, err := fileExistsOk(goModPath)
 	if err != nil || !hasGoMod {
@@ -100,13 +94,19 @@ func shouldRunMakeInstall(root string) (bool, error) {
 	return false, nil
 }
 
-func runMakeInstall(root string) error {
-	cmd := exec.Command("make", "install")
+func runGoInstall(root string) error {
+	scriptPath := filepath.Join(root, "scripts", "install.go")
+	if ok, err := fileExistsOk(scriptPath); err != nil {
+		return err
+	} else if !ok {
+		return fmt.Errorf("install helper not found: %s", scriptPath)
+	}
+	cmd := exec.Command("go", "run", "./scripts/install.go")
 	cmd.Dir = root
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("make install failed: %w", err)
+		return fmt.Errorf("go install failed: %w", err)
 	}
 	return nil
 }

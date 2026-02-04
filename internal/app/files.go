@@ -15,7 +15,7 @@ import (
 	"github.com/memkit/repodex/internal/store"
 )
 
-func runFiles(root string, glob string, extSpec string, extProvided bool, tree bool) error {
+func runFiles(root string, glob string, extSpec string, extProvided bool, tree bool, showLines bool) error {
 	cfg, err := loadRuntimeConfig(root)
 	if err != nil {
 		return err
@@ -45,11 +45,14 @@ func runFiles(root string, glob string, extSpec string, extProvided bool, tree b
 	for _, entry := range entries {
 		paths = append(paths, entry.Path)
 	}
-	chunks, err := index.LoadChunkEntries(store.ChunksPath(root))
-	if err != nil {
-		return err
+	lineCounts := map[string]uint32{}
+	if showLines {
+		chunks, err := index.LoadChunkEntries(store.ChunksPath(root))
+		if err != nil {
+			return err
+		}
+		lineCounts = collectLineCounts(chunks)
 	}
-	lineCounts := collectLineCounts(chunks)
 
 	indexedSet := make(map[string]struct{}, len(paths))
 	for _, path := range paths {
@@ -62,7 +65,7 @@ func runFiles(root string, glob string, extSpec string, extProvided bool, tree b
 	}
 
 	if directFile != "" {
-		return writeDirectFile(root, cfg, directFile, indexedSet, lineCounts, extSet, matcher, hasMatcher, tree)
+		return writeDirectFile(root, cfg, directFile, indexedSet, lineCounts, extSet, matcher, hasMatcher, tree, showLines)
 	}
 
 	repoFiles, err := listRepoFiles(root, matcher, hasMatcher)
@@ -71,7 +74,7 @@ func runFiles(root string, glob string, extSpec string, extProvided bool, tree b
 	}
 
 	if nameFallback != "" {
-		return writeNameMatches(root, cfg, nameFallback, indexedSet, lineCounts, extSet, repoFiles, tree)
+		return writeNameMatches(root, cfg, nameFallback, indexedSet, lineCounts, extSet, repoFiles, tree, showLines)
 	}
 
 	filtered, err := filterIndexedPaths(paths, extSet, glob)
@@ -82,14 +85,14 @@ func runFiles(root string, glob string, extSpec string, extProvided bool, tree b
 	for _, path := range filtered {
 		indexedList = append(indexedList, fileLine{path: path, lines: lineCounts[path]})
 	}
-	otherList, err := filterOtherFiles(root, repoFiles, indexedSet, extSet, glob)
+	otherList, err := filterOtherFiles(root, repoFiles, indexedSet, extSet, glob, showLines)
 	if err != nil {
 		return err
 	}
 	if tree {
-		return writeTreeFiles(cfg, indexedList, otherList)
+		return writeTreeFiles(cfg, indexedList, otherList, showLines)
 	}
-	return writeGroupedFiles(cfg, indexedList, otherList)
+	return writeGroupedFiles(cfg, indexedList, otherList, showLines)
 }
 
 type fileLine struct {
@@ -119,7 +122,7 @@ func resolveFilesTarget(root string, raw string) (string, string, error) {
 	return normalizeGlob(trimmed), "", nil
 }
 
-func filterOtherFiles(root string, repoFiles []string, indexedSet map[string]struct{}, extSet map[string]struct{}, glob string) ([]fileLine, error) {
+func filterOtherFiles(root string, repoFiles []string, indexedSet map[string]struct{}, extSet map[string]struct{}, glob string, showLines bool) ([]fileLine, error) {
 	normalizedGlob := ""
 	if glob != "" {
 		normalizedGlob = normalizeGlob(glob)
@@ -141,11 +144,15 @@ func filterOtherFiles(root string, repoFiles []string, indexedSet map[string]str
 				continue
 			}
 		}
-		lines, err := countLines(filepath.Join(root, filepath.FromSlash(path)))
-		if err != nil {
-			continue
+		var lines uint32
+		if showLines {
+			count, err := countLines(filepath.Join(root, filepath.FromSlash(path)))
+			if err != nil {
+				continue
+			}
+			lines = uint32(count)
 		}
-		out = append(out, fileLine{path: path, lines: uint32(lines)})
+		out = append(out, fileLine{path: path, lines: lines})
 	}
 	return out, nil
 }
@@ -234,7 +241,7 @@ func isHardExcludedPath(rel string) bool {
 	return false
 }
 
-func writeDirectFile(root string, cfg config.Config, path string, indexedSet map[string]struct{}, lineCounts map[string]uint32, extSet map[string]struct{}, matcher scan.IgnoreMatcher, hasMatcher bool, tree bool) error {
+func writeDirectFile(root string, cfg config.Config, path string, indexedSet map[string]struct{}, lineCounts map[string]uint32, extSet map[string]struct{}, matcher scan.IgnoreMatcher, hasMatcher bool, tree bool, showLines bool) error {
 	if len(extSet) > 0 && !matchExt(path, extSet) {
 		return nil
 	}
@@ -246,18 +253,24 @@ func writeDirectFile(root string, cfg config.Config, path string, indexedSet map
 		if hasMatcher && matcher.ShouldIgnore(path, false) {
 			return nil
 		}
-		lines, err := countLines(filepath.Join(root, filepath.FromSlash(path)))
-		if err == nil {
-			otherList = append(otherList, fileLine{path: path, lines: uint32(lines)})
+		var lines uint32
+		if showLines {
+			count, err := countLines(filepath.Join(root, filepath.FromSlash(path)))
+			if err == nil {
+				lines = uint32(count)
+			} else {
+				lines = 0
+			}
 		}
+		otherList = append(otherList, fileLine{path: path, lines: lines})
 	}
 	if tree {
-		return writeTreeFiles(cfg, indexedList, otherList)
+		return writeTreeFiles(cfg, indexedList, otherList, showLines)
 	}
-	return writeGroupedFiles(cfg, indexedList, otherList)
+	return writeGroupedFiles(cfg, indexedList, otherList, showLines)
 }
 
-func writeNameMatches(root string, cfg config.Config, name string, indexedSet map[string]struct{}, lineCounts map[string]uint32, extSet map[string]struct{}, repoFiles []string, tree bool) error {
+func writeNameMatches(root string, cfg config.Config, name string, indexedSet map[string]struct{}, lineCounts map[string]uint32, extSet map[string]struct{}, repoFiles []string, tree bool, showLines bool) error {
 	indexedList := []fileLine{}
 	otherList := []fileLine{}
 	for _, path := range repoFiles {
@@ -271,26 +284,30 @@ func writeNameMatches(root string, cfg config.Config, name string, indexedSet ma
 			indexedList = append(indexedList, fileLine{path: path, lines: lineCounts[path]})
 			continue
 		}
-		lines, err := countLines(filepath.Join(root, filepath.FromSlash(path)))
-		if err != nil {
-			continue
+		var lines uint32
+		if showLines {
+			count, err := countLines(filepath.Join(root, filepath.FromSlash(path)))
+			if err != nil {
+				continue
+			}
+			lines = uint32(count)
 		}
-		otherList = append(otherList, fileLine{path: path, lines: uint32(lines)})
+		otherList = append(otherList, fileLine{path: path, lines: lines})
 	}
 	if tree {
-		return writeTreeFiles(cfg, indexedList, otherList)
+		return writeTreeFiles(cfg, indexedList, otherList, showLines)
 	}
-	return writeGroupedFiles(cfg, indexedList, otherList)
+	return writeGroupedFiles(cfg, indexedList, otherList, showLines)
 }
 
-func writeGroupedFiles(cfg config.Config, indexedList []fileLine, otherList []fileLine) error {
-	sortFileLines(indexedList)
-	sortFileLines(otherList)
+func writeGroupedFiles(cfg config.Config, indexedList []fileLine, otherList []fileLine, showLines bool) error {
+	sortFileLines(indexedList, showLines)
+	sortFileLines(otherList, showLines)
 	if len(indexedList) > 0 {
 		if _, err := fmt.Fprintln(os.Stdout, "INDEX"); err != nil {
 			return err
 		}
-		if err := writeFileLines(cfg, indexedList); err != nil {
+		if err := writeFileLines(cfg, indexedList, showLines); err != nil {
 			return err
 		}
 	}
@@ -298,7 +315,7 @@ func writeGroupedFiles(cfg config.Config, indexedList []fileLine, otherList []fi
 		if _, err := fmt.Fprintln(os.Stdout, "OTHER"); err != nil {
 			return err
 		}
-		if err := writeFileLines(cfg, otherList); err != nil {
+		if err := writeFileLines(cfg, otherList, showLines); err != nil {
 			return err
 		}
 	}
@@ -311,7 +328,7 @@ type treeNode struct {
 	files map[string]uint32
 }
 
-func writeTreeFiles(cfg config.Config, indexedList []fileLine, otherList []fileLine) error {
+func writeTreeFiles(cfg config.Config, indexedList []fileLine, otherList []fileLine, showLines bool) error {
 	root := &treeNode{
 		dirs:  make(map[string]*treeNode),
 		files: make(map[string]uint32),
@@ -346,10 +363,10 @@ func writeTreeFiles(cfg config.Config, indexedList []fileLine, otherList []fileL
 	if _, err := fmt.Fprintln(os.Stdout, "DOTS:DEPTH FOLDER"); err != nil {
 		return err
 	}
-	return writeTreeNode(cfg, root, 0)
+	return writeTreeNode(cfg, root, 0, showLines)
 }
 
-func writeTreeNode(cfg config.Config, node *treeNode, depth int) error {
+func writeTreeNode(cfg config.Config, node *treeNode, depth int, showLines bool) error {
 	dirNames := make([]string, 0, len(node.dirs))
 	for name := range node.dirs {
 		dirNames = append(dirNames, name)
@@ -359,7 +376,7 @@ func writeTreeNode(cfg config.Config, node *treeNode, depth int) error {
 		if _, err := fmt.Fprintf(os.Stdout, "%s %s\n", strings.Repeat(".", depth+1), name); err != nil {
 			return err
 		}
-		if err := writeTreeNode(cfg, node.dirs[name], depth+1); err != nil {
+		if err := writeTreeNode(cfg, node.dirs[name], depth+1, showLines); err != nil {
 			return err
 		}
 	}
@@ -369,25 +386,37 @@ func writeTreeNode(cfg config.Config, node *treeNode, depth int) error {
 	}
 	sort.Strings(fileNames)
 	for _, name := range fileNames {
-		if _, err := fmt.Fprintf(os.Stdout, "%s\n", formatLineWithSeparator(int(node.files[name]), name, cfg.LinesSeparator)); err != nil {
-			return err
+		if showLines {
+			if _, err := fmt.Fprintf(os.Stdout, "%s\n", formatLineWithSeparator(int(node.files[name]), name, cfg.LinesSeparator)); err != nil {
+				return err
+			}
+		} else {
+			if _, err := fmt.Fprintln(os.Stdout, name); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
 }
 
-func writeFileLines(cfg config.Config, list []fileLine) error {
+func writeFileLines(cfg config.Config, list []fileLine, showLines bool) error {
 	for _, item := range list {
-		if _, err := fmt.Fprintf(os.Stdout, "%s\n", formatLineWithSeparator(int(item.lines), item.path, cfg.LinesSeparator)); err != nil {
+		if showLines {
+			if _, err := fmt.Fprintf(os.Stdout, "%s\n", formatLineWithSeparator(int(item.lines), item.path, cfg.LinesSeparator)); err != nil {
+				return err
+			}
+			continue
+		}
+		if _, err := fmt.Fprintln(os.Stdout, item.path); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func sortFileLines(list []fileLine) {
+func sortFileLines(list []fileLine, showLines bool) {
 	sort.Slice(list, func(i, j int) bool {
-		if list[i].lines != list[j].lines {
+		if showLines && list[i].lines != list[j].lines {
 			return list[i].lines < list[j].lines
 		}
 		return list[i].path < list[j].path

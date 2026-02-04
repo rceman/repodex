@@ -30,9 +30,11 @@ type Command struct {
 	FilesExtProvided  bool
 	FilesTree         bool
 	FilesFull         bool
+	FilesLines        bool
 	Timing            bool
 	MapMode           string
 	MapPath           string
+	MapDiffFull       bool
 	StructureFormat   string
 }
 
@@ -107,14 +109,16 @@ func Parse(args []string) (Command, error) {
 			switch {
 			case lower == "snapshot":
 				if parsed.MapMode != "" {
-					return Command{}, fmt.Errorf("usage: repodex map [snapshot [sync]] [format:original|format:compact] [<path>]")
+					return Command{}, fmt.Errorf("usage: repodex map [snapshot [sync]] [--full] [format:original|format:compact] [<path>]")
 				}
 				parsed.MapMode = "snapshot"
 			case lower == "sync":
 				if parsed.MapMode != "snapshot" {
-					return Command{}, fmt.Errorf("usage: repodex map [snapshot [sync]] [format:original|format:compact] [<path>]")
+					return Command{}, fmt.Errorf("usage: repodex map [snapshot [sync]] [--full] [format:original|format:compact] [<path>]")
 				}
 				parsed.MapMode = "snapshot_sync"
+			case lower == "--full":
+				parsed.MapDiffFull = true
 			case strings.HasPrefix(lower, "format:"):
 				format := strings.TrimSpace(lower[len("format:"):])
 				if format == "" {
@@ -128,10 +132,13 @@ func Parse(args []string) (Command, error) {
 				}
 			default:
 				if parsed.MapPath != "" {
-					return Command{}, fmt.Errorf("usage: repodex map [snapshot [sync]] [format:original|format:compact] [<path>]")
+					return Command{}, fmt.Errorf("usage: repodex map [snapshot [sync]] [--full] [format:original|format:compact] [<path>]")
 				}
 				parsed.MapPath = token
 			}
+		}
+		if parsed.MapDiffFull && parsed.MapMode != "snapshot_sync" {
+			return Command{}, fmt.Errorf("usage: repodex map snapshot sync [--full] [format:original|format:compact] [<path>]")
 		}
 		return parsed, nil
 	case "files":
@@ -145,6 +152,11 @@ func Parse(args []string) (Command, error) {
 			if strings.HasPrefix(lower, "ext:") {
 				c.FilesExt = arg[len("ext:"):]
 				c.FilesExtProvided = true
+				i++
+				continue
+			}
+			if lower == "--lines" {
+				c.FilesLines = true
 				i++
 				continue
 			}

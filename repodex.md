@@ -68,8 +68,11 @@ Notes:
 Diff format:
 * Map output now prints file headers as `-<path>:<lines>` where `<lines>` is the total line count.
 * `@@ -<path>` starts a section for a changed file (path only, line count omitted). If line counts change, the diff includes `lines=<n>` entries.
-* `- <entryLine>` means the baseline had this exact entry line, current map does not
-* `+ <entryLine>` means this exact entry line appears in the current map
+* `- <range> <kind> <name>` means the baseline had this entry, current map does not.
+* `+ <range> <kind> <name>` means this entry appears in the current map.
+* `~ <range> <kind> <name>` means the entry moved (range changed, signature unchanged).
+* `= <range> <kind> <name> +<token> -<token>` means the signature changed (token diff).
+* Diff entries are compact by default (range + name). Use `repodex map snapshot sync --full` to show full signatures.
 * File removed: only `- ...` lines. File added: only `+ ...` lines.
 
 Meaning of `<start>-<end>`:
@@ -157,13 +160,13 @@ Output is a single hex hash line.
 Print the embedded rules text.
 
 ## Files (`repodex files`)
-Examples: `repodex files`, `repodex files internal/**/*.go`, `repodex files internal/profile`, `repodex files ext:go,md`, `repodex files --full`
+Examples: `repodex files`, `repodex files internal/**/*.go`, `repodex files internal/profile`, `repodex files ext:go,md`, `repodex files --lines`, `repodex files --full`
 Notes:
 - If a single path argument is a directory, it expands to `<dir>/**`.
 - Default output is tree view with a `DOTS:DEPTH FOLDER` header.
   - Directories are shown as dot-prefixed depth lines (e.g. `. app`, `.. src`).
-  - Files are listed under their parent directory with `<line_count><sep><filename>`.
-- Use `--full` for legacy output grouped by `INDEX` and `OTHER`; each section lists `<line_count><sep><path>` sorted by line count (asc), then path (asc).
+  - Files are listed under their parent directory with `<filename>` (add `--lines` for `<line_count><sep><filename>`).
+- Use `--full` for legacy output grouped by `INDEX` and `OTHER`; add `--lines` to include `<line_count><sep><path>` (sorted by line count asc, then path asc).
 - `--tree` forces tree output (same as default).
 - `--full` and `--tree` are mutually exclusive.
 - Direct path and fallback name matches include out-of-scope files in `OTHER` (filtered by `.gitignore`) when using `--full`.

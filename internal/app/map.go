@@ -70,7 +70,7 @@ func runMapSnapshot(root string, format string, mapPath string) error {
 	return err
 }
 
-func runMapSnapshotSync(root string, format string, mapPath string) error {
+func runMapSnapshotSync(root string, format string, mapPath string, diffFull bool) error {
 	cfg, err := loadRuntimeConfig(root)
 	if err != nil {
 		return err
@@ -92,14 +92,18 @@ func runMapSnapshotSync(root string, format string, mapPath string) error {
 		}
 		return err
 	}
-	diff, err := buildMapDiff(string(snapshot), content)
+	diff, err := buildMapDiff(string(snapshot), content, diffFull)
 	if err != nil {
 		return err
 	}
 	if diff == "" {
 		return nil
 	}
-	if countNonEmptyLines(diff) > countNonEmptyLines(content) {
+	compareText := content
+	if !diffFull {
+		compareText = buildCompactMapText(content)
+	}
+	if countNonEmptyLines(diff) > countNonEmptyLines(compareText) {
 		_, err := fmt.Fprintln(os.Stdout, "run `repodex map` ; broken sync")
 		return err
 	}
@@ -324,7 +328,14 @@ func isVendorPath(path string) bool {
 	return strings.Contains(normalized, "/vendor/")
 }
 
-func buildMapDiff(oldMap, newMap string) (string, error) {
+func buildMapDiff(oldMap, newMap string, full bool) (string, error) {
+	if full {
+		return buildMapDiffFull(oldMap, newMap)
+	}
+	return buildMapDiffCompact(oldMap, newMap)
+}
+
+func buildMapDiffFull(oldMap, newMap string) (string, error) {
 	oldParsed, err := parseMapText(oldMap)
 	if err != nil {
 		return "", err
@@ -370,6 +381,475 @@ func buildMapDiff(oldMap, newMap string) (string, error) {
 	return builder.String(), nil
 }
 
+type mapEntry struct {
+	raw        string
+	rangeToken string
+	kind       string
+	name       string
+	receiver   string
+	signature  string
+}
+
+type mapEntries struct {
+	lineCount int
+	hasLines  bool
+	entries   []mapEntry
+}
+
+func buildMapDiffCompact(oldMap, newMap string) (string, error) {
+	oldParsed, err := parseMapEntries(oldMap)
+	if err != nil {
+		return "", err
+	}
+	newParsed, err := parseMapEntries(newMap)
+	if err != nil {
+		return "", err
+	}
+
+	paths := make([]string, 0, len(oldParsed)+len(newParsed))
+	seen := make(map[string]struct{})
+	for path := range oldParsed {
+		seen[path] = struct{}{}
+	}
+	for path := range newParsed {
+		seen[path] = struct{}{}
+	}
+	for path := range seen {
+		paths = append(paths, path)
+	}
+	sort.Strings(paths)
+
+	var builder strings.Builder
+	for _, path := range paths {
+		block := buildCompactDiffBlock(oldParsed[path], newParsed[path])
+		if block == "" {
+			continue
+		}
+		if _, err := fmt.Fprintf(&builder, "@@ -%s\n", path); err != nil {
+			return "", err
+		}
+		builder.WriteString(block)
+	}
+	return builder.String(), nil
+}
+
+func buildCompactDiffBlock(oldEntries mapEntries, newEntries mapEntries) string {
+	oldGroups := groupEntries(oldEntries.entries)
+	newGroups := groupEntries(newEntries.entries)
+
+	keys := make([]string, 0, len(oldGroups)+len(newGroups))
+	seen := make(map[string]struct{})
+	for key := range oldGroups {
+		seen[key] = struct{}{}
+	}
+	for key := range newGroups {
+		seen[key] = struct{}{}
+	}
+	for key := range seen {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+
+	var lines []string
+	for _, key := range keys {
+		oldList := oldGroups[key]
+		newList := newGroups[key]
+
+		oldBySig := groupBySignature(oldList)
+		newBySig := groupBySignature(newList)
+
+		for sig, olds := range oldBySig {
+			news := newBySig[sig]
+			minCount := len(olds)
+			if len(news) < minCount {
+				minCount = len(news)
+			}
+			for i := 0; i < minCount; i++ {
+				oldEntry := olds[i]
+				newEntry := news[i]
+				if oldEntry.rangeToken != newEntry.rangeToken {
+					lines = append(lines, fmt.Sprintf("~ %s %s", newEntry.rangeToken, entryDisplay(newEntry)))
+				}
+			}
+			oldBySig[sig] = olds[minCount:]
+			newBySig[sig] = news[minCount:]
+		}
+
+		remainingOld := flattenBySig(oldBySig)
+		remainingNew := flattenBySig(newBySig)
+
+		minCount := len(remainingOld)
+		if len(remainingNew) < minCount {
+			minCount = len(remainingNew)
+		}
+		for i := 0; i < minCount; i++ {
+			oldEntry := remainingOld[i]
+			newEntry := remainingNew[i]
+			diffTokens := signatureTokenDiff(oldEntry, newEntry)
+			if diffTokens == "" {
+				lines = append(lines, fmt.Sprintf("~ %s %s", newEntry.rangeToken, entryDisplay(newEntry)))
+				continue
+			}
+			lines = append(lines, fmt.Sprintf("= %s %s%s", newEntry.rangeToken, entryDisplay(newEntry), diffTokens))
+		}
+
+		for _, oldEntry := range remainingOld[minCount:] {
+			lines = append(lines, fmt.Sprintf("- %s %s", oldEntry.rangeToken, entryDisplay(oldEntry)))
+		}
+		for _, newEntry := range remainingNew[minCount:] {
+			lines = append(lines, fmt.Sprintf("+ %s %s", newEntry.rangeToken, entryDisplay(newEntry)))
+		}
+	}
+
+	if oldEntries.hasLines || newEntries.hasLines {
+		if oldEntries.lineCount != newEntries.lineCount {
+			if newEntries.hasLines {
+				if newEntries.lineCount > oldEntries.lineCount {
+					lines = append(lines, fmt.Sprintf("+ lines=%d", newEntries.lineCount))
+				} else {
+					lines = append(lines, fmt.Sprintf("- lines=%d", newEntries.lineCount))
+				}
+			} else if oldEntries.hasLines {
+				lines = append(lines, fmt.Sprintf("- lines=%d", oldEntries.lineCount))
+			}
+		}
+	}
+
+	if len(lines) == 0 {
+		return ""
+	}
+	return strings.Join(lines, "\n") + "\n"
+}
+
+func groupEntries(entries []mapEntry) map[string][]mapEntry {
+	out := make(map[string][]mapEntry)
+	for _, entry := range entries {
+		out[mapEntryKey(entry)] = append(out[mapEntryKey(entry)], entry)
+	}
+	return out
+}
+
+func groupBySignature(entries []mapEntry) map[string][]mapEntry {
+	out := make(map[string][]mapEntry)
+	for _, entry := range entries {
+		out[entry.signature] = append(out[entry.signature], entry)
+	}
+	return out
+}
+
+func flattenBySig(entries map[string][]mapEntry) []mapEntry {
+	out := make([]mapEntry, 0)
+	keys := make([]string, 0, len(entries))
+	for key := range entries {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	for _, key := range keys {
+		out = append(out, entries[key]...)
+	}
+	return out
+}
+
+func mapEntryKey(entry mapEntry) string {
+	if entry.kind == "" {
+		return entry.raw
+	}
+	if entry.kind == "func" && entry.receiver != "" {
+		return "func:" + entry.receiver + "." + entry.name
+	}
+	if entry.name != "" {
+		return entry.kind + ":" + entry.name
+	}
+	return entry.kind + ":" + entry.raw
+}
+
+func entryDisplay(entry mapEntry) string {
+	if entry.kind == "" {
+		return entry.raw
+	}
+	name := entry.name
+	if entry.kind == "func" && entry.receiver != "" {
+		name = entry.receiver + "." + name
+	}
+	if name == "" {
+		return entry.kind
+	}
+	return entry.kind + " " + name
+}
+
+func signatureTokenDiff(oldEntry mapEntry, newEntry mapEntry) string {
+	oldParams := extractSignatureParams(oldEntry.signature)
+	newParams := extractSignatureParams(newEntry.signature)
+	if len(oldParams) == 0 && len(newParams) == 0 {
+		return ""
+	}
+	oldByName := make(map[string]paramSpec, len(oldParams))
+	for _, param := range oldParams {
+		oldByName[param.name] = param
+	}
+	newByName := make(map[string]paramSpec, len(newParams))
+	for _, param := range newParams {
+		newByName[param.name] = param
+	}
+	added := make([]string, 0)
+	removed := make([]string, 0)
+	for name, param := range newByName {
+		if oldParam, ok := oldByName[name]; ok {
+			if oldParam.typ != param.typ && param.typ != "" && oldParam.typ != "" {
+				added = append(added, formatParamChange("+", param))
+				removed = append(removed, formatParamChange("-", oldParam))
+			}
+			continue
+		}
+		added = append(added, formatParamChange("+", param))
+	}
+	for name, param := range oldByName {
+		if _, ok := newByName[name]; !ok {
+			removed = append(removed, formatParamChange("-", param))
+		}
+	}
+	sort.Strings(added)
+	sort.Strings(removed)
+	if len(added) == 0 && len(removed) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	for _, token := range added {
+		b.WriteString(" ")
+		b.WriteString(token)
+	}
+	for _, token := range removed {
+		b.WriteString(" ")
+		b.WriteString(token)
+	}
+	return b.String()
+}
+
+type paramSpec struct {
+	name string
+	typ  string
+}
+
+func extractSignatureParams(signature string) []paramSpec {
+	signature = strings.TrimSpace(signature)
+	if signature == "" {
+		return nil
+	}
+	start := strings.Index(signature, "(")
+	if start == -1 {
+		return extractParamsFromTokens(signature)
+	}
+	end := strings.Index(signature[start:], ")")
+	if end == -1 {
+		return extractParamsFromTokens(signature)
+	}
+	end += start
+	paramBlock := strings.TrimSpace(signature[start+1 : end])
+	if paramBlock == "" {
+		return nil
+	}
+	parts := splitParams(paramBlock)
+	return buildParamSpecs(parts)
+}
+
+func splitParams(value string) []string {
+	raw := strings.Split(value, ",")
+	out := make([]string, 0, len(raw))
+	for _, part := range raw {
+		trimmed := strings.TrimSpace(part)
+		if trimmed != "" {
+			out = append(out, trimmed)
+		}
+	}
+	return out
+}
+
+func extractParamsFromTokens(signature string) []paramSpec {
+	fields := strings.Fields(signature)
+	if len(fields) == 0 {
+		return nil
+	}
+	parts := make([]string, 0, len(fields))
+	for i := 0; i < len(fields); i++ {
+		part := fields[i]
+		if strings.Contains(part, ":") {
+			parts = append(parts, part)
+			continue
+		}
+		if i+1 < len(fields) {
+			parts = append(parts, part+" "+fields[i+1])
+			i++
+		} else {
+			parts = append(parts, part)
+		}
+	}
+	return buildParamSpecs(parts)
+}
+
+func buildParamSpecs(parts []string) []paramSpec {
+	params := make([]paramSpec, 0, len(parts))
+	for _, part := range parts {
+		name, typ := splitParam(part)
+		if name == "" {
+			continue
+		}
+		params = append(params, paramSpec{name: name, typ: typ})
+	}
+	return params
+}
+
+func splitParam(value string) (string, string) {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return "", ""
+	}
+	if strings.Contains(value, ":") {
+		parts := strings.SplitN(value, ":", 2)
+		name := strings.TrimSpace(parts[0])
+		typ := strings.TrimSpace(parts[1])
+		return name, typ
+	}
+	fields := strings.Fields(value)
+	if len(fields) == 0 {
+		return "", ""
+	}
+	name := fields[0]
+	typ := ""
+	if len(fields) > 1 {
+		typ = strings.Join(fields[1:], " ")
+	}
+	return name, typ
+}
+
+func formatParamChange(prefix string, param paramSpec) string {
+	if param.typ == "" {
+		return prefix + param.name
+	}
+	return prefix + param.name + " " + param.typ
+}
+
+func parseMapEntries(text string) (map[string]mapEntries, error) {
+	out := make(map[string]mapEntries)
+	scanner := bufio.NewScanner(strings.NewReader(text))
+	current := ""
+	for scanner.Scan() {
+		line := scanner.Text()
+		if line == "" {
+			continue
+		}
+		if strings.HasPrefix(line, "-") {
+			header := strings.TrimPrefix(line, "-")
+			path, lineCount, ok := parseMapHeader(header)
+			current = path
+			entry := out[current]
+			if ok {
+				entry.lineCount = lineCount
+				entry.hasLines = true
+			}
+			out[current] = entry
+			continue
+		}
+		if current == "" {
+			continue
+		}
+		entry := out[current]
+		if strings.HasPrefix(line, "lines=") {
+			value := strings.TrimPrefix(line, "lines=")
+			if count, err := strconv.Atoi(value); err == nil && count >= 0 {
+				entry.lineCount = count
+				entry.hasLines = true
+			}
+			out[current] = entry
+			continue
+		}
+		entry.entries = append(entry.entries, parseMapEntry(line))
+		out[current] = entry
+	}
+	if err := scanner.Err(); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func parseMapEntry(line string) mapEntry {
+	entry := mapEntry{raw: line}
+	fields := strings.Fields(line)
+	if len(fields) < 2 || !isRangeToken(fields[0]) {
+		return entry
+	}
+	entry.rangeToken = fields[0]
+	rest := strings.TrimSpace(line[len(fields[0]):])
+	if rest == "" {
+		return entry
+	}
+	if strings.HasPrefix(rest, "func") {
+		entry.kind = "func"
+		rest = strings.TrimSpace(rest[len("func"):])
+		receiver, afterReceiver := splitReceiver(rest)
+		if receiver != "" {
+			entry.receiver = receiverType(receiver)
+			rest = strings.TrimSpace(afterReceiver)
+		}
+		name, signature := splitNameAndSignature(rest)
+		entry.name = name
+		entry.signature = signature
+		return entry
+	}
+	kind, name, signature := splitKindNameSignature(rest)
+	entry.kind = kind
+	entry.name = name
+	entry.signature = signature
+	return entry
+}
+
+func splitReceiver(value string) (string, string) {
+	value = strings.TrimSpace(value)
+	if !strings.HasPrefix(value, "(") {
+		return "", value
+	}
+	closeIdx := strings.Index(value, ")")
+	if closeIdx == -1 {
+		return "", value
+	}
+	receiver := strings.TrimSpace(value[1:closeIdx])
+	rest := strings.TrimSpace(value[closeIdx+1:])
+	return receiver, rest
+}
+
+func splitNameAndSignature(value string) (string, string) {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return "", ""
+	}
+	nameEnd := strings.IndexFunc(value, func(r rune) bool {
+		return r == '(' || r == ' ' || r == '\t'
+	})
+	if nameEnd == -1 {
+		return value, ""
+	}
+	name := strings.TrimSpace(value[:nameEnd])
+	signature := strings.TrimSpace(value[nameEnd:])
+	return name, signature
+}
+
+func splitKindNameSignature(value string) (string, string, string) {
+	fields := strings.Fields(value)
+	if len(fields) == 0 {
+		return "", "", ""
+	}
+	kind := fields[0]
+	if len(fields) == 1 {
+		return kind, "", ""
+	}
+	name := fields[1]
+	restIdx := strings.Index(value, name)
+	if restIdx == -1 {
+		return kind, name, ""
+	}
+	signature := strings.TrimSpace(value[restIdx+len(name):])
+	return kind, name, signature
+}
+
 func parseMapText(text string) (map[string][]string, error) {
 	out := make(map[string][]string)
 	scanner := bufio.NewScanner(strings.NewReader(text))
@@ -400,6 +880,35 @@ func parseMapText(text string) (map[string][]string, error) {
 		return nil, err
 	}
 	return out, nil
+}
+
+func buildCompactMapText(text string) string {
+	parsed, err := parseMapEntries(text)
+	if err != nil {
+		return text
+	}
+	paths := make([]string, 0, len(parsed))
+	for path := range parsed {
+		paths = append(paths, path)
+	}
+	sort.Strings(paths)
+	var builder strings.Builder
+	for _, path := range paths {
+		if _, err := fmt.Fprintf(&builder, "-%s\n", path); err != nil {
+			return text
+		}
+		entry := parsed[path]
+		if entry.hasLines {
+			builder.WriteString(fmt.Sprintf("lines=%d\n", entry.lineCount))
+		}
+		for _, line := range entry.entries {
+			builder.WriteString(line.rangeToken)
+			builder.WriteString(" ")
+			builder.WriteString(entryDisplay(line))
+			builder.WriteString("\n")
+		}
+	}
+	return builder.String()
 }
 
 func parseMapHeader(header string) (string, int, bool) {
