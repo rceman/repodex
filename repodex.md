@@ -2,10 +2,13 @@
 Repodex is the primary navigation tool for agents in this repo. Prefer it over ad-hoc grep and full file reads.
 
 ## Mandatory workflow
-1. Baseline (once per session): `repodex map snapshot`
+1. Define scope (mandatory)
+   * Decide the smallest path you will work in for this task (scope path).
+   * Only use full-repo scope if the project is very small (<15 files) or you truly need global context.
+2. Baseline (once per session, scoped): `repodex map snapshot <scope_path>`
    * Run only at session start, or after /compact, or if baseline is missing.
-   * Do not run `repodex map snapshot` again just because you started a new subtask in the same session.
-2. Search: `repodex search <query...> [<path>] [--exact] [--case] [ext:<spec>]`
+   * Use the scoped path from step 1. Full map is last resort.
+3. Search: `repodex search <query...> [<path>] [--exact] [--case] [ext:<spec>]`
    * File headers now include line counts as `-<path>:<lines>`; you may use `<lines>` as the max line number when forming range reads to avoid out-of-bounds requests (do not infer it from map ranges).
 3. Symbol follow-up (after `repodex q`): `repodex symbol <path> <line>`
    * Use the hit line number to fetch the full enclosing symbol with minimal output.
@@ -13,7 +16,7 @@ Repodex is the primary navigation tool for agents in this repo. Prefer it over a
 4. Read: `repodex <line_or_range> <path>`
    * The first output line is canonical and contains: `>etag=<...> lines<total>`.
    * Treat `lines<total>` as the maximum valid line number for follow-up reads; do not request ranges beyond that total.
-5. Map output: `repodex map`, `repodex map snapshot`, and `repodex map snapshot sync` now print file headers as `-<path>:<lines>`; treat `<lines>` as the authoritative max line for that file when forming ranges.
+5. Map output: `repodex map`, `repodex map snapshot`, and `repodex map snapshot sync` now print file headers as `-<path>:<lines>`; treat `<lines>` as the authoritative max line for that file when forming ranges. Prefer scoped paths; full map only if <15 files or truly needed.
 6. Read reuse gate prep:
    * If you plan to reuse the fragment later, store:
      * `path` (the command argument),
@@ -27,7 +30,7 @@ Repodex is the primary navigation tool for agents in this repo. Prefer it over a
    * Any remembered fragments from an edited file are not trustworthy until they pass the reuse gate or are reread.
    * After edits, the agent may run `repodex etag <path> <new_range>` to record fresh `>etag=` values for the new ranges it plans to reuse later.
    * Optional checkpoint: after editing a file, the agent may record `repodex hash <path>` as a file-level checkpoint. If it later needs to rely on multiple remembered fragments from the same file, it may compare the current file hash to the checkpoint to decide whether multiple fragment-level `repodex etag` checks are still necessary. This checkpoint does not replace the reuse gate for any specific fragment unless that fragment was reread.
-9. Map: `repodex map snapshot sync` after a batch of edits, right before the next range-based read, or at the start of the next task if edits happened and no snapshot sync was run.
+9. Map: `repodex map snapshot sync <scope_path>` after a batch of edits, right before the next range-based read, or at the start of the next task if edits happened and no snapshot sync was run.
 10. Reminder: if you edited files and did not run `repodex map snapshot sync`, start the next task with it before the first range read.
 Optional (recommended) rule for fewer reads:
 * If you read adjacent ranges (for example `100-200` then `201-300`), treat them as one combined range (`100-300`) and store a single `(range, etag)` tuple for the combined range.
@@ -35,7 +38,7 @@ Optional (recommended) rule for fewer reads:
 Hard constraints:
 * Avoid full file reads unless strictly necessary.
 * If you already read and edited a file, do not re-read the full file. Use minimal ranges only when needed to confirm current content.
-* Always use `repodex q` for code search. Use `in:<path>` and `|` to replace `rg` scope/OR (example: `repodex q "FilesLimit|--limit" in:internal`). Only use other tools (for example `rg`) if `repodex q` cannot answer the query.
+* Always use `repodex search`/`repodex q` for code search. Use `|` for OR and pass `<path>` positionally (example: `repodex search "FilesLimit|--limit" internal`). Only use other tools (for example `rg`) if `repodex search` cannot answer the query.
 * When reading with `repodex <range> <path>`, do not exceed known map bounds. If you need adjacent content, request a separate range.
 * Before any `repodex <range> <path>`, you must know exact bounds from map snapshot or `repodex <path> info`. No guessing ranges.
 * For function or type bodies, use the existing map snapshot entry (or run `repodex map snapshot sync` if stale) and read within that range. Do not read large ad-hoc slices.
@@ -51,12 +54,12 @@ Important:
 * `repodex map snapshot` is a baseline reset. Use it only when baseline is missing, or at session start, or after `/compact`.
 * Do not run `repodex map snapshot` before every subtask in the same session. Keep the existing baseline.
 * If you just want fresh ranges, do not re-baseline. Use `repodex map snapshot sync` after edits and only when you need fresh ranges; it advances the existing baseline and preserves continuity.
-* Map format can be controlled with `format:compact` or `format:original` on any `repodex map` command; `.repodex.json` supports `structure_format` to set the default (now `compact` by default to reduce tokens).
+* Optional `<path>` limits scope. Prefer scoped paths; full map only if <15 files or truly needed.
 
 When to run:
-* Start of session (or after `/compact`, or if baseline is missing): `repodex map snapshot`
-* After a batch of edits, right before range-based reads: `repodex map snapshot sync`
-* Start of the next task if edits happened in the previous task and no snapshot sync was run: `repodex map snapshot sync`
+* Start of session (or after `/compact`, or if baseline is missing): `repodex map snapshot <scope_path>`
+* After a batch of edits, right before range-based reads: `repodex map snapshot sync <scope_path>`
+* Start of the next task if edits happened in the previous task and no snapshot sync was run: `repodex map snapshot sync <scope_path>`
 
 Notes:
 * If baseline is missing, `snapshot sync` creates it and prints nothing (no diff).

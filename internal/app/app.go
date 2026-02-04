@@ -245,19 +245,19 @@ func Run(args []string) int {
 		}
 		switch cmd.MapMode {
 		case "":
-			if err := runMap(repoRoot, format); err != nil {
+			if err := runMap(repoRoot, format, cmd.MapPath); err != nil {
 				_, _ = fmt.Fprintln(os.Stderr, err)
 				return 1
 			}
 			return 0
 		case "snapshot":
-			if err := runMapSnapshot(repoRoot, format); err != nil {
+			if err := runMapSnapshot(repoRoot, format, cmd.MapPath); err != nil {
 				_, _ = fmt.Fprintln(os.Stderr, err)
 				return 1
 			}
 			return 0
 		case "snapshot_sync":
-			if err := runMapSnapshotSync(repoRoot, format); err != nil {
+			if err := runMapSnapshotSync(repoRoot, format, cmd.MapPath); err != nil {
 				_, _ = fmt.Fprintln(os.Stderr, err)
 				return 1
 			}

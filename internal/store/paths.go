@@ -1,6 +1,10 @@
 package store
 
-import "path/filepath"
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"path/filepath"
+)
 
 const dirName = ".repodex"
 
@@ -27,6 +31,11 @@ func FilesPath(root string) string {
 
 func MapSnapshotPath(root string) string {
 	return filepath.Join(Dir(root), "map.snapshot")
+}
+
+func MapSnapshotPathFor(root string, scope string) string {
+	sum := sha256.Sum256([]byte(scope))
+	return filepath.Join(Dir(root), "map_snapshot_"+hex.EncodeToString(sum[:])[:16]+".snapshot")
 }
 
 func ChunksPath(root string) string {

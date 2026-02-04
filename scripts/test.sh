@@ -19,7 +19,12 @@ fi
 changed_go=""
 if [[ "${TEST_FULL}" != "1" ]]; then
   changed_go="$(
-    git diff --name-only "${TEST_BASE_REF}...HEAD" -- '*.go' 2>/dev/null || true
+    {
+      git diff --name-only "${TEST_BASE_REF}...HEAD" -- '*.go' 2>/dev/null || true
+      git diff --name-only -- '*.go' 2>/dev/null || true
+      git diff --name-only --cached -- '*.go' 2>/dev/null || true
+      git ls-files --others --exclude-standard -- '*.go' 2>/dev/null || true
+    } | sed '/^$/d' | sort -u
   )"
 fi
 

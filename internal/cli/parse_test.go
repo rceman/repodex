@@ -126,6 +126,12 @@ func TestParseQWithPath(t *testing.T) {
 	}
 }
 
+func TestParseQRejectsInPath(t *testing.T) {
+	if _, err := Parse([]string{"q", "Parse", "in:internal/cli"}); err == nil {
+		t.Fatalf("expected error")
+	}
+}
+
 func TestParseSearchCommand(t *testing.T) {
 	cmd, err := Parse([]string{"search", "Parse", "internal/cli", "--case"})
 	if err != nil {
@@ -165,8 +171,18 @@ func TestParseQWithExtFilterTail(t *testing.T) {
 }
 
 func TestParseQWithExtFilterMiddle(t *testing.T) {
-	if _, err := Parse([]string{"q", "ext:md", "usage"}); err == nil {
-		t.Fatalf("expected error")
+	cmd, err := Parse([]string{"q", "ext:md", "usage"})
+	if err != nil {
+		t.Fatalf("parse failed: %v", err)
+	}
+	if cmd.Q != "ext:md" {
+		t.Fatalf("unexpected query %q", cmd.Q)
+	}
+	if cmd.QPath != "usage" {
+		t.Fatalf("unexpected path %q", cmd.QPath)
+	}
+	if cmd.ExtFilterProvided {
+		t.Fatalf("unexpected ext filter: %q", cmd.ExtFilter)
 	}
 }
 

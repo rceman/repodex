@@ -27,14 +27,14 @@ import (
 	"github.com/memkit/repodex/internal/treesitter"
 )
 
-func runMap(root string, format string) error {
+func runMap(root string, format string, mapPath string) error {
 	cfg, err := loadRuntimeConfig(root)
 	if err != nil {
 		return err
 	}
 	treesitter.SetCacheDir(root)
 	configureSvelteFromConfig(cfg)
-	content, tokens, err := buildMapWithTokens(root, format, cfg.CompressSingleLineRanges, cfg.MapSingleLineNoRange)
+	content, tokens, err := buildMapWithTokens(root, format, cfg.CompressSingleLineRanges, cfg.MapSingleLineNoRange, mapPath)
 	if err != nil {
 		return err
 	}
@@ -45,21 +45,22 @@ func runMap(root string, format string) error {
 	return err
 }
 
-func runMapSnapshot(root string, format string) error {
+func runMapSnapshot(root string, format string, mapPath string) error {
 	cfg, err := loadRuntimeConfig(root)
 	if err != nil {
 		return err
 	}
 	treesitter.SetCacheDir(root)
 	configureSvelteFromConfig(cfg)
-	content, tokens, err := buildMapWithTokens(root, format, cfg.CompressSingleLineRanges, cfg.MapSingleLineNoRange)
+	content, tokens, err := buildMapWithTokens(root, format, cfg.CompressSingleLineRanges, cfg.MapSingleLineNoRange, mapPath)
 	if err != nil {
 		return err
 	}
 	if err := os.MkdirAll(store.Dir(root), 0o755); err != nil {
 		return err
 	}
-	if err := os.WriteFile(store.MapSnapshotPath(root), []byte(content), 0o644); err != nil {
+	snapshotPath := mapSnapshotPath(root, mapPath)
+	if err := os.WriteFile(snapshotPath, []byte(content), 0o644); err != nil {
 		return err
 	}
 	if err := writeMapHeader(os.Stdout, content, tokens); err != nil {
@@ -69,18 +70,18 @@ func runMapSnapshot(root string, format string) error {
 	return err
 }
 
-func runMapSnapshotSync(root string, format string) error {
+func runMapSnapshotSync(root string, format string, mapPath string) error {
 	cfg, err := loadRuntimeConfig(root)
 	if err != nil {
 		return err
 	}
 	treesitter.SetCacheDir(root)
 	configureSvelteFromConfig(cfg)
-	content, err := buildMap(root, format, cfg.CompressSingleLineRanges, cfg.MapSingleLineNoRange)
+	content, err := buildMap(root, format, cfg.CompressSingleLineRanges, cfg.MapSingleLineNoRange, mapPath)
 	if err != nil {
 		return err
 	}
-	snapshotPath := store.MapSnapshotPath(root)
+	snapshotPath := mapSnapshotPath(root, mapPath)
 	snapshot, err := os.ReadFile(snapshotPath)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -111,16 +112,16 @@ func runMapSnapshotSync(root string, format string) error {
 	return os.WriteFile(snapshotPath, []byte(content), 0o644)
 }
 
-func buildMap(root string, format string, compressRanges bool, noRangeSeparator bool) (string, error) {
-	result, err := buildMapInternal(root, format, compressRanges, noRangeSeparator)
+func buildMap(root string, format string, compressRanges bool, noRangeSeparator bool, mapPath string) (string, error) {
+	result, err := buildMapInternal(root, format, compressRanges, noRangeSeparator, mapPath)
 	if err != nil {
 		return "", err
 	}
 	return result.content, nil
 }
 
-func buildMapWithTokens(root string, format string, compressRanges bool, noRangeSeparator bool) (string, int64, error) {
-	result, err := buildMapInternal(root, format, compressRanges, noRangeSeparator)
+func buildMapWithTokens(root string, format string, compressRanges bool, noRangeSeparator bool, mapPath string) (string, int64, error) {
+	result, err := buildMapInternal(root, format, compressRanges, noRangeSeparator, mapPath)
 	if err != nil {
 		return "", 0, err
 	}
@@ -135,7 +136,7 @@ type mapBuildResult struct {
 	content string
 }
 
-func buildMapInternal(root string, format string, compressRanges bool, noRangeSeparator bool) (mapBuildResult, error) {
+func buildMapInternal(root string, format string, compressRanges bool, noRangeSeparator bool, mapPath string) (mapBuildResult, error) {
 	if _, err := store.LoadMeta(store.MetaPath(root)); err != nil {
 		return mapBuildResult{}, err
 	}
@@ -172,8 +173,13 @@ func buildMapInternal(root string, format string, compressRanges bool, noRangeSe
 	}
 	sort.Strings(paths)
 
+	scopePrefix := normalizeMapPath(mapPath)
+
 	var builder strings.Builder
 	for _, path := range paths {
+		if scopePrefix != "" && !matchesMapScope(path, scopePrefix) {
+			continue
+		}
 		if hasMatcher && matcher.ShouldIgnore(path, false) {
 			continue
 		}
@@ -220,6 +226,34 @@ func buildMapInternal(root string, format string, compressRanges bool, noRangeSe
 	return mapBuildResult{
 		content: builder.String(),
 	}, nil
+}
+
+func normalizeMapPath(value string) string {
+	if value == "" {
+		return ""
+	}
+	normalized := filepath.ToSlash(strings.TrimSpace(value))
+	normalized = strings.TrimPrefix(normalized, "./")
+	normalized = strings.TrimSuffix(normalized, "/")
+	return normalized
+}
+
+func matchesMapScope(path string, scope string) bool {
+	if path == scope {
+		return true
+	}
+	return strings.HasPrefix(path, scope+"/")
+}
+
+func mapSnapshotPath(root string, mapPath string) string {
+	if mapPath == "" {
+		return store.MapSnapshotPath(root)
+	}
+	normalized := normalizeMapPath(mapPath)
+	if normalized == "" {
+		return store.MapSnapshotPath(root)
+	}
+	return store.MapSnapshotPathFor(root, normalized)
 }
 
 func resolveMapTokens(root string, key string, mapHash string, content string) (int64, error) {

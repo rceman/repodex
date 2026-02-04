@@ -32,6 +32,7 @@ type Command struct {
 	FilesFull         bool
 	Timing            bool
 	MapMode           string
+	MapPath           string
 	StructureFormat   string
 }
 
@@ -101,12 +102,12 @@ func Parse(args []string) (Command, error) {
 			switch {
 			case lower == "snapshot":
 				if parsed.MapMode != "" {
-					return Command{}, fmt.Errorf("usage: repodex map [snapshot [sync]] [format:original|format:compact]")
+					return Command{}, fmt.Errorf("usage: repodex map [snapshot [sync]] [format:original|format:compact] [<path>]")
 				}
 				parsed.MapMode = "snapshot"
 			case lower == "sync":
 				if parsed.MapMode != "snapshot" {
-					return Command{}, fmt.Errorf("usage: repodex map [snapshot [sync]] [format:original|format:compact]")
+					return Command{}, fmt.Errorf("usage: repodex map [snapshot [sync]] [format:original|format:compact] [<path>]")
 				}
 				parsed.MapMode = "snapshot_sync"
 			case strings.HasPrefix(lower, "format:"):
@@ -121,7 +122,10 @@ func Parse(args []string) (Command, error) {
 					return Command{}, fmt.Errorf("invalid format:%s", format)
 				}
 			default:
-				return Command{}, fmt.Errorf("usage: repodex map [snapshot [sync]] [format:original|format:compact]")
+				if parsed.MapPath != "" {
+					return Command{}, fmt.Errorf("usage: repodex map [snapshot [sync]] [format:original|format:compact] [<path>]")
+				}
+				parsed.MapPath = token
 			}
 		}
 		return parsed, nil
@@ -267,6 +271,9 @@ func parseSearchArgs(args []string, grepOnly bool) (Command, error) {
 		case lower == "sections":
 			c.QSections = true
 		default:
+			if strings.HasPrefix(lower, "in:") {
+				return Command{}, fmt.Errorf("unexpected argument %s", token)
+			}
 			if c.QPath != "" {
 				return Command{}, fmt.Errorf("unexpected argument %s", token)
 			}

@@ -18,7 +18,7 @@ func TestRunMap(t *testing.T) {
 	writeMapIndex(t, root)
 
 	out, err := captureStdout(t, func() error {
-		return runMap(root, "original")
+		return runMap(root, "original", "")
 	})
 	if err != nil {
 		t.Fatalf("run map: %v", err)
@@ -37,7 +37,7 @@ func TestRunMapCompact(t *testing.T) {
 	writeMapIndex(t, root)
 
 	out, err := captureStdout(t, func() error {
-		return runMap(root, "compact")
+		return runMap(root, "compact", "")
 	})
 	if err != nil {
 		t.Fatalf("run map: %v", err)
@@ -56,7 +56,7 @@ func TestRunMapSnapshotCreatesFile(t *testing.T) {
 	writeMapIndex(t, root)
 
 	out, err := captureStdout(t, func() error {
-		return runMapSnapshot(root, "original")
+		return runMapSnapshot(root, "original", "")
 	})
 	if err != nil {
 		t.Fatalf("run map snapshot: %v", err)
@@ -91,7 +91,7 @@ func TestRunMapSnapshotHonorsIgnore(t *testing.T) {
 	writeIndexEntries(t, root, files)
 
 	out, err := captureStdout(t, func() error {
-		return runMapSnapshot(root, "compact")
+		return runMapSnapshot(root, "compact", "")
 	})
 	if err != nil {
 		t.Fatalf("run map snapshot: %v", err)
@@ -109,7 +109,7 @@ func TestRunMapSnapshotSyncDiffAndAdvance(t *testing.T) {
 	writeSnapshotRepo(t, root, snapshotInitialLines())
 
 	out, err := captureStdout(t, func() error {
-		return runMapSnapshot(root, "original")
+		return runMapSnapshot(root, "original", "")
 	})
 	if err != nil {
 		t.Fatalf("run map snapshot: %v", err)
@@ -121,7 +121,7 @@ func TestRunMapSnapshotSyncDiffAndAdvance(t *testing.T) {
 
 	writeSnapshotRepo(t, root, snapshotUpdatedLines())
 	diffOut, err := captureStdout(t, func() error {
-		return runMapSnapshotSync(root, "original")
+		return runMapSnapshotSync(root, "original", "")
 	})
 	if err != nil {
 		t.Fatalf("run map snapshot sync: %v", err)
@@ -138,7 +138,7 @@ func TestRunMapSnapshotSyncDiffAndAdvance(t *testing.T) {
 	}
 
 	secondDiff, err := captureStdout(t, func() error {
-		return runMapSnapshotSync(root, "original")
+		return runMapSnapshotSync(root, "original", "")
 	})
 	if err != nil {
 		t.Fatalf("run map snapshot sync: %v", err)
@@ -153,7 +153,7 @@ func TestRunMapSnapshotSyncMissingSnapshot(t *testing.T) {
 	writeSnapshotRepo(t, root, snapshotInitialLines())
 
 	out, err := captureStdout(t, func() error {
-		return runMapSnapshotSync(root, "original")
+		return runMapSnapshotSync(root, "original", "")
 	})
 	if err != nil {
 		t.Fatalf("run map snapshot sync: %v", err)
@@ -195,13 +195,54 @@ func TestRunMapSnapshotSyncBrokenSyncGuard(t *testing.T) {
 	}
 
 	out, err := captureStdout(t, func() error {
-		return runMapSnapshotSync(root, "original")
+		return runMapSnapshotSync(root, "original", "")
 	})
 	if err != nil {
 		t.Fatalf("run map snapshot sync: %v", err)
 	}
 	if out != "run `repodex map` ; broken sync\n" {
 		t.Fatalf("unexpected output:\n%s", out)
+	}
+}
+
+func TestRunMapSnapshotScopedPathSync(t *testing.T) {
+	root := t.TempDir()
+	writeMapFile(t, root, "app/ui/button.ts", "export function Button() { return null; }\n")
+	writeMapFile(t, root, "app/other/skip.ts", "export const Skip = () => null;\n")
+	if err := config.SaveUserConfig(store.ConfigPath(root), config.UserConfig{Profiles: []string{"ts_js"}}); err != nil {
+		t.Fatalf("write config: %v", err)
+	}
+	files := []index.FileEntry{
+		{FileID: 1, Path: "app/ui/button.ts"},
+		{FileID: 2, Path: "app/other/skip.ts"},
+	}
+	writeIndexEntries(t, root, files)
+
+	out, err := captureStdout(t, func() error {
+		return runMapSnapshot(root, "compact", "app/ui")
+	})
+	if err != nil {
+		t.Fatalf("run map snapshot: %v", err)
+	}
+	if strings.Contains(out, "app/other/skip.ts") {
+		t.Fatalf("unexpected non-scoped file in snapshot output:\n%s", out)
+	}
+	if !strings.Contains(out, "app/ui/button.ts") {
+		t.Fatalf("expected scoped file in snapshot output:\n%s", out)
+	}
+
+	writeMapFile(t, root, "app/ui/button.ts", "export function Button() { return 1; }\nexport function Extra() { return 2; }\n")
+	diffOut, err := captureStdout(t, func() error {
+		return runMapSnapshotSync(root, "compact", "app/ui")
+	})
+	if err != nil {
+		t.Fatalf("run map snapshot sync: %v", err)
+	}
+	if diffOut == "" {
+		t.Fatalf("expected diff output for scoped snapshot sync")
+	}
+	if strings.Contains(diffOut, "app/other/skip.ts") {
+		t.Fatalf("unexpected non-scoped file in diff output:\n%s", diffOut)
 	}
 }
 

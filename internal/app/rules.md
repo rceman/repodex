@@ -2,10 +2,16 @@
 
 # Mandatory workflow (in order)
 
-1) Baseline once per session
-`repodex map snapshot`
+1) Define scope (mandatory)
+Decide the smallest path you will work in for task (scope path).
+Only use full-repo scope if the project is very small (<15 files) or you truly need global context.
+
+2) Baseline once per session (scoped)
+`repodex map snapshot <scope_path>`
 Run only at session start, after `/compact`, or if baseline missing.
-2) Search before reading unknown code
+Use the scoped path from step 1. Full map / full-repo scope (e.g. `repodex map snapshot`) is last resort.
+
+3) Search before reading unknown code
 `repodex search "<query>" [<path>] [--exact] [--case] [ext:<spec>] [page:<k>]`
 3) After a search hit, prefer symbol slice
 `repodex symbol <path> <line>`
@@ -16,7 +22,7 @@ Prefer ranges from `repodex map` or snapshot output.
 5) Treat line counts as hard bounds
 Headers: `-<path>:<lines>` means max valid line is `<lines>`.
 6) After edits
-If you will read more ranges next: `repodex map snapshot sync`
+If you will read more ranges next: `repodex map snapshot sync <scope_path>`
 
 # Hard constraints
 
@@ -27,14 +33,14 @@ After editing a file, previously read fragments from that file are stale until r
 
 # Commands (quick reference)
 
-`repodex map snapshot`
-Create baseline map (once per session).
+`repodex map snapshot [<path>]`
+Create baseline map (once per session). Prefer scoped paths. Full map only if <15 files or truly needed.
 
-`repodex map [format:compact|format:original]`
-Print structure map. Use shown <start>-<end> as read ranges.
+`repodex map [<path>]`
+Print structure map. Prefer scoped paths. Use shown <start>-<end> as read ranges.
 
-`repodex map snapshot sync`
-Advance baseline after edits (before further range reads).
+`repodex map snapshot sync [<path>]`
+Advance baseline after edits (before further range reads). Prefer scoped paths.
 
 `repodex search "<q>" [<path>] [opts...]`
 mode: idx+grep

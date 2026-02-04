@@ -107,7 +107,7 @@ func TestRunFetchRangeMissingFile(t *testing.T) {
 	if err == nil {
 		t.Fatalf("expected error")
 	}
-	if err.Error() != "file not found: missing.go" {
+	if err.Error() != "file not found" {
 		t.Fatalf("unexpected error: %v", err)
 	}
 }

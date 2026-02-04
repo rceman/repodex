@@ -58,7 +58,7 @@ func TestRenderQPageFixture(t *testing.T) {
 		{
 			page: 1,
 			want: "" +
-				">hits=30 next=p:2\n" +
+				">hits=30 next=page:2\n" +
 				">idx 1-6/20\n" +
 				"-internal/app/git.go:0\n" +
 				"44 [R1] const gitFailMsg = \"git failed\"\n" +
@@ -87,7 +87,7 @@ func TestRenderQPageFixture(t *testing.T) {
 		{
 			page: 2,
 			want: "" +
-				">hits=30 next=p:3\n" +
+				">hits=30 next=page:3\n" +
 				">idx 7-14/20\n" +
 				"-internal/app/git.go:0\n" +
 				"61 [R1] if gitCmdFailed { return errors.New(\"failed git cmd\") }\n" +
@@ -131,7 +131,7 @@ func TestRenderQPageFixture(t *testing.T) {
 	}
 
 	for _, tc := range cases {
-		out, err := renderQPage("git failed", tc.page, idxEntries, grepEntries, idxExts, true, lineCounter, " ")
+		out, err := renderQPage("git failed", tc.page, idxEntries, grepEntries, idxExts, true, lineCounter, false, false, " ")
 		if err != nil {
 			t.Fatalf("render page %d: %v", tc.page, err)
 		}
@@ -183,7 +183,7 @@ func TestRenderQPageFixtureMaxPerFile(t *testing.T) {
 		"72 [R1] maxPerFile := opts.MaxPerFile\n" +
 		"99 [R1] MaxPerFile:  maxPerFile,\n"
 
-	out, err := renderQPage("MaxPerFile", 1, idxEntries, grepEntries, idxExts, true, lineCounter, " ")
+	out, err := renderQPage("MaxPerFile", 1, idxEntries, grepEntries, idxExts, true, lineCounter, false, false, " ")
 	if err != nil {
 		t.Fatalf("render page: %v", err)
 	}
@@ -212,10 +212,10 @@ func TestFilterEntriesByPath(t *testing.T) {
 }
 
 func TestGrepPhraseMatchOr(t *testing.T) {
-	if !grepPhraseMatch("FilesLimit|--limit|FilesExtProvided", "FilesExtProvided  bool") {
+	if !grepPhraseMatch("FilesLimit|--limit|FilesExtProvided", "FilesExtProvided  bool", false, false) {
 		t.Fatalf("expected OR phrase match")
 	}
-	if grepPhraseMatch("FilesLimit|--limit", "FilesExtProvided") {
+	if grepPhraseMatch("FilesLimit|--limit", "FilesExtProvided", false, false) {
 		t.Fatalf("unexpected OR phrase match")
 	}
 }

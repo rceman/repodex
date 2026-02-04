@@ -10,21 +10,24 @@ import (
 
 	tiktoken "github.com/pkoukk/tiktoken-go"
 
+	"github.com/memkit/repodex/internal/config"
 	"github.com/memkit/repodex/internal/hash"
 	"github.com/memkit/repodex/internal/index"
+	"github.com/memkit/repodex/internal/store"
 )
 
 func TestRunTokensAll(t *testing.T) {
 	root := t.TempDir()
 	aContent := "alpha beta\n"
 	bContent := "gamma delta epsilon\n"
-	writeTokensFile(t, root, "a.txt", aContent)
-	writeTokensFile(t, root, "dir/b.txt", bContent)
+	writeTokensFile(t, root, "a.ts", aContent)
+	writeTokensFile(t, root, "dir/b.ts", bContent)
 	writeTokensFile(t, root, "dir/c.png", "binary")
+	writeTokensConfig(t, root)
 
 	files := []index.FileEntry{
-		{FileID: 1, Path: "a.txt", Size: int64(len(aContent))},
-		{FileID: 2, Path: "dir/b.txt", Size: int64(len(bContent))},
+		{FileID: 1, Path: "a.ts", Size: int64(len(aContent))},
+		{FileID: 2, Path: "dir/b.ts", Size: int64(len(bContent))},
 		{FileID: 3, Path: "dir/c.png", Size: 6},
 	}
 	writeTokenIndex(t, root, files)
@@ -35,7 +38,7 @@ func TestRunTokensAll(t *testing.T) {
 	if err != nil {
 		t.Fatalf("run tokens: %v", err)
 	}
-	want := fmt.Sprintf("~%d dir/b.txt\n~%d a.txt\n", approxTokens(bContent), approxTokens(aContent))
+	want := fmt.Sprintf("~%d dir/b.ts\n~%d a.ts\n", approxTokens(bContent), approxTokens(aContent))
 	if out != want {
 		t.Fatalf("unexpected output: %q", out)
 	}
@@ -45,13 +48,14 @@ func TestRunTokensPath(t *testing.T) {
 	root := t.TempDir()
 	aContent := "alpha beta\n"
 	bContent := "gamma delta epsilon\n"
-	writeTokensFile(t, root, "a.txt", aContent)
-	writeTokensFile(t, root, "dir/b.txt", bContent)
+	writeTokensFile(t, root, "a.ts", aContent)
+	writeTokensFile(t, root, "dir/b.ts", bContent)
 	writeTokensFile(t, root, "dir/c.png", "binary")
+	writeTokensConfig(t, root)
 
 	files := []index.FileEntry{
-		{FileID: 1, Path: "a.txt", Size: int64(len(aContent))},
-		{FileID: 2, Path: "dir/b.txt", Size: int64(len(bContent))},
+		{FileID: 1, Path: "a.ts", Size: int64(len(aContent))},
+		{FileID: 2, Path: "dir/b.ts", Size: int64(len(bContent))},
 		{FileID: 3, Path: "dir/c.png", Size: 6},
 	}
 	writeTokenIndex(t, root, files)
@@ -62,7 +66,7 @@ func TestRunTokensPath(t *testing.T) {
 	if err != nil {
 		t.Fatalf("run tokens: %v", err)
 	}
-	want := fmt.Sprintf("~%d dir/b.txt\n", approxTokens(bContent))
+	want := fmt.Sprintf("~%d dir/b.ts\n", approxTokens(bContent))
 	if out != want {
 		t.Fatalf("unexpected output: %q", out)
 	}
@@ -71,14 +75,15 @@ func TestRunTokensPath(t *testing.T) {
 func TestRunTokensFile(t *testing.T) {
 	root := t.TempDir()
 	content := "alpha beta\n"
-	writeTokensFile(t, root, "a.txt", content)
+	writeTokensFile(t, root, "a.ts", content)
+	writeTokensConfig(t, root)
 	files := []index.FileEntry{
-		{FileID: 1, Path: "a.txt", Size: int64(len(content))},
+		{FileID: 1, Path: "a.ts", Size: int64(len(content))},
 	}
 	writeTokenIndex(t, root, files)
 
 	out, err := captureTokensStdout(t, func() error {
-		return runTokens(root, "a.txt", false)
+		return runTokens(root, "a.ts", false)
 	})
 	if err != nil {
 		t.Fatalf("run tokens: %v", err)
@@ -93,6 +98,7 @@ func TestRunTokensFileOutOfScope(t *testing.T) {
 	root := t.TempDir()
 	content := "alpha beta\n"
 	writeTokensFile(t, root, "note.md", content)
+	writeTokensConfig(t, root)
 	writeTokenIndex(t, root, nil)
 
 	out, err := captureTokensStdout(t, func() error {
@@ -111,12 +117,17 @@ func TestRunTokensCacheInvalidatesOnIndexChange(t *testing.T) {
 	root := t.TempDir()
 	contentA := strings.Repeat("alpha beta gamma delta ", 20)
 	contentB := strings.Repeat("alpha beta gamma delta epsilon ", 20)
-	writeTokensFile(t, root, "a.txt", contentA)
-	entryA := tokenEntryForFile(t, root, "a.txt", 1)
+	writeTokensFile(t, root, "a.ts", contentA)
+	writeTokensConfig(t, root)
+	runGit(t, root, "config", "user.email", "test@example.com")
+	runGit(t, root, "config", "user.name", "Test User")
+	runGit(t, root, "add", ".")
+	runGit(t, root, "commit", "-m", "initial")
+	entryA := tokenEntryForFile(t, root, "a.ts", 1)
 	writeTokenIndex(t, root, []index.FileEntry{entryA})
 
 	outA, err := captureTokensStdout(t, func() error {
-		return runTokens(root, "a.txt", false)
+		return runTokens(root, "a.ts", false)
 	})
 	if err != nil {
 		t.Fatalf("run tokens: %v", err)
@@ -129,12 +140,12 @@ func TestRunTokensCacheInvalidatesOnIndexChange(t *testing.T) {
 		t.Fatalf("expected cache file: %v", err)
 	}
 
-	writeTokensFile(t, root, "a.txt", contentB)
-	entryB := tokenEntryForFile(t, root, "a.txt", 1)
+	writeTokensFile(t, root, "a.ts", contentB)
+	entryB := tokenEntryForFile(t, root, "a.ts", 1)
 	writeTokenIndex(t, root, []index.FileEntry{entryB})
 
 	outB, err := captureTokensStdout(t, func() error {
-		return runTokens(root, "a.txt", false)
+		return runTokens(root, "a.ts", false)
 	})
 	if err != nil {
 		t.Fatalf("run tokens: %v", err)
@@ -148,6 +159,7 @@ func TestRunTokensCacheInvalidatesOnIndexChange(t *testing.T) {
 func TestRunTokensSkipsBinary(t *testing.T) {
 	root := t.TempDir()
 	writeTokensFile(t, root, "dir/c.png", "binary")
+	writeTokensConfig(t, root)
 	files := []index.FileEntry{
 		{FileID: 1, Path: "dir/c.png", Size: 6},
 	}
@@ -167,14 +179,15 @@ func TestRunTokensSkipsBinary(t *testing.T) {
 func TestRunTokensTiming(t *testing.T) {
 	root := t.TempDir()
 	content := "alpha beta\n"
-	writeTokensFile(t, root, "a.txt", content)
+	writeTokensFile(t, root, "a.ts", content)
+	writeTokensConfig(t, root)
 	files := []index.FileEntry{
-		{FileID: 1, Path: "a.txt", Size: int64(len(content))},
+		{FileID: 1, Path: "a.ts", Size: int64(len(content))},
 	}
 	writeTokenIndex(t, root, files)
 
 	out, err := captureTokensStdout(t, func() error {
-		return runTokens(root, "a.txt", true)
+		return runTokens(root, "a.ts", true)
 	})
 	if err != nil {
 		t.Fatalf("run tokens: %v", err)
@@ -247,6 +260,14 @@ func writeTokenIndex(t *testing.T, root string, files []index.FileEntry) {
 	t.Helper()
 	if err := index.Serialize(root, files, nil, map[string][]uint32{}); err != nil {
 		t.Fatalf("serialize: %v", err)
+	}
+}
+
+func writeTokensConfig(t *testing.T, root string) {
+	t.Helper()
+	runGit(t, root, "init")
+	if err := config.SaveUserConfig(store.ConfigPath(root), config.UserConfig{Profiles: []string{"ts_js"}}); err != nil {
+		t.Fatalf("write config: %v", err)
 	}
 }
 
