@@ -1,28 +1,22 @@
 `repodex` is the primary nav + read tool. Use it instead of ad-hoc grep or full-file reads.
 
-After reading these rules, run `repodex sync` now to align the index.
-
 # Mandatory workflow (in order)
 
-1) Index sync
-run `repodex sync` immediately after reading this file (first action in session).
-2) Baseline once per session
+1) Baseline once per session
 `repodex map snapshot`
 Run only at session start, after `/compact`, or if baseline missing.
-3) Search before reading unknown code
-`repodex q "<query>" [dec|use] [w] [cc] [in:<path>] [ext:<spec>] [p:<k>] [sections]`
-4) After a search hit, prefer symbol slice
+2) Search before reading unknown code
+`repodex q "<query>" [grep] [w] [cc] [in:<path>] [ext:<spec>] [p:<k>] [sections]`
+3) After a search hit, prefer symbol slice
 `repodex symbol <path> <line>`
 If "line no symbol" use map ranges or `repodex <path> info`
-5) Read minimally (ranges only)
+4) Read minimally (ranges only)
 `repodex <line_or_range> <path>`
 Prefer ranges from `repodex map` or snapshot output.
-6) Treat line counts as hard bounds
+5) Treat line counts as hard bounds
 Headers: `-<path>:<lines>` means max valid line is `<lines>`.
-7) After edits
-After all edits, run `repodex sync` to keep the index in sync.
+6) After edits
 If you will read more ranges next: `repodex map snapshot sync`
-If you will search after edits: `repodex sync` before `repodex q`
 
 # Hard constraints
 
@@ -42,11 +36,12 @@ Print structure map. Use shown <start>-<end> as read ranges.
 `repodex map snapshot sync`
 Advance baseline after edits (before further range reads).
 
-`repodex q "<q>" [opts...]`
-q: string (quote if spaces); "|" = OR (`q "foo|bar"`)
-out: -<path>:<lines>; hits: <line> <text>
-opts: w exact-id; cc case; in:<p> path-prefix; p:<n> page; sections >idx/>grep
-ext:<s> md==.md; md,txt allow; +md add; -md drop; +md,-txt mix
+repodex q "<q>" [grep] [opts...]
+mode: (default) idx+grep; grep = grep-only
+q: string; quote if spaces; "|" OR (foo|bar)
+out: -path:lines; hit: line text
+opts: w exact-id; cc case; in:pfx; p:n; sections
+ext:s md==.md; md,txt allow; +md add; -md drop; +md,-txt mix
 
 `repodex symbol <path> <line>`
 Print enclosing symbol at line. If none: "line no symbol".
@@ -65,6 +60,3 @@ Default output is tree view as dot-prefixed directories. dots=depth of directory
 `repodex tokens [path] [--time]`
 Without path lists token count for all indexed files
 With path prints token count for that file
-
-`repodex sync`
-Refresh search index after edits (run before `repodex q`).

@@ -5,7 +5,7 @@ Repodex is the primary navigation tool for agents in this repo. Prefer it over a
 1. Baseline (once per session): `repodex map snapshot`
    * Run only at session start, or after /compact, or if baseline is missing.
    * Do not run `repodex map snapshot` again just because you started a new subtask in the same session.
-2. Search: `repodex q <query...> [dec|use] [w] [cc] [ext:<spec>]`
+2. Search: `repodex q <query...> [grep] [w] [cc] [ext:<spec>]`
    * File headers now include line counts as `-<path>:<lines>`; you may use `<lines>` as the max line number when forming range reads to avoid out-of-bounds requests (do not infer it from map ranges).
 3. Symbol follow-up (after `repodex q`): `repodex symbol <path> <line>`
    * Use the hit line number to fetch the full enclosing symbol with minimal output.
@@ -27,9 +27,8 @@ Repodex is the primary navigation tool for agents in this repo. Prefer it over a
    * Any remembered fragments from an edited file are not trustworthy until they pass the reuse gate or are reread.
    * After edits, the agent may run `repodex etag <path> <new_range>` to record fresh `>etag=` values for the new ranges it plans to reuse later.
    * Optional checkpoint: after editing a file, the agent may record `repodex hash <path>` as a file-level checkpoint. If it later needs to rely on multiple remembered fragments from the same file, it may compare the current file hash to the checkpoint to decide whether multiple fragment-level `repodex etag` checks are still necessary. This checkpoint does not replace the reuse gate for any specific fragment unless that fragment was reread.
-9. Map: `repodex map snapshot sync` after a batch of edits, right before the next range-based read, or at the start of the next task if edits happened and no sync was run.
-10. Index: `repodex sync` before the next search (`repodex q`) after edits (only if you plan to search again).
-11. Reminder: if you edited files and did not run `repodex map snapshot sync`, start the next task with it before the first range read.
+9. Map: `repodex map snapshot sync` after a batch of edits, right before the next range-based read, or at the start of the next task if edits happened and no snapshot sync was run.
+10. Reminder: if you edited files and did not run `repodex map snapshot sync`, start the next task with it before the first range read.
 Optional (recommended) rule for fewer reads:
 * If you read adjacent ranges (for example `100-200` then `201-300`), treat them as one combined range (`100-300`) and store a single `(range, etag)` tuple for the combined range.
 
@@ -40,12 +39,10 @@ Hard constraints:
 * When reading with `repodex <range> <path>`, do not exceed known map bounds. If you need adjacent content, request a separate range.
 * Before any `repodex <range> <path>`, you must know exact bounds from map snapshot or `repodex <path> info`. No guessing ranges.
 * For function or type bodies, use the existing map snapshot entry (or run `repodex map snapshot sync` if stale) and read within that range. Do not read large ad-hoc slices.
-* Before any post-edit search (`repodex q`), run `repodex sync` to refresh the index.
 * Do not run `repodex map snapshot` more than once per session unless baseline is missing or after /compact.
 * Do not start a new baseline for each subtask; baseline is per session.
-* Do not run `repodex map snapshot sync` after every small edit. Run it once after a batch of edits, right before the next range-based read, or at the start of the next task if edits happened and no sync was run.
+* Do not run `repodex map snapshot sync` after every small edit. Run it once after a batch of edits, right before the next range-based read, or at the start of the next task if edits happened and no snapshot sync was run.
 * After completing a task, run `make install` (do this proactively without prompting).
-* After `make install`, run `repodex sync` to keep the index consistent with the working tree (do this proactively without prompting).
 * For Go tests, use `make test` only. Do not run `go test ./...` directly.
 * When adding a new top-level command, add it to the explicit-command list used by path reads (so `repodex <command>` is not misparsed as a path read).
 
@@ -59,7 +56,7 @@ Important:
 When to run:
 * Start of session (or after `/compact`, or if baseline is missing): `repodex map snapshot`
 * After a batch of edits, right before range-based reads: `repodex map snapshot sync`
-* Start of the next task if edits happened in the previous task and no sync was run: `repodex map snapshot sync`
+* Start of the next task if edits happened in the previous task and no snapshot sync was run: `repodex map snapshot sync`
 
 Notes:
 * If baseline is missing, `snapshot sync` creates it and prints nothing (no diff).
@@ -81,7 +78,7 @@ Query:
 - The query is the first argument after `q`. Multi-word queries must be quoted.
 - Use `|` inside the query for OR (example: `"FilesLimit|--limit|FilesExtProvided"`).
 Tail args:
-- Filters (Go): `dec` = declarations only, `use` = call sites only
+- Mode: `grep` = grep-only (no index)
 - Modifiers: `w` = exact identifier match (no substrings), `cc` = case-sensitive (default is case-insensitive)
 - Extension filter: `ext:<spec>` controls which extensions are searched (default behavior unchanged unless provided)
 - Path filter: `in:<path>` limits results to the path prefix

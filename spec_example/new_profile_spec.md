@@ -91,4 +91,4 @@ Create `internal/profile/python_profile_test.go`:
 2. Add `newPythonProfile()` to registry.
 3. Add tests to `internal/profile/python_profile_test.go`.
 4. Update docs if necessary.
-5. Run `make test`, `make install`, `repodex sync`.
+5. Run `make test`, then `make install`.

@@ -16,8 +16,8 @@ type Command struct {
 	Path              string
 	SymbolPath        string
 	SymbolLine        int
-	FilterKind        string
 	WordsOnly         bool
+	GrepOnly          bool
 	MatchCase         bool
 	ExtFilter         string
 	ExtFilterProvided bool
@@ -108,13 +108,10 @@ func Parse(args []string) (Command, error) {
 					return Command{}, fmt.Errorf("duplicate in:%s", path)
 				}
 				c.QPath = path
-			case lower == "dec" || lower == "use":
-				if c.FilterKind != "" && c.FilterKind != lower {
-					return Command{}, fmt.Errorf("cannot combine dec and use filters")
-				}
-				c.FilterKind = lower
 			case lower == "w":
 				c.WordsOnly = true
+			case lower == "grep":
+				c.GrepOnly = true
 			case lower == "cc":
 				c.MatchCase = true
 			case lower == "sections":

@@ -157,7 +157,7 @@ func Run(args []string) int {
 			_, _ = fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
-		if err := runSearch(repoRoot, cmd.Q, cmd.FilterKind, cmd.WordsOnly, cmd.MatchCase, cmd.ExtFilter, cmd.ExtFilterProvided, cmd.Page, cmd.QPath, cmd.QSections); err != nil {
+		if err := runSearch(repoRoot, cmd.Q, cmd.WordsOnly, cmd.GrepOnly, cmd.MatchCase, cmd.ExtFilter, cmd.ExtFilterProvided, cmd.Page, cmd.QPath, cmd.QSections); err != nil {
 			_, _ = fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
@@ -406,7 +406,7 @@ func runInit(root string, force bool) error {
 }
 
 func ensureAgentsRulesLine(root string) error {
-	const mandatoryLine = "MANDATORY: before proceeding further call `repodex rules`, then run `repodex sync`"
+	const mandatoryLine = "MANDATORY: before proceeding further call `repodex rules` if you don't remember its contents."
 	path := filepath.Join(root, "AGENTS.md")
 	data, err := os.ReadFile(path)
 	if err == nil {

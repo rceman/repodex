@@ -31,6 +31,9 @@ type tokenEntry struct {
 }
 
 func runTokens(root string, target string, timing bool) error {
+	if err := runIndexSync(root); err != nil {
+		return err
+	}
 	start := time.Time{}
 	if timing {
 		start = time.Now()

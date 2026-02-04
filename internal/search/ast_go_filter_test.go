@@ -29,24 +29,14 @@ func TestGoAstFilters(t *testing.T) {
 
 	results := makeResults("sample.go", 3, 5, 7, 8, 9)
 
-	got := applyGoFilters(root, results, "parse", Options{FilterKind: "dec", WordsOnly: true})
-	if !reflect.DeepEqual(resultLines(got), []uint32{3, 5}) {
-		t.Fatalf("unexpected decl matches: %v", resultLines(got))
+	got := applyGoFilters(root, results, "parse", Options{WordsOnly: true})
+	if !reflect.DeepEqual(resultLines(got), []uint32{3, 5, 8, 9}) {
+		t.Fatalf("unexpected matches: %v", resultLines(got))
 	}
 
-	got = applyGoFilters(root, results, "Parse", Options{FilterKind: "dec", WordsOnly: true, MatchCase: true})
-	if !reflect.DeepEqual(resultLines(got), []uint32{3}) {
-		t.Fatalf("unexpected case-sensitive decl matches: %v", resultLines(got))
-	}
-
-	got = applyGoFilters(root, results, "parse", Options{FilterKind: "use", WordsOnly: true})
-	if !reflect.DeepEqual(resultLines(got), []uint32{8, 9}) {
-		t.Fatalf("unexpected use matches: %v", resultLines(got))
-	}
-
-	got = applyGoFilters(root, results, "Parse", Options{FilterKind: "use", WordsOnly: true, MatchCase: true})
-	if !reflect.DeepEqual(resultLines(got), []uint32{8}) {
-		t.Fatalf("unexpected case-sensitive use matches: %v", resultLines(got))
+	got = applyGoFilters(root, results, "Parse", Options{WordsOnly: true, MatchCase: true})
+	if !reflect.DeepEqual(resultLines(got), []uint32{3, 8}) {
+		t.Fatalf("unexpected case-sensitive matches: %v", resultLines(got))
 	}
 }
 

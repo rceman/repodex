@@ -95,4 +95,4 @@ Update `internal/app/map_test.go` fixtures to include a Python file in the test 
 2. Add tests and fixtures for Python structure parsing.
 3. Wire Python extractor into `internal/app/structure.go` and `internal/app/map.go`.
 4. Update map test fixtures to include Python output.
-5. Run `make test`, then `make install`, then `repodex sync`.
+5. Run `make test`, then `make install`.

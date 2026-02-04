@@ -22,7 +22,6 @@ type Options struct {
 	TopK        int
 	MaxPerFile  int
 	Scope       bool
-	FilterKind  string
 	WordsOnly   bool
 	MatchCase   bool
 	ExtFilter   *ExtFilterSpec
@@ -97,7 +96,6 @@ func Search(root string, q string, opts Options) ([]Result, error) {
 		TopK:        topK,
 		MaxPerFile:  maxPerFile,
 		Scope:       opts.Scope,
-		FilterKind:  opts.FilterKind,
 		WordsOnly:   opts.WordsOnly,
 		MatchCase:   opts.MatchCase,
 		AllowedExts: opts.AllowedExts,
@@ -213,14 +211,14 @@ func SearchWithIndexSummary(root string, cfg config.Config, chunks []index.Chunk
 
 	if root != "" {
 		candidateK := topK
-		if candidateK > 0 && (opts.FilterKind == "dec" || opts.FilterKind == "use" || opts.WordsOnly) {
+		if candidateK > 0 && opts.WordsOnly {
 			candidateK = candidatePoolSize(topK)
 		}
 		rerankTop(root, tok, results, uniqueTerms, maxPerFile, candidateK)
 	}
 
 	candidateK := topK
-	if candidateK > 0 && (opts.FilterKind == "dec" || opts.FilterKind == "use" || opts.WordsOnly) {
+	if candidateK > 0 && opts.WordsOnly {
 		candidateK = candidatePoolSize(topK)
 	}
 
@@ -240,7 +238,7 @@ func SearchWithIndexSummary(root string, cfg config.Config, chunks []index.Chunk
 	}
 
 	didEnrich := false
-	if root != "" && (opts.FilterKind == "dec" || opts.FilterKind == "use" || opts.WordsOnly || opts.MatchCase) {
+	if root != "" && (opts.WordsOnly || opts.MatchCase) {
 		enrichSnippets(root, tok, filtered, uniqueTerms, cfg.Limits.MaxSnippetBytes)
 		didEnrich = true
 	}

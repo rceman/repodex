@@ -36,7 +36,7 @@ type qEntry struct {
 	Text string
 }
 
-func runSearch(root string, q string, filterKind string, wordsOnly bool, matchCase bool, extFilter string, extFilterProvided bool, page int, qPath string, sections bool) error {
+func runSearch(root string, q string, wordsOnly bool, grepOnly bool, matchCase bool, extFilter string, extFilterProvided bool, page int, qPath string, sections bool) error {
 	if q == "" {
 		return fmt.Errorf("query cannot be empty")
 	}
@@ -44,6 +44,9 @@ func runSearch(root string, q string, filterKind string, wordsOnly bool, matchCa
 		page = 1
 	}
 
+	if err := runIndexSync(root); err != nil {
+		return err
+	}
 	cfg, profiles, rules, err := loadSearchState(root)
 	if err != nil {
 		return err
@@ -65,16 +68,20 @@ func runSearch(root string, q string, filterKind string, wordsOnly bool, matchCa
 		allowedIdxExts = idxExts
 	}
 
-	idxEntries, err := indexEntries(root, q, cfg, filterKind, wordsOnly, matchCase, allowedIdxExts)
-	if err != nil {
-		return err
+	var idxEntries []qEntry
+	if !grepOnly {
+		var err error
+		idxEntries, err = indexEntries(root, q, cfg, wordsOnly, matchCase, allowedIdxExts)
+		if err != nil {
+			return err
+		}
 	}
 
 	var grepAllowed map[string]struct{}
 	if extFilterProvided {
 		grepAllowed = allowedIdxExts
 	}
-	grepEntries, err := grepEntries(root, rules, q, grepAllowed)
+	grepEntries, err := grepEntries(root, rules, q, grepAllowed, wordsOnly, matchCase)
 	if err != nil {
 		return err
 	}
@@ -92,7 +99,7 @@ func runSearch(root string, q string, filterKind string, wordsOnly bool, matchCa
 		}
 		return countLines(fullPath)
 	}
-	out, err := renderQPage(q, page, idxEntries, grepEntries, idxExts, sections, lineCounter, cfg.LinesSeparator)
+	out, err := renderQPage(q, page, idxEntries, grepEntries, idxExts, sections, lineCounter, wordsOnly, matchCase, cfg.LinesSeparator)
 	if err != nil {
 		return err
 	}
@@ -131,7 +138,7 @@ func indexableExts(profileID string) map[string]struct{} {
 	return out
 }
 
-func indexEntries(root string, q string, cfg config.Config, filterKind string, wordsOnly bool, matchCase bool, allowedExts map[string]struct{}) ([]qEntry, error) {
+func indexEntries(root string, q string, cfg config.Config, wordsOnly bool, matchCase bool, allowedExts map[string]struct{}) ([]qEntry, error) {
 	if len(allowedExts) == 0 {
 		return nil, nil
 	}
@@ -155,7 +162,6 @@ func indexEntries(root string, q string, cfg config.Config, filterKind string, w
 		TopK:        0,
 		MaxPerFile:  0,
 		Scope:       false,
-		FilterKind:  filterKind,
 		WordsOnly:   wordsOnly,
 		MatchCase:   matchCase,
 		AllowedExts: allowedExts,
@@ -172,7 +178,7 @@ func indexEntries(root string, q string, cfg config.Config, filterKind string, w
 	return entries, nil
 }
 
-func grepEntries(root string, rules profile.EffectiveRules, q string, allowedExts map[string]struct{}) ([]qEntry, error) {
+func grepEntries(root string, rules profile.EffectiveRules, q string, allowedExts map[string]struct{}, wordsOnly bool, matchCase bool) ([]qEntry, error) {
 	if strings.TrimSpace(q) == "" {
 		return nil, nil
 	}
@@ -195,7 +201,7 @@ func grepEntries(root string, rules profile.EffectiveRules, q string, allowedExt
 		for scanner.Scan() {
 			lineNum++
 			line := strings.TrimRight(scanner.Text(), "\r")
-			if !grepPhraseMatch(q, line) {
+			if !grepPhraseMatch(q, line, wordsOnly, matchCase) {
 				continue
 			}
 			entries = append(entries, qEntry{
@@ -215,11 +221,11 @@ func grepEntries(root string, rules profile.EffectiveRules, q string, allowedExt
 	return entries, nil
 }
 
-func renderQPage(query string, page int, idxEntries []qEntry, grepEntries []qEntry, idxExts map[string]struct{}, sections bool, lineCounter func(string) (int, error), sep string) (string, error) {
+func renderQPage(query string, page int, idxEntries []qEntry, grepEntries []qEntry, idxExts map[string]struct{}, sections bool, lineCounter func(string) (int, error), wordsOnly bool, matchCase bool, sep string) (string, error) {
 	if page < 1 {
 		page = 1
 	}
-	filteredGrep := filterGrepEntries(query, grepEntries)
+	filteredGrep := filterGrepEntries(query, grepEntries, wordsOnly, matchCase)
 	filteredIdx := filterIdxEntries(query, idxEntries)
 	dedupedIdx := dedupIdxEntries(filteredIdx, filteredGrep)
 	orderedIdx := orderStream(query, dedupedIdx, idxExts)
@@ -525,15 +531,27 @@ func baseCodeLine(line string) string {
 	return strings.TrimLeft(line, " \t")
 }
 
-func grepPhraseMatch(query string, text string) bool {
+func grepPhraseMatch(query string, text string, wordsOnly bool, matchCase bool) bool {
 	queries := splitOrQueries(query)
 	if len(queries) == 0 {
 		return false
 	}
-	t := strings.ToLower(text)
+	t := text
+	if !matchCase {
+		t = strings.ToLower(text)
+	}
 	for _, term := range queries {
-		q := strings.TrimSpace(strings.ToLower(term))
+		q := strings.TrimSpace(term)
+		if !matchCase {
+			q = strings.ToLower(q)
+		}
 		if q == "" {
+			continue
+		}
+		if wordsOnly {
+			if containsIdent(t, q) {
+				return true
+			}
 			continue
 		}
 		if strings.Contains(t, q) {
@@ -543,17 +561,45 @@ func grepPhraseMatch(query string, text string) bool {
 	return false
 }
 
-func filterGrepEntries(query string, entries []qEntry) []qEntry {
+func filterGrepEntries(query string, entries []qEntry, wordsOnly bool, matchCase bool) []qEntry {
 	if strings.TrimSpace(query) == "" {
 		return nil
 	}
 	out := make([]qEntry, 0, len(entries))
 	for _, entry := range entries {
-		if grepPhraseMatch(query, entry.Text) {
+		if grepPhraseMatch(query, entry.Text, wordsOnly, matchCase) {
 			out = append(out, entry)
 		}
 	}
 	return out
+}
+
+func containsIdent(text string, term string) bool {
+	if term == "" {
+		return false
+	}
+	start := 0
+	for {
+		idx := strings.Index(text[start:], term)
+		if idx < 0 {
+			return false
+		}
+		pos := start + idx
+		beforeOK := pos == 0 || !isIdentChar(text[pos-1])
+		afterPos := pos + len(term)
+		afterOK := afterPos >= len(text) || !isIdentChar(text[afterPos])
+		if beforeOK && afterOK {
+			return true
+		}
+		start = pos + 1
+	}
+}
+
+func isIdentChar(b byte) bool {
+	return (b >= 'a' && b <= 'z') ||
+		(b >= 'A' && b <= 'Z') ||
+		(b >= '0' && b <= '9') ||
+		b == '_'
 }
 
 func filterIdxEntries(query string, entries []qEntry) []qEntry {

@@ -52,15 +52,6 @@ If you want, I can add these to repodex_feedback.md as an improvement request.
     - add `repodex q /<regex>/ in:<path> [raw]` to list regex matches with line numbers in one file
     - add `repodex grep <path> <regex>` as a lightweight alternative for quick validation after edits
 
-- Task: add tokens header to map snapshot
-- Timestamp: 2026-02-03 00:00
-- Cmd (exact):
-    - repodex q "expectedMapSnapshotOutput" in:internal/app/map_test.go
-- Issues:
-    - ran `repodex q` after edits without `repodex sync`, so results were stale
-- Improvements:
-    - add a guard/warning when `repodex q` is run after edits without a recent `repodex sync`
-
 - Task: add command `feedback` to submit feedback by agents
 - Timestamp: 2026-02-03 00:00
 - Cmd (exact):

@@ -40,7 +40,7 @@ func TestRunInitKeepsAgentsLineIfPresent(t *testing.T) {
 		t.Fatalf("write tsconfig: %v", err)
 	}
 	runGit(t, root, "init")
-	original := "foo\nMANDATORY: before proceeding further call `repodex rules`, then run `repodex sync`\nbar\n"
+	original := "foo\nMANDATORY: before proceeding further call `repodex rules` if you don't remember its contents.\nbar\n"
 	if err := os.WriteFile(filepath.Join(root, "AGENTS.md"), []byte(original), 0o644); err != nil {
 		t.Fatalf("write agents: %v", err)
 	}
@@ -74,7 +74,7 @@ func TestRunInitInsertsAfterHeader(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read agents: %v", err)
 	}
-	expected := "# AGENTS.md\n\nMANDATORY: before proceeding further call `repodex rules`, then run `repodex sync`\n\nExisting line\n"
+	expected := "# AGENTS.md\n\nMANDATORY: before proceeding further call `repodex rules` if you don't remember its contents.\n\nExisting line\n"
 	if string(data) != expected {
 		t.Fatalf("unexpected agents content: %q", string(data))
 	}

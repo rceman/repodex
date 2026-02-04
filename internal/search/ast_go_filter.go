@@ -29,7 +29,7 @@ func applyGoFilters(root string, results []Result, query string, opts Options) [
 	if root == "" || len(results) == 0 {
 		return results
 	}
-	if opts.FilterKind == "" && !opts.WordsOnly && !opts.MatchCase {
+	if !opts.WordsOnly && !opts.MatchCase {
 		return results
 	}
 
@@ -44,13 +44,6 @@ func applyGoFilters(root string, results []Result, query string, opts Options) [
 	for _, r := range results {
 		isGo := strings.HasSuffix(r.Path, ".go")
 		if !isGo {
-			if opts.FilterKind == "dec" || opts.FilterKind == "use" {
-				continue
-			}
-			if opts.WordsOnly || opts.MatchCase {
-				filtered = append(filtered, r)
-				continue
-			}
 			filtered = append(filtered, r)
 			continue
 		}
@@ -68,23 +61,8 @@ func applyGoFilters(root string, results []Result, query string, opts Options) [
 			continue
 		}
 
-		switch opts.FilterKind {
-		case "dec":
-			if declLineMatches(info.declsByLine[line], query, lowerQuery, opts.WordsOnly, opts.MatchCase) {
-				filtered = append(filtered, r)
-			}
-		case "use":
-			if callLineMatches(info.callsByLine[line], query, lowerQuery, opts.WordsOnly, opts.MatchCase) {
-				filtered = append(filtered, r)
-			}
-		default:
-			if opts.WordsOnly || opts.MatchCase {
-				if declLineMatches(info.declsByLine[line], query, lowerQuery, opts.WordsOnly, opts.MatchCase) ||
-					callLineMatches(info.callsByLine[line], query, lowerQuery, opts.WordsOnly, opts.MatchCase) {
-					filtered = append(filtered, r)
-				}
-				continue
-			}
+		if declLineMatches(info.declsByLine[line], query, lowerQuery, opts.WordsOnly, opts.MatchCase) ||
+			callLineMatches(info.callsByLine[line], query, lowerQuery, opts.WordsOnly, opts.MatchCase) {
 			filtered = append(filtered, r)
 		}
 	}

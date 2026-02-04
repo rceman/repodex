@@ -21,40 +21,34 @@ func TestParseQRejectsExtraToken(t *testing.T) {
 	}
 }
 
-func TestParseQWithFilters(t *testing.T) {
-	cmd, err := Parse([]string{"q", "Parse", "dec"})
+func TestParseQWithWordsOnly(t *testing.T) {
+	cmd, err := Parse([]string{"q", "Parse", "w"})
 	if err != nil {
 		t.Fatalf("parse failed: %v", err)
 	}
 	if cmd.Q != "Parse" {
 		t.Fatalf("unexpected query %q", cmd.Q)
-	}
-	if cmd.FilterKind != "dec" {
-		t.Fatalf("expected filter dec, got %q", cmd.FilterKind)
-	}
-	if cmd.WordsOnly || cmd.MatchCase {
-		t.Fatalf("unexpected modifiers")
-	}
-}
-
-func TestParseQWithUseAndWords(t *testing.T) {
-	cmd, err := Parse([]string{"q", "Parse", "use", "w"})
-	if err != nil {
-		t.Fatalf("parse failed: %v", err)
-	}
-	if cmd.Q != "Parse" {
-		t.Fatalf("unexpected query %q", cmd.Q)
-	}
-	if cmd.FilterKind != "use" {
-		t.Fatalf("expected filter use, got %q", cmd.FilterKind)
 	}
 	if !cmd.WordsOnly {
 		t.Fatalf("expected words-only modifier")
 	}
+	if cmd.GrepOnly || cmd.MatchCase {
+		t.Fatalf("unexpected modifiers")
+	}
+}
+
+func TestParseQWithGrepOnly(t *testing.T) {
+	cmd, err := Parse([]string{"q", "Parse", "grep"})
+	if err != nil {
+		t.Fatalf("parse failed: %v", err)
+	}
+	if !cmd.GrepOnly {
+		t.Fatalf("expected grep-only modifier")
+	}
 }
 
 func TestParseQWithMatchCase(t *testing.T) {
-	cmd, err := Parse([]string{"q", "Parse", "use", "w", "cc"})
+	cmd, err := Parse([]string{"q", "Parse", "w", "cc"})
 	if err != nil {
 		t.Fatalf("parse failed: %v", err)
 	}
@@ -178,12 +172,6 @@ func TestParseQWithExtFilterLastWins(t *testing.T) {
 	}
 }
 
-func TestParseQConflictingFilters(t *testing.T) {
-	if _, err := Parse([]string{"q", "Parse", "dec", "use"}); err == nil {
-		t.Fatalf("expected error")
-	}
-}
-
 func TestParseQMissingQuery(t *testing.T) {
 	if _, err := Parse([]string{"q"}); err == nil {
 		t.Fatalf("expected error")
@@ -191,15 +179,12 @@ func TestParseQMissingQuery(t *testing.T) {
 }
 
 func TestParseQWithQueryNamedFilter(t *testing.T) {
-	cmd, err := Parse([]string{"q", "dec"})
+	cmd, err := Parse([]string{"q", "grep"})
 	if err != nil {
 		t.Fatalf("parse failed: %v", err)
 	}
-	if cmd.Q != "dec" {
+	if cmd.Q != "grep" {
 		t.Fatalf("unexpected query %q", cmd.Q)
-	}
-	if cmd.FilterKind != "" {
-		t.Fatalf("unexpected filter %q", cmd.FilterKind)
 	}
 }
 
