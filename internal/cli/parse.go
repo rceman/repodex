@@ -36,6 +36,7 @@ type Command struct {
 	MapPath           string
 	MapDiffFull       bool
 	StructureFormat   string
+	MemName           string
 }
 
 // Parse converts argv into a Command description.
@@ -244,6 +245,40 @@ func Parse(args []string) (Command, error) {
 			return Command{}, fmt.Errorf("unknown flag %s", args[1])
 		}
 		return Command{Action: "version"}, nil
+	case "mem":
+		if len(args) < 2 {
+			return Command{}, fmt.Errorf("missing mem subcommand")
+		}
+		sub := strings.ToLower(strings.TrimSpace(args[1]))
+		switch sub {
+		case "init":
+			parsed := Command{Action: "mem", Subcommand: "init"}
+			for i := 2; i < len(args); i++ {
+				if args[i] != "--name" {
+					return Command{}, fmt.Errorf("unknown flag %s", args[i])
+				}
+				if parsed.MemName != "" {
+					return Command{}, fmt.Errorf("unknown flag %s", args[i])
+				}
+				if i+1 >= len(args) {
+					return Command{}, fmt.Errorf("usage: repodex mem init [--name <name>]")
+				}
+				name := strings.TrimSpace(args[i+1])
+				if name == "" {
+					return Command{}, fmt.Errorf("usage: repodex mem init [--name <name>]")
+				}
+				parsed.MemName = name
+				i++
+			}
+			return parsed, nil
+		case "whoami":
+			if len(args) > 2 {
+				return Command{}, fmt.Errorf("usage: repodex mem whoami")
+			}
+			return Command{Action: "mem", Subcommand: "whoami"}, nil
+		default:
+			return Command{}, fmt.Errorf("unknown mem subcommand %s", args[1])
+		}
 	default:
 		return Command{}, fmt.Errorf("unknown command %s", cmd)
 	}

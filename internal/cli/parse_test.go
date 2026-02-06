@@ -576,3 +576,51 @@ func TestParseUpdateCommand(t *testing.T) {
 		t.Fatalf("unexpected action %q", cmd.Action)
 	}
 }
+
+func TestParseMemInit(t *testing.T) {
+	cmd, err := Parse([]string{"mem", "init"})
+	if err != nil {
+		t.Fatalf("parse failed: %v", err)
+	}
+	if cmd.Action != "mem" || cmd.Subcommand != "init" {
+		t.Fatalf("unexpected command: action=%q subcommand=%q", cmd.Action, cmd.Subcommand)
+	}
+	if cmd.MemName != "" {
+		t.Fatalf("expected empty name, got %q", cmd.MemName)
+	}
+}
+
+func TestParseMemInitWithName(t *testing.T) {
+	cmd, err := Parse([]string{"mem", "init", "--name", "prism"})
+	if err != nil {
+		t.Fatalf("parse failed: %v", err)
+	}
+	if cmd.MemName != "prism" {
+		t.Fatalf("unexpected name %q", cmd.MemName)
+	}
+}
+
+func TestParseMemWhoami(t *testing.T) {
+	cmd, err := Parse([]string{"mem", "whoami"})
+	if err != nil {
+		t.Fatalf("parse failed: %v", err)
+	}
+	if cmd.Action != "mem" || cmd.Subcommand != "whoami" {
+		t.Fatalf("unexpected command: action=%q subcommand=%q", cmd.Action, cmd.Subcommand)
+	}
+}
+
+func TestParseMemUsage(t *testing.T) {
+	if _, err := Parse([]string{"mem"}); err == nil {
+		t.Fatalf("expected error")
+	}
+	if _, err := Parse([]string{"mem", "init", "--name"}); err == nil {
+		t.Fatalf("expected error")
+	}
+	if _, err := Parse([]string{"mem", "whoami", "--json"}); err == nil {
+		t.Fatalf("expected error")
+	}
+	if _, err := Parse([]string{"mem", "whomai"}); err == nil {
+		t.Fatalf("expected error")
+	}
+}

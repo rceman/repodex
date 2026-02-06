@@ -300,6 +300,21 @@ func Run(args []string) int {
 			}
 			return 0
 		}
+	case "mem":
+		switch cmd.Subcommand {
+		case "init":
+			if err := runMemInit(cmd.MemName); err != nil {
+				_, _ = fmt.Fprintln(os.Stderr, err)
+				return 1
+			}
+			return 0
+		case "whoami":
+			if err := runMemWhoami(); err != nil {
+				_, _ = fmt.Fprintln(os.Stderr, err)
+				return 1
+			}
+			return 0
+		}
 	}
 	return 1
 }
