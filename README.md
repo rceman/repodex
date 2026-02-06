@@ -19,6 +19,9 @@ Small CLI for indexing TypeScript/TSX or Go codebases and serving simple search/
 - `repodex symbol <path> <line>` - print the full enclosing symbol for a line (minimal numbered lines only, or `line no symbol`).
 - `repodex etag <path> <line_or_range>` - print a short ETag for the resolved range (single line, 16-hex).
 - `repodex hash <path>` - print a stable hash for a file (single line, hex).
+- `repodex mem init [--name <name>]` - register/update global mem context for current repo/worktree.
+- `repodex mem whoami` - print resolved mem context for current working directory.
+- `repodex mem path` - print absolute mem DB path (single line).
 
 ## Profiles
 
@@ -44,3 +47,15 @@ Supported profiles: `typescript`, `ts_js`, `svelte`, `go`, `php`, `python`, `rus
 - `map_svelte_event_value_separator`: joiner between event name and handler (default ".").
 - `map_svelte_html_show_event_value`: show handler value in event tokens (default true).
 - `map_handler_qualifier`: `full`, `tail`, or `drop_prefix` for event handler values (default `full`).
+
+## Mem
+
+- DB location:
+  - if `XDG_STATE_HOME` is set: `$XDG_STATE_HOME/repodex/mem.db`
+  - otherwise: `~/.local/state/repodex/mem.db`
+
+- Stable output keys for `repodex mem init`:
+  - `project`, `root`, `remote`, `default_branch`, `current_branch`, `branch_key`, `scope_default`, `db`
+
+- Stable output keys for `repodex mem whoami`:
+  - `project`, `root`, `worktree`, `remote`, `default_branch`, `current_branch`, `branch_key`, `detached`, `scope_default`, `db`

@@ -3,6 +3,10 @@
 This repo uses repodex as the primary navigation tool for agents.
 Read `repodex.md` for mandatory steps, output formats, and command details (including the `repodex q` file headers which now include `:<lines>`).
 
+## Rules file reference (mandatory)
+
+In this repository, any mention of `rules.md` refers to `internal/app/rules.md`.
+
 ## Project-local executables (mandatory)
 
 All executables/binaries produced or unpacked by repodex must be written to and executed from the project-local `.repodex` folder to avoid permission issues.

@@ -314,6 +314,12 @@ func Run(args []string) int {
 				return 1
 			}
 			return 0
+		case "path":
+			if err := runMemPath(); err != nil {
+				_, _ = fmt.Fprintln(os.Stderr, err)
+				return 1
+			}
+			return 0
 		}
 	}
 	return 1

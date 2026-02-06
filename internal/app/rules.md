@@ -34,6 +34,8 @@ Avoid full-file reads unless strictly required.
 Do not guess ranges. Get bounds from map header or `repodex <path> info`.
 Merge adjacent ranges when clearly needed.
 After editing a file, previously read fragments from that file are stale until re-read.
+Use one repodex command per shell execution step (no `&&`, `;`, pipes, or subshell chaining).
+Use one targeted read per step, then decide the next read.
 
 # Commands (quick reference)
 

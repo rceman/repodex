@@ -36,12 +36,8 @@ func openDB(path string) (*sql.DB, error) {
 	return db, nil
 }
 
-func ensureSchema(db *sql.DB) error {
+func createV1Schema(db *sql.DB) error {
 	stmts := []string{
-		`CREATE TABLE IF NOT EXISTS meta (
-			id INTEGER PRIMARY KEY CHECK (id = 1),
-			schema_version INTEGER NOT NULL
-		);`,
 		`CREATE TABLE IF NOT EXISTS projects (
 			project_id TEXT PRIMARY KEY,
 			name TEXT NOT NULL,
@@ -74,17 +70,46 @@ func ensureSchema(db *sql.DB) error {
 			return err
 		}
 	}
-	if _, err := db.Exec(`INSERT OR IGNORE INTO meta(id, schema_version) VALUES (1, ?);`, schemaVersion); err != nil {
+	if _, err := db.Exec(`INSERT OR REPLACE INTO meta(id, schema_version) VALUES (1, ?);`, schemaVersion); err != nil {
 		return err
-	}
-	var version int
-	if err := db.QueryRow(`SELECT schema_version FROM meta WHERE id = 1;`).Scan(&version); err != nil {
-		return err
-	}
-	if version != schemaVersion {
-		return fmt.Errorf("unsupported mem schema version %d", version)
 	}
 	return nil
+}
+
+// ApplyMigrations is a placeholder for future schema upgrades.
+func ApplyMigrations(from, to int) error {
+	if from == to {
+		return nil
+	}
+	return fmt.Errorf("no migrations available from %d to %d", from, to)
+}
+
+// EnsureSchema creates or validates mem schema.
+func EnsureSchema(db *sql.DB) error {
+	if _, err := db.Exec(`CREATE TABLE IF NOT EXISTS meta (
+		id INTEGER PRIMARY KEY CHECK (id = 1),
+		schema_version INTEGER NOT NULL
+	);`); err != nil {
+		return err
+	}
+
+	var version int
+	err := db.QueryRow(`SELECT schema_version FROM meta WHERE id = 1;`).Scan(&version)
+	if err == sql.ErrNoRows {
+		return createV1Schema(db)
+	}
+	if err != nil {
+		return err
+	}
+
+	if version > schemaVersion {
+		return fmt.Errorf("newer DB; upgrade repodex")
+	}
+	if version < schemaVersion {
+		return ApplyMigrations(version, schemaVersion)
+	}
+
+	return createV1Schema(db)
 }
 
 func upsertContext(db *sql.DB, ctx *Context, nameOverride string) error {
@@ -177,7 +202,7 @@ func InitStore(ctx *Context, nameOverride string) error {
 	defer func() {
 		_ = db.Close()
 	}()
-	if err := ensureSchema(db); err != nil {
+	if err := EnsureSchema(db); err != nil {
 		return err
 	}
 	return upsertContext(db, ctx, nameOverride)

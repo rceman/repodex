@@ -276,6 +276,11 @@ func Parse(args []string) (Command, error) {
 				return Command{}, fmt.Errorf("usage: repodex mem whoami")
 			}
 			return Command{Action: "mem", Subcommand: "whoami"}, nil
+		case "path":
+			if len(args) > 2 {
+				return Command{}, fmt.Errorf("usage: repodex mem path")
+			}
+			return Command{Action: "mem", Subcommand: "path"}, nil
 		default:
 			return Command{}, fmt.Errorf("unknown mem subcommand %s", args[1])
 		}

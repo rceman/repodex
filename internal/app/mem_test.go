@@ -65,6 +65,22 @@ func TestRunMemInitAndWhoamiOutput(t *testing.T) {
 	}
 }
 
+func TestRunMemPathOutput(t *testing.T) {
+	stateHome := filepath.Join(t.TempDir(), "state")
+	t.Setenv("XDG_STATE_HOME", stateHome)
+
+	out, err := captureStdout(t, func() error {
+		return runMemPath()
+	})
+	if err != nil {
+		t.Fatalf("runMemPath: %v", err)
+	}
+	expected := filepath.Join(stateHome, "repodex", "mem.db") + "\n"
+	if out != expected {
+		t.Fatalf("output=%q, want %q", out, expected)
+	}
+}
+
 func initGitRepoForMemAppTest(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()

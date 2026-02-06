@@ -16,6 +16,7 @@ Repodex is the primary navigation tool for agents in this repo. Prefer it over a
 4. Read: `repodex <line_or_range> <path>`
    * The first output line is canonical and contains: `>etag=<...> lines<total>`.
    * Treat `lines<total>` as the maximum valid line number for follow-up reads; do not request ranges beyond that total.
+   * Do not prepend `repodex <path> info` before a direct path read by default. Use `info` only when you specifically need structure metadata or page counts.
 5. Map output: `repodex map`, `repodex map snapshot`, and `repodex map snapshot sync` now print file headers as `-<path>:<lines>`; treat `<lines>` as the authoritative max line for that file when forming ranges. Prefer scoped paths; full map only if <15 files or truly needed.
 6. Read reuse gate prep:
    * If you plan to reuse the fragment later, store:
@@ -39,6 +40,8 @@ Hard constraints:
 * Avoid full file reads unless strictly necessary.
 * If you already read and edited a file, do not re-read the full file. Use minimal ranges only when needed to confirm current content.
 * Always use `repodex search`/`repodex q` for code search. Use `|` for OR and pass `<path>` positionally (example: `repodex search "FilesLimit|--limit" internal`). Only use other tools (for example `rg`) if `repodex search` cannot answer the query.
+* Do not concatenate multiple shell commands with `&&`, `;`, pipes, or subshells when using repodex. Run exactly one repodex command per execution step.
+* Do not chain multiple reads speculatively (for example, two or more ranges/files in one command line). Read one targeted range/file, evaluate, then decide the next read.
 * When reading with `repodex <range> <path>`, do not exceed known map bounds. If you need adjacent content, request a separate range.
 * Before any `repodex <range> <path>`, you must know exact bounds from map snapshot or `repodex <path> info`. No guessing ranges.
 * For function or type bodies, use the existing map snapshot entry (or run `repodex map snapshot sync` if stale) and read within that range. Do not read large ad-hoc slices.
@@ -133,6 +136,8 @@ Rules:
 Use when you already know the file path.
 Header (default): `>lines<T> out<ranges> [next=p:<k>]` (if `next=` is present, rerun with `p:<k>`).
 Header (`info`): format `lines<num> pages<num>` by default; when file hashes are enabled it becomes `lines<num> <hash> pages<num>`. Structure lines follow when available; output is compact and single-line ranges may be compressed.
+Rules:
+- Prefer a single read command for the immediate need. Avoid `repodex <path> info && repodex <path>` unless `info` output is required for a concrete next step.
 
 Example of the header followed by structure lines:
 ```

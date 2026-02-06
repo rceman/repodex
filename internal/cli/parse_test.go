@@ -610,6 +610,16 @@ func TestParseMemWhoami(t *testing.T) {
 	}
 }
 
+func TestParseMemPath(t *testing.T) {
+	cmd, err := Parse([]string{"mem", "path"})
+	if err != nil {
+		t.Fatalf("parse failed: %v", err)
+	}
+	if cmd.Action != "mem" || cmd.Subcommand != "path" {
+		t.Fatalf("unexpected command: action=%q subcommand=%q", cmd.Action, cmd.Subcommand)
+	}
+}
+
 func TestParseMemUsage(t *testing.T) {
 	if _, err := Parse([]string{"mem"}); err == nil {
 		t.Fatalf("expected error")
@@ -618,6 +628,9 @@ func TestParseMemUsage(t *testing.T) {
 		t.Fatalf("expected error")
 	}
 	if _, err := Parse([]string{"mem", "whoami", "--json"}); err == nil {
+		t.Fatalf("expected error")
+	}
+	if _, err := Parse([]string{"mem", "path", "extra"}); err == nil {
 		t.Fatalf("expected error")
 	}
 	if _, err := Parse([]string{"mem", "whomai"}); err == nil {

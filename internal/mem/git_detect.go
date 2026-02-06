@@ -106,6 +106,10 @@ func detectDefaultBranch(root string) string {
 			return branch
 		}
 	}
+	initDefault := strings.TrimSpace(gitOutput(root, "config", "--get", "init.defaultBranch"))
+	if initDefault != "" {
+		return initDefault
+	}
 
 	candidates := []string{"main", "master", "trunk", "develop"}
 	for _, name := range candidates {

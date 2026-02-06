@@ -55,3 +55,12 @@ func runMemWhoami() error {
 	_, _ = fmt.Fprintf(os.Stdout, "db: %s\n", ctx.DBPath)
 	return nil
 }
+
+func runMemPath() error {
+	path, err := mem.DBPath()
+	if err != nil {
+		return err
+	}
+	_, _ = fmt.Fprintln(os.Stdout, path)
+	return nil
+}

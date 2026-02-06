@@ -8,50 +8,72 @@ import (
 	"testing"
 )
 
-func TestDetectGitContextOnBranch(t *testing.T) {
-	root := initGitRepoForMemTest(t)
-	runGitMem(t, root, "remote", "add", "origin", "git@github.com:memkit/repodex.git")
-	runGitMem(t, root, "checkout", "-b", "main")
+func TestDetectDefaultBranchOrdering(t *testing.T) {
+	t.Run("origin head wins", func(t *testing.T) {
+		root := initGitRepoForMemTest(t)
+		runGitMem(t, root, "update-ref", "refs/remotes/origin/main", "HEAD")
+		runGitMem(t, root, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
+		runGitMem(t, root, "config", "init.defaultBranch", "master")
+		checkoutBranchMem(t, root, "master")
 
-	ctx, err := detectGitContext(root)
-	if err != nil {
-		t.Fatalf("detectGitContext error: %v", err)
-	}
-	if !ctx.IsGit {
-		t.Fatalf("expected git repo")
-	}
-	if ctx.CurrentBranch != "main" {
-		t.Fatalf("CurrentBranch=%q, want main", ctx.CurrentBranch)
-	}
-	if ctx.BranchKey != "main" {
-		t.Fatalf("BranchKey=%q, want main", ctx.BranchKey)
-	}
-	if ctx.IsDetached {
-		t.Fatalf("expected non-detached head")
-	}
-	if ctx.CanonicalRemote != "github.com/memkit/repodex" {
-		t.Fatalf("CanonicalRemote=%q", ctx.CanonicalRemote)
-	}
+		got := detectDefaultBranch(root)
+		if got != "main" {
+			t.Fatalf("default branch=%q, want main", got)
+		}
+	})
+
+	t.Run("init default branch fallback", func(t *testing.T) {
+		root := initGitRepoForMemTest(t)
+		checkoutBranchMem(t, root, "feature/mem")
+		runGitMem(t, root, "config", "init.defaultBranch", "main")
+
+		got := detectDefaultBranch(root)
+		if got != "main" {
+			t.Fatalf("default branch=%q, want main", got)
+		}
+	})
+
+	t.Run("local main fallback", func(t *testing.T) {
+		root := initGitRepoForMemTest(t)
+		runGitMem(t, root, "config", "init.defaultBranch", "")
+		checkoutBranchMem(t, root, "main")
+
+		got := detectDefaultBranch(root)
+		if got != "main" {
+			t.Fatalf("default branch=%q, want main", got)
+		}
+	})
+
+	t.Run("local master fallback", func(t *testing.T) {
+		root := initGitRepoForMemTest(t)
+		runGitMem(t, root, "config", "init.defaultBranch", "")
+		checkoutBranchMem(t, root, "master")
+
+		got := detectDefaultBranch(root)
+		if got != "master" {
+			t.Fatalf("default branch=%q, want master", got)
+		}
+	})
 }
 
-func TestDetectGitContextDetached(t *testing.T) {
+func TestResolveContextDetachedScopeDefaultProject(t *testing.T) {
 	root := initGitRepoForMemTest(t)
 	runGitMem(t, root, "checkout", "-b", "feature/mem")
 	head := strings.TrimSpace(runGitMem(t, root, "rev-parse", "HEAD"))
 	runGitMem(t, root, "checkout", head)
 
-	ctx, err := detectGitContext(root)
+	ctx, err := ResolveContext(root)
 	if err != nil {
-		t.Fatalf("detectGitContext error: %v", err)
+		t.Fatalf("ResolveContext error: %v", err)
 	}
 	if !ctx.IsDetached {
-		t.Fatalf("expected detached head")
-	}
-	if ctx.CurrentBranch != "" {
-		t.Fatalf("CurrentBranch=%q, want empty", ctx.CurrentBranch)
+		t.Fatalf("expected detached context")
 	}
 	if !strings.HasPrefix(ctx.BranchKey, "detached:") {
 		t.Fatalf("BranchKey=%q, want detached:*", ctx.BranchKey)
+	}
+	if ctx.DefaultWriteScope != "project" {
+		t.Fatalf("DefaultWriteScope=%q, want project", ctx.DefaultWriteScope)
 	}
 }
 
@@ -77,4 +99,14 @@ func runGitMem(t *testing.T, root string, args ...string) string {
 		t.Fatalf("git %v failed: %v\n%s", args, err, string(out))
 	}
 	return string(out)
+}
+
+func checkoutBranchMem(t *testing.T, root string, name string) {
+	t.Helper()
+	cmd := exec.Command("git", "-C", root, "checkout", "-b", name)
+	if out, err := cmd.CombinedOutput(); err == nil {
+		_ = out
+		return
+	}
+	runGitMem(t, root, "checkout", name)
 }

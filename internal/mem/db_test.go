@@ -3,6 +3,7 @@ package mem
 import (
 	"database/sql"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	_ "modernc.org/sqlite"
@@ -44,5 +45,101 @@ func TestInitStoreKeepsExistingNameWithoutOverride(t *testing.T) {
 	}
 	if got != "first-name" {
 		t.Fatalf("name=%q, want first-name", got)
+	}
+}
+
+func TestEnsureSchemaFreshAndIdempotent(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "mem.db")
+	db, err := openDB(dbPath)
+	if err != nil {
+		t.Fatalf("openDB error: %v", err)
+	}
+	defer func() {
+		if closeErr := db.Close(); closeErr != nil {
+			t.Fatalf("close db: %v", closeErr)
+		}
+	}()
+
+	if err := EnsureSchema(db); err != nil {
+		t.Fatalf("EnsureSchema fresh error: %v", err)
+	}
+	if err := EnsureSchema(db); err != nil {
+		t.Fatalf("EnsureSchema idempotent error: %v", err)
+	}
+
+	var version int
+	if err := db.QueryRow("SELECT schema_version FROM meta WHERE id = 1").Scan(&version); err != nil {
+		t.Fatalf("query version: %v", err)
+	}
+	if version != 1 {
+		t.Fatalf("schema_version=%d, want 1", version)
+	}
+}
+
+func TestEnsureSchemaNewerDBError(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "mem.db")
+	db, err := openDB(dbPath)
+	if err != nil {
+		t.Fatalf("openDB error: %v", err)
+	}
+	defer func() {
+		if closeErr := db.Close(); closeErr != nil {
+			t.Fatalf("close db: %v", closeErr)
+		}
+	}()
+
+	if _, err := db.Exec(`CREATE TABLE IF NOT EXISTS meta (
+		id INTEGER PRIMARY KEY CHECK (id = 1),
+		schema_version INTEGER NOT NULL
+	);`); err != nil {
+		t.Fatalf("create meta: %v", err)
+	}
+	if _, err := db.Exec(`INSERT OR REPLACE INTO meta(id, schema_version) VALUES (1, 999);`); err != nil {
+		t.Fatalf("seed meta: %v", err)
+	}
+
+	err = EnsureSchema(db)
+	if err == nil {
+		t.Fatalf("expected newer-db error")
+	}
+	if !strings.Contains(err.Error(), "newer DB; upgrade repodex") {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestOpenDBSetsPragmas(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "mem.db")
+	db, err := openDB(dbPath)
+	if err != nil {
+		t.Fatalf("openDB error: %v", err)
+	}
+	defer func() {
+		if closeErr := db.Close(); closeErr != nil {
+			t.Fatalf("close db: %v", closeErr)
+		}
+	}()
+
+	var busyTimeout int
+	if err := db.QueryRow("PRAGMA busy_timeout;").Scan(&busyTimeout); err != nil {
+		t.Fatalf("pragma busy_timeout: %v", err)
+	}
+	if busyTimeout != 5000 {
+		t.Fatalf("busy_timeout=%d, want 5000", busyTimeout)
+	}
+
+	var foreignKeys int
+	if err := db.QueryRow("PRAGMA foreign_keys;").Scan(&foreignKeys); err != nil {
+		t.Fatalf("pragma foreign_keys: %v", err)
+	}
+	if foreignKeys != 1 {
+		t.Fatalf("foreign_keys=%d, want 1", foreignKeys)
+	}
+
+	var journalMode string
+	if err := db.QueryRow("PRAGMA journal_mode;").Scan(&journalMode); err != nil {
+		t.Fatalf("pragma journal_mode: %v", err)
+	}
+	if strings.ToLower(strings.TrimSpace(journalMode)) != "wal" {
+		t.Fatalf("journal_mode=%q, want wal", journalMode)
 	}
 }
