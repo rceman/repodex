@@ -19,6 +19,7 @@ import (
 	"github.com/memkit/repodex/internal/lang"
 	"github.com/memkit/repodex/internal/lang/factory"
 	"github.com/memkit/repodex/internal/profile"
+	"github.com/memkit/repodex/internal/runtimecache"
 	"github.com/memkit/repodex/internal/scan"
 	"github.com/memkit/repodex/internal/statusx"
 	"github.com/memkit/repodex/internal/store"
@@ -54,6 +55,8 @@ type StatusResponse struct {
 
 // Run executes the CLI app and returns an exit code.
 func Run(args []string) int {
+	_, _ = runtimecache.EnsureTiktokenEnv()
+
 	if req, handled, err := parseImplicitFetchArgs(args); handled {
 		if err != nil {
 			_, _ = fmt.Fprintln(os.Stderr, err)

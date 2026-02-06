@@ -6,6 +6,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"time"
+
+	"github.com/memkit/repodex/internal/runtimecache"
 )
 
 func main() {
@@ -26,6 +28,25 @@ func main() {
 	cmd.Stdin = os.Stdin
 	if err := cmd.Run(); err != nil {
 		fail("go install", err)
+	}
+
+	cacheDir, err := runtimecache.TiktokenCacheDir()
+	if err != nil {
+		fail("resolve tokenizer cache dir", err)
+	}
+	if err := os.MkdirAll(cacheDir, 0o755); err != nil {
+		fail("create tokenizer cache dir", err)
+	}
+
+	bootstrap := exec.Command("go", "run", "./cmd/tokenizer", "-enc", "o200k_base")
+	bootstrap.Stdout = os.Stdout
+	bootstrap.Stderr = os.Stderr
+	bootstrap.Env = append(os.Environ(),
+		"TIKTOKEN_CACHE_DIR="+cacheDir,
+		"DATA_GYM_CACHE_DIR="+cacheDir,
+	)
+	if err := bootstrap.Run(); err != nil {
+		fail("bootstrap o200k_base tokenizer cache", err)
 	}
 }
 

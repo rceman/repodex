@@ -18,10 +18,12 @@ run_quiet() {
 }
 
 exe=""
+os_name="$(uname -s)"
+arch_name="$(uname -m)"
 if [[ "${OS:-}" == "Windows_NT" ]]; then
   exe=".exe"
 else
-  case "$(uname -s)" in
+  case "${os_name}" in
     MINGW*|MSYS*|CYGWIN*)
       exe=".exe"
       ;;
@@ -40,6 +42,15 @@ if [[ "${FORCE_BUILD_TOOLS:-}" != "1" && -f "$bin_path" ]]; then
       fi
     fi
   fi
+fi
+
+if ! command -v cargo >/dev/null 2>&1; then
+  if [[ "${os_name}" == "Darwin" && "${arch_name}" == "arm64" ]]; then
+    echo "missing cargo for tree sitter builds using regex fallback"
+    exit 0
+  fi
+  echo "cargo not found; install Rust toolchain (https://rustup.rs) or set FORCE_BUILD_TOOLS=0 with an existing binary"
+  exit 1
 fi
 
 run_quiet cargo build --release -p repodex-tree-sitter-svelte -q --manifest-path tools/tree_sitter/Cargo.toml
