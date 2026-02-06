@@ -3,6 +3,9 @@ package app
 import (
 	"fmt"
 	"os"
+	"strconv"
+	"strings"
+	"time"
 
 	"github.com/memkit/repodex/internal/mem"
 )
@@ -62,5 +65,50 @@ func runMemPath() error {
 		return err
 	}
 	_, _ = fmt.Fprintln(os.Stdout, path)
+	return nil
+}
+
+func runMemLogs(limit int, since string, contains string) error {
+	if trimmed := strings.TrimSpace(since); trimmed != "" {
+		if _, err := time.Parse(time.RFC3339, trimmed); err != nil {
+			return fmt.Errorf("invalid --since %q (expected RFC3339)", since)
+		}
+	}
+	path, err := mem.DBPath()
+	if err != nil {
+		return err
+	}
+	rows, err := mem.ListCommandLogs(path, mem.CommandLogFilter{
+		Limit:    limit,
+		SinceUTC: since,
+		Contains: contains,
+	})
+	if err != nil {
+		return err
+	}
+	for _, row := range rows {
+		cmdText := "repodex"
+		if trimmed := strings.TrimSpace(row.CmdText); trimmed != "" {
+			cmdText += " " + trimmed
+		}
+		project := "null"
+		if row.ProjectID.Valid {
+			project = strconv.FormatInt(row.ProjectID.Int64, 10)
+		}
+		worktree := "null"
+		if row.WorktreeID.Valid {
+			worktree = strconv.FormatInt(row.WorktreeID.Int64, 10)
+		}
+		_, _ = fmt.Fprintf(
+			os.Stdout,
+			"%s cmd=%q exit=%d ms=%d project=%s worktree_ref=%s\n",
+			row.TSUTC,
+			cmdText,
+			row.ExitCode,
+			row.DurationMS,
+			project,
+			worktree,
+		)
+	}
 	return nil
 }

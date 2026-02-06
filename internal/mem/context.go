@@ -1,5 +1,7 @@
+// Package mem manages global memory context and persistence metadata.
 package mem
 
+// Context describes resolved repository/worktree identity and mem DB path.
 type Context struct {
 	RepoRoot          string
 	WorktreePath      string
@@ -41,10 +43,13 @@ func ResolveContext(cwd string) (Context, error) {
 		DBPath:          dbPath,
 	}
 	ctx.ProjectName = deriveProjectName(ctx.CanonicalRemote, ctx.WorktreePath)
-	ctx.ProjectID = projectID(ctx.CanonicalRemote, ctx.WorktreePath)
-	ctx.WorktreeID = worktreeID(ctx.ProjectID, ctx.WorktreePath)
+	ctx.ProjectID = ctx.CanonicalRemote
+	if ctx.ProjectID == "" {
+		ctx.ProjectID = ctx.WorktreePath
+	}
+	ctx.WorktreeID = ctx.WorktreePath
 	if ctx.BranchKey != "" {
-		ctx.BranchID = branchID(ctx.WorktreeID, ctx.BranchKey)
+		ctx.BranchID = ctx.BranchKey
 	}
 	if ctx.CurrentBranch != "" && !ctx.IsDetached {
 		ctx.DefaultWriteScope = "branch"

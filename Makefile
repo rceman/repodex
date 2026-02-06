@@ -7,15 +7,17 @@ test: build_tools
 	@go run ./scripts/tester
 full_test: build_tools
 	@go run ./scripts/tester --full
-format_and_validate: build_tools
-	@"C:\Program Files\Git\bin\bash.exe" scripts/format_and_validate.sh
+format_and_validate:
+	@go run ./scripts/formatter
+	@go run ./scripts/validator
 else
 test: build_tools
 	@go run ./scripts/tester
 full_test: build_tools
 	@go run ./scripts/tester --full
-format_and_validate: build_tools
-	@bash scripts/format_and_validate.sh
+format_and_validate:
+	@go run ./scripts/formatter
+	@go run ./scripts/validator
 endif
 
 install: build_tools

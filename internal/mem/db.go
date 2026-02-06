@@ -1,3 +1,4 @@
+// Package mem manages global memory context and persistence metadata.
 package mem
 
 import (
@@ -8,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	_ "modernc.org/sqlite"
+	_ "modernc.org/sqlite" // Register sqlite driver.
 )
 
 const schemaVersion = 1
@@ -39,31 +40,50 @@ func openDB(path string) (*sql.DB, error) {
 func createV1Schema(db *sql.DB) error {
 	stmts := []string{
 		`CREATE TABLE IF NOT EXISTS projects (
-			project_id TEXT PRIMARY KEY,
+			id INTEGER PRIMARY KEY,
+			canonical_remote TEXT NOT NULL UNIQUE,
 			name TEXT NOT NULL,
-			canonical_remote TEXT NULL,
-			default_branch TEXT NULL,
+			default_branch_id INTEGER NULL,
 			created_at TEXT NOT NULL,
-			last_seen_at TEXT NOT NULL
+			last_seen_at TEXT NOT NULL,
+			FOREIGN KEY(default_branch_id) REFERENCES branches(id)
 		);`,
 		`CREATE TABLE IF NOT EXISTS worktrees (
-			worktree_id TEXT PRIMARY KEY,
-			project_id TEXT NOT NULL,
+			id INTEGER PRIMARY KEY,
+			project_id INTEGER NOT NULL,
 			path TEXT NOT NULL,
 			created_at TEXT NOT NULL,
 			last_seen_at TEXT NOT NULL,
 			UNIQUE(project_id, path),
-			FOREIGN KEY(project_id) REFERENCES projects(project_id)
+			FOREIGN KEY(project_id) REFERENCES projects(id)
 		);`,
 		`CREATE TABLE IF NOT EXISTS branches (
-			branch_id TEXT PRIMARY KEY,
-			worktree_id TEXT NOT NULL,
+			id INTEGER PRIMARY KEY,
+			project_id INTEGER NOT NULL,
+			worktree_id INTEGER NOT NULL,
 			branch_key TEXT NOT NULL,
 			created_at TEXT NOT NULL,
 			last_seen_at TEXT NOT NULL,
 			UNIQUE(worktree_id, branch_key),
-			FOREIGN KEY(worktree_id) REFERENCES worktrees(worktree_id)
+			FOREIGN KEY(project_id) REFERENCES projects(id),
+			FOREIGN KEY(worktree_id) REFERENCES worktrees(id)
 		);`,
+		`CREATE TABLE IF NOT EXISTS command_logs (
+			id INTEGER PRIMARY KEY,
+			ts_utc TEXT NOT NULL,
+			project_id INTEGER NULL,
+			worktree_id INTEGER NULL,
+			task_id INTEGER NULL,
+			cmd_text TEXT NOT NULL,
+			input_tokens INTEGER NOT NULL,
+			output_tokens INTEGER NOT NULL,
+			exit_code INTEGER NOT NULL,
+			duration_ms INTEGER NOT NULL,
+			error_text TEXT NULL
+		);`,
+		`CREATE INDEX IF NOT EXISTS idx_command_logs_ts ON command_logs(ts_utc DESC);`,
+		`CREATE INDEX IF NOT EXISTS idx_command_logs_project_ts ON command_logs(project_id, ts_utc DESC);`,
+		`CREATE INDEX IF NOT EXISTS idx_command_logs_worktree_ts ON command_logs(worktree_id, ts_utc DESC);`,
 	}
 	for _, stmt := range stmts {
 		if _, err := db.Exec(stmt); err != nil {
@@ -113,6 +133,13 @@ func EnsureSchema(db *sql.DB) error {
 }
 
 func upsertContext(db *sql.DB, ctx *Context, nameOverride string) error {
+	if !ctx.IsGit {
+		return fmt.Errorf("mem requires a git repository")
+	}
+	if strings.TrimSpace(ctx.CanonicalRemote) == "" {
+		return fmt.Errorf("mem requires a configured git remote")
+	}
+
 	now := time.Now().UTC().Format(time.RFC3339)
 	tx, err := db.Begin()
 	if err != nil {
@@ -123,7 +150,7 @@ func upsertContext(db *sql.DB, ctx *Context, nameOverride string) error {
 	}()
 
 	var existingName string
-	err = tx.QueryRow(`SELECT name FROM projects WHERE project_id = ?;`, ctx.ProjectID).Scan(&existingName)
+	err = tx.QueryRow(`SELECT name FROM projects WHERE canonical_remote = ?;`, ctx.CanonicalRemote).Scan(&existingName)
 	if err != nil && err != sql.ErrNoRows {
 		return err
 	}
@@ -138,43 +165,56 @@ func upsertContext(db *sql.DB, ctx *Context, nameOverride string) error {
 	ctx.ProjectName = finalName
 
 	_, err = tx.Exec(`
-		INSERT INTO projects(project_id, name, canonical_remote, default_branch, created_at, last_seen_at)
-		VALUES (?, ?, ?, ?, ?, ?)
-		ON CONFLICT(project_id) DO UPDATE SET
+		INSERT INTO projects(canonical_remote, name, created_at, last_seen_at)
+		VALUES (?, ?, ?, ?)
+		ON CONFLICT(canonical_remote) DO UPDATE SET
 			name = excluded.name,
-			canonical_remote = excluded.canonical_remote,
-			default_branch = excluded.default_branch,
 			last_seen_at = excluded.last_seen_at;
-	`, ctx.ProjectID, ctx.ProjectName, nullable(ctx.CanonicalRemote), nullable(ctx.DefaultBranch), now, now)
+	`, ctx.CanonicalRemote, ctx.ProjectName, now, now)
 	if err != nil {
 		return err
 	}
+
+	projectID, err := selectProjectRowID(tx, ctx.CanonicalRemote)
+	if err != nil {
+		return err
+	}
+	ctx.ProjectID = fmt.Sprintf("%d", projectID)
 
 	_, err = tx.Exec(`
-		INSERT INTO worktrees(worktree_id, project_id, path, created_at, last_seen_at)
-		VALUES (?, ?, ?, ?, ?)
-		ON CONFLICT(worktree_id) DO UPDATE SET
-			project_id = excluded.project_id,
-			path = excluded.path,
+		INSERT INTO worktrees(project_id, path, created_at, last_seen_at)
+		VALUES (?, ?, ?, ?)
+		ON CONFLICT(project_id, path) DO UPDATE SET
 			last_seen_at = excluded.last_seen_at;
-	`, ctx.WorktreeID, ctx.ProjectID, ctx.WorktreePath, now, now)
+	`, projectID, ctx.WorktreePath, now, now)
 	if err != nil {
 		return err
 	}
 
-	if ctx.IsGit && strings.TrimSpace(ctx.BranchKey) != "" {
-		if ctx.BranchID == "" {
-			ctx.BranchID = branchID(ctx.WorktreeID, ctx.BranchKey)
+	worktreeID, err := selectWorktreeRowID(tx, projectID, ctx.WorktreePath)
+	if err != nil {
+		return err
+	}
+	ctx.WorktreeID = fmt.Sprintf("%d", worktreeID)
+
+	if strings.TrimSpace(ctx.BranchKey) != "" {
+		branchRowID, branchErr := upsertBranch(tx, projectID, worktreeID, ctx.BranchKey, now)
+		if branchErr != nil {
+			return branchErr
 		}
-		_, err = tx.Exec(`
-			INSERT INTO branches(branch_id, worktree_id, branch_key, created_at, last_seen_at)
-			VALUES (?, ?, ?, ?, ?)
-			ON CONFLICT(branch_id) DO UPDATE SET
-				worktree_id = excluded.worktree_id,
-				branch_key = excluded.branch_key,
-				last_seen_at = excluded.last_seen_at;
-		`, ctx.BranchID, ctx.WorktreeID, ctx.BranchKey, now, now)
-		if err != nil {
+		ctx.BranchID = fmt.Sprintf("%d", branchRowID)
+	}
+
+	if strings.TrimSpace(ctx.DefaultBranch) != "" {
+		defaultBranchID, branchErr := upsertBranch(tx, projectID, worktreeID, ctx.DefaultBranch, now)
+		if branchErr != nil {
+			return branchErr
+		}
+		if _, err = tx.Exec(`
+			UPDATE projects
+			SET default_branch_id = ?, last_seen_at = ?
+			WHERE id = ?;
+		`, defaultBranchID, now, projectID); err != nil {
 			return err
 		}
 	}
@@ -183,6 +223,52 @@ func upsertContext(db *sql.DB, ctx *Context, nameOverride string) error {
 		return err
 	}
 	return nil
+}
+
+func upsertBranch(tx *sql.Tx, projectID int64, worktreeID int64, branchKey string, now string) (int64, error) {
+	_, err := tx.Exec(`
+		INSERT INTO branches(project_id, worktree_id, branch_key, created_at, last_seen_at)
+		VALUES (?, ?, ?, ?, ?)
+		ON CONFLICT(worktree_id, branch_key) DO UPDATE SET
+			project_id = excluded.project_id,
+			last_seen_at = excluded.last_seen_at;
+	`, projectID, worktreeID, branchKey, now, now)
+	if err != nil {
+		return 0, err
+	}
+	var id int64
+	if err := tx.QueryRow(`
+		SELECT id
+		FROM branches
+		WHERE worktree_id = ? AND branch_key = ?;
+	`, worktreeID, branchKey).Scan(&id); err != nil {
+		return 0, err
+	}
+	return id, nil
+}
+
+func selectProjectRowID(tx *sql.Tx, canonicalRemote string) (int64, error) {
+	var id int64
+	if err := tx.QueryRow(`
+		SELECT id
+		FROM projects
+		WHERE canonical_remote = ?;
+	`, canonicalRemote).Scan(&id); err != nil {
+		return 0, err
+	}
+	return id, nil
+}
+
+func selectWorktreeRowID(tx *sql.Tx, projectID int64, path string) (int64, error) {
+	var id int64
+	if err := tx.QueryRow(`
+		SELECT id
+		FROM worktrees
+		WHERE project_id = ? AND path = ?;
+	`, projectID, path).Scan(&id); err != nil {
+		return 0, err
+	}
+	return id, nil
 }
 
 func nullable(v string) any {

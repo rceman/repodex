@@ -34,10 +34,11 @@ func TestResolveContextNonGit(t *testing.T) {
 }
 
 func TestInitStoreCreatesDB(t *testing.T) {
-	dir := t.TempDir()
-	t.Setenv("XDG_STATE_HOME", filepath.Join(dir, "state"))
+	root := initGitRepoForMemTest(t)
+	runGitMem(t, root, "remote", "add", "origin", "git@github.com:memkit/repodex.git")
+	t.Setenv("XDG_STATE_HOME", filepath.Join(t.TempDir(), "state"))
 
-	ctx, err := ResolveContext(dir)
+	ctx, err := ResolveContext(root)
 	if err != nil {
 		t.Fatalf("ResolveContext error: %v", err)
 	}
@@ -53,5 +54,18 @@ func TestInitStoreCreatesDB(t *testing.T) {
 	}
 	if ctx.ProjectName != "demo" {
 		t.Fatalf("ProjectName=%q, want demo", ctx.ProjectName)
+	}
+}
+
+func TestInitStoreRequiresConfiguredRemote(t *testing.T) {
+	root := initGitRepoForMemTest(t)
+	t.Setenv("XDG_STATE_HOME", filepath.Join(t.TempDir(), "state"))
+
+	ctx, err := ResolveContext(root)
+	if err != nil {
+		t.Fatalf("ResolveContext error: %v", err)
+	}
+	if err := InitStore(&ctx, "demo"); err == nil {
+		t.Fatalf("expected InitStore to fail without remote")
 	}
 }

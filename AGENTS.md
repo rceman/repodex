@@ -11,6 +11,11 @@ In this repository, any mention of `rules.md` refers to `internal/app/rules.md`.
 
 All executables/binaries produced or unpacked by repodex must be written to and executed from the project-local `.repodex` folder to avoid permission issues.
 
+## Formatting and validation (mandatory)
+
+Do not run manual formatting commands like `gofmt -w <files...>`.
+Always run `make format_and_validate` for formatting/lint validation.
+
 ## Perf plan requests (mandatory)
 
 Always prioritize maximum performance and low resource usage when designing solutions.

@@ -620,6 +620,38 @@ func TestParseMemPath(t *testing.T) {
 	}
 }
 
+func TestParseMemLogsDefaults(t *testing.T) {
+	cmd, err := Parse([]string{"mem", "logs"})
+	if err != nil {
+		t.Fatalf("parse failed: %v", err)
+	}
+	if cmd.Action != "mem" || cmd.Subcommand != "logs" {
+		t.Fatalf("unexpected command: action=%q subcommand=%q", cmd.Action, cmd.Subcommand)
+	}
+	if cmd.MemLogsLimit != 50 {
+		t.Fatalf("limit=%d, want 50", cmd.MemLogsLimit)
+	}
+	if cmd.MemLogsSince != "" || cmd.MemLogsContains != "" {
+		t.Fatalf("unexpected logs filters: since=%q contains=%q", cmd.MemLogsSince, cmd.MemLogsContains)
+	}
+}
+
+func TestParseMemLogsFlags(t *testing.T) {
+	cmd, err := Parse([]string{"mem", "logs", "--limit", "7", "--since", "2026-02-06T18:42:13.127Z", "--contains", "mem init"})
+	if err != nil {
+		t.Fatalf("parse failed: %v", err)
+	}
+	if cmd.MemLogsLimit != 7 {
+		t.Fatalf("limit=%d, want 7", cmd.MemLogsLimit)
+	}
+	if cmd.MemLogsSince != "2026-02-06T18:42:13.127Z" {
+		t.Fatalf("since=%q", cmd.MemLogsSince)
+	}
+	if cmd.MemLogsContains != "mem init" {
+		t.Fatalf("contains=%q", cmd.MemLogsContains)
+	}
+}
+
 func TestParseMemUsage(t *testing.T) {
 	if _, err := Parse([]string{"mem"}); err == nil {
 		t.Fatalf("expected error")
@@ -631,6 +663,15 @@ func TestParseMemUsage(t *testing.T) {
 		t.Fatalf("expected error")
 	}
 	if _, err := Parse([]string{"mem", "path", "extra"}); err == nil {
+		t.Fatalf("expected error")
+	}
+	if _, err := Parse([]string{"mem", "logs", "--limit", "0"}); err == nil {
+		t.Fatalf("expected error")
+	}
+	if _, err := Parse([]string{"mem", "logs", "--since"}); err == nil {
+		t.Fatalf("expected error")
+	}
+	if _, err := Parse([]string{"mem", "logs", "--unknown"}); err == nil {
 		t.Fatalf("expected error")
 	}
 	if _, err := Parse([]string{"mem", "whomai"}); err == nil {

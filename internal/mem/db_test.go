@@ -11,7 +11,8 @@ import (
 
 func TestInitStoreKeepsExistingNameWithoutOverride(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", filepath.Join(t.TempDir(), "state"))
-	cwd := t.TempDir()
+	cwd := initGitRepoForMemTest(t)
+	runGitMem(t, cwd, "remote", "add", "origin", "git@github.com:memkit/repodex.git")
 
 	ctx, err := ResolveContext(cwd)
 	if err != nil {
@@ -40,7 +41,7 @@ func TestInitStoreKeepsExistingNameWithoutOverride(t *testing.T) {
 	}()
 
 	var got string
-	if err := db.QueryRow("SELECT name FROM projects WHERE project_id = ?", ctx.ProjectID).Scan(&got); err != nil {
+	if err := db.QueryRow("SELECT name FROM projects WHERE canonical_remote = ?", ctx.CanonicalRemote).Scan(&got); err != nil {
 		t.Fatalf("query name: %v", err)
 	}
 	if got != "first-name" {
@@ -142,4 +143,83 @@ func TestOpenDBSetsPragmas(t *testing.T) {
 	if strings.ToLower(strings.TrimSpace(journalMode)) != "wal" {
 		t.Fatalf("journal_mode=%q, want wal", journalMode)
 	}
+}
+
+func TestEnsureSchemaUsesIntegerPrimaryKeys(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "mem.db")
+	db, err := openDB(dbPath)
+	if err != nil {
+		t.Fatalf("openDB error: %v", err)
+	}
+	defer func() {
+		if closeErr := db.Close(); closeErr != nil {
+			t.Fatalf("close db: %v", closeErr)
+		}
+	}()
+	if err := EnsureSchema(db); err != nil {
+		t.Fatalf("EnsureSchema error: %v", err)
+	}
+
+	assertHasColumn := func(table string, column string) {
+		t.Helper()
+		rows, qErr := db.Query("PRAGMA table_info(" + table + ");")
+		if qErr != nil {
+			t.Fatalf("pragma table_info(%s): %v", table, qErr)
+		}
+		defer func() {
+			_ = rows.Close()
+		}()
+		found := false
+		for rows.Next() {
+			var cid int
+			var name string
+			var ctype string
+			var notnull int
+			var dflt sql.NullString
+			var pk int
+			if scanErr := rows.Scan(&cid, &name, &ctype, &notnull, &dflt, &pk); scanErr != nil {
+				t.Fatalf("scan table_info(%s): %v", table, scanErr)
+			}
+			if name == column {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Fatalf("column %s missing from %s", column, table)
+		}
+	}
+
+	assertMissingColumn := func(table string, column string) {
+		t.Helper()
+		rows, qErr := db.Query("PRAGMA table_info(" + table + ");")
+		if qErr != nil {
+			t.Fatalf("pragma table_info(%s): %v", table, qErr)
+		}
+		defer func() {
+			_ = rows.Close()
+		}()
+		for rows.Next() {
+			var cid int
+			var name string
+			var ctype string
+			var notnull int
+			var dflt sql.NullString
+			var pk int
+			if scanErr := rows.Scan(&cid, &name, &ctype, &notnull, &dflt, &pk); scanErr != nil {
+				t.Fatalf("scan table_info(%s): %v", table, scanErr)
+			}
+			if name == column {
+				t.Fatalf("column %s unexpectedly present in %s", column, table)
+			}
+		}
+	}
+
+	assertHasColumn("projects", "id")
+	assertHasColumn("worktrees", "id")
+	assertHasColumn("branches", "id")
+	assertHasColumn("projects", "default_branch_id")
+	assertMissingColumn("projects", "project_id")
+	assertMissingColumn("worktrees", "worktree_id")
+	assertMissingColumn("branches", "branch_id")
 }

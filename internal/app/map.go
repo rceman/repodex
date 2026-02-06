@@ -206,17 +206,18 @@ func buildMapInternal(root string, format string, compressRanges bool, noRangeSe
 				return mapBuildResult{}, err
 			}
 			var entries []lang.StructureEntry
-			if ext == ".go" {
+			switch ext {
+			case ".go":
 				entries, err = golang.GoStructureExtractor{}.Structure(path, src)
-			} else if ext == ".php" {
+			case ".php":
 				entries, err = php.PHPStructureExtractor{}.Structure(path, src)
-			} else if ext == ".svelte" {
+			case ".svelte":
 				entries, err = svelte.SvelteStructureExtractor{}.Structure(path, src)
-			} else if ext == ".rs" {
+			case ".rs":
 				entries, err = rust.RustStructureExtractor{}.Structure(path, src)
-			} else if ext == ".ts" || ext == ".tsx" {
+			case ".ts", ".tsx":
 				entries, err = ts.TSStructureExtractor{}.Structure(path, src)
-			} else {
+			default:
 				entries, err = python.PythonStructureExtractor{}.Structure(path, src)
 			}
 			if err != nil {

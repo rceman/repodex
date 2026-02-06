@@ -1,3 +1,4 @@
+// Package app provides the repodex command runtime and command handlers.
 package app
 
 import (
@@ -56,7 +57,12 @@ type StatusResponse struct {
 // Run executes the CLI app and returns an exit code.
 func Run(args []string) int {
 	_, _ = runtimecache.EnsureTiktokenEnv()
+	return runWithCommandLogging(args, func() int {
+		return run(args)
+	})
+}
 
+func run(args []string) int {
 	if req, handled, err := parseImplicitFetchArgs(args); handled {
 		if err != nil {
 			_, _ = fmt.Fprintln(os.Stderr, err)
@@ -316,6 +322,12 @@ func Run(args []string) int {
 			return 0
 		case "path":
 			if err := runMemPath(); err != nil {
+				_, _ = fmt.Fprintln(os.Stderr, err)
+				return 1
+			}
+			return 0
+		case "logs":
+			if err := runMemLogs(cmd.MemLogsLimit, cmd.MemLogsSince, cmd.MemLogsContains); err != nil {
 				_, _ = fmt.Fprintln(os.Stderr, err)
 				return 1
 			}

@@ -34,7 +34,9 @@ func loadTokensCache(root string) (map[string]tokenCacheEntry, bool, error) {
 		}
 		return nil, false, err
 	}
-	defer f.Close()
+	defer func() {
+		_ = f.Close()
+	}()
 
 	var magic uint32
 	if err := binary.Read(f, binary.LittleEndian, &magic); err != nil {

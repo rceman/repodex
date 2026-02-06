@@ -1,3 +1,4 @@
+// Package cli parses repodex command-line arguments into structured commands.
 package cli
 
 import (
@@ -37,6 +38,9 @@ type Command struct {
 	MapDiffFull       bool
 	StructureFormat   string
 	MemName           string
+	MemLogsLimit      int
+	MemLogsSince      string
+	MemLogsContains   string
 }
 
 // Parse converts argv into a Command description.
@@ -281,6 +285,44 @@ func Parse(args []string) (Command, error) {
 				return Command{}, fmt.Errorf("usage: repodex mem path")
 			}
 			return Command{Action: "mem", Subcommand: "path"}, nil
+		case "logs":
+			parsed := Command{
+				Action:       "mem",
+				Subcommand:   "logs",
+				MemLogsLimit: 50,
+			}
+			for i := 2; i < len(args); i++ {
+				switch args[i] {
+				case "--limit":
+					if i+1 >= len(args) {
+						return Command{}, fmt.Errorf("usage: repodex mem logs [--limit N] [--since <RFC3339>] [--contains <text>]")
+					}
+					n, convErr := strconv.Atoi(args[i+1])
+					if convErr != nil || n <= 0 {
+						return Command{}, fmt.Errorf("invalid --limit %s", args[i+1])
+					}
+					parsed.MemLogsLimit = n
+					i++
+				case "--since":
+					if i+1 >= len(args) {
+						return Command{}, fmt.Errorf("usage: repodex mem logs [--limit N] [--since <RFC3339>] [--contains <text>]")
+					}
+					parsed.MemLogsSince = strings.TrimSpace(args[i+1])
+					if parsed.MemLogsSince == "" {
+						return Command{}, fmt.Errorf("usage: repodex mem logs [--limit N] [--since <RFC3339>] [--contains <text>]")
+					}
+					i++
+				case "--contains":
+					if i+1 >= len(args) {
+						return Command{}, fmt.Errorf("usage: repodex mem logs [--limit N] [--since <RFC3339>] [--contains <text>]")
+					}
+					parsed.MemLogsContains = args[i+1]
+					i++
+				default:
+					return Command{}, fmt.Errorf("unknown flag %s", args[i])
+				}
+			}
+			return parsed, nil
 		default:
 			return Command{}, fmt.Errorf("unknown mem subcommand %s", args[1])
 		}

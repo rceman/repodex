@@ -1,8 +1,6 @@
 package mem
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"net/url"
 	"path/filepath"
 	"strings"
@@ -69,28 +67,4 @@ func deriveProjectName(canonicalRemote string, worktreePath string) string {
 		return "project"
 	}
 	return name
-}
-
-func projectID(canonicalRemote string, worktreePath string) string {
-	if canonicalRemote != "" {
-		return hashPrefix("git:"+canonicalRemote, 16)
-	}
-	return hashPrefix("path:"+worktreePath, 16)
-}
-
-func worktreeID(projectID string, worktreePath string) string {
-	return hashPrefix(projectID+":wt:"+worktreePath, 12)
-}
-
-func branchID(worktreeID string, branchKey string) string {
-	return hashPrefix(worktreeID+":br:"+branchKey, 12)
-}
-
-func hashPrefix(s string, n int) string {
-	sum := sha256.Sum256([]byte(s))
-	hexed := hex.EncodeToString(sum[:])
-	if n <= 0 || n > len(hexed) {
-		return hexed
-	}
-	return hexed[:n]
 }
