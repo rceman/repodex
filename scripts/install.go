@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/memkit/repodex/internal/runtimecache"
+	"github.com/memkit/repodex/internal/tooling"
 )
 
 func main() {
@@ -81,9 +82,10 @@ func ensureGolangCILint(root string) (string, error) {
 	}
 
 	candidates := []string{
-		"github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.8.0",
-		"github.com/golangci/golangci-lint/cmd/golangci-lint@v1.64.8",
-		"github.com/golangci/golangci-lint/cmd/golangci-lint@v1.54.2",
+		"github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v" + tooling.GolangCILintVersion,
+	}
+	for _, v := range tooling.GolangCILintFallbackVersions {
+		candidates = append(candidates, "github.com/golangci/golangci-lint/cmd/golangci-lint@v"+v)
 	}
 	var lastErr error
 	for _, pkg := range candidates {
@@ -106,7 +108,7 @@ func ensureGolangCILint(root string) (string, error) {
 }
 
 func downloadGolangCILint(binDir string, binPath string) error {
-	version := "2.8.0"
+	version := tooling.GolangCILintVersion
 	goos := runtime.GOOS
 	goarch := runtime.GOARCH
 

@@ -31,6 +31,11 @@ Supported profiles: `typescript`, `ts_js`, `svelte`, `go`, `php`, `python`, `rus
 
 - If GoLand/IntelliJ shows module errors like "build constraints exclude all the Go files" for dependencies (for example `tiktoken-go`) while CLI builds are fine, use `File -> Invalidate Caches / Restart` and wait for reindex.
 
+## Tooling
+
+- `make install` bootstraps `golangci-lint` into `.repodex/bin`.
+- Pinned version source of truth: `internal/tooling/lint.go` (`GolangCILintVersion`).
+
 ## Config
 
 - `.repodex.json` supports optional overrides:

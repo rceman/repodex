@@ -16,6 +16,12 @@ All executables/binaries produced or unpacked by repodex must be written to and 
 Do not run manual formatting commands like `gofmt -w <files...>`.
 Always run `make format_and_validate` for formatting/lint validation.
 
+## Tool version source of truth (mandatory)
+
+Pinned tool versions must be defined in `internal/tooling/*.go` constants and reused by scripts/docs.
+Current source of truth example: `internal/tooling/lint.go` (`GolangCILintVersion`).
+When adding new tools, define their pinned versions there instead of duplicating literal versions across files.
+
 ## Perf plan requests (mandatory)
 
 Always prioritize maximum performance and low resource usage when designing solutions.

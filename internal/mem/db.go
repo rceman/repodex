@@ -68,6 +68,28 @@ func createV1Schema(db *sql.DB) error {
 			FOREIGN KEY(project_id) REFERENCES projects(id),
 			FOREIGN KEY(worktree_id) REFERENCES worktrees(id)
 		);`,
+		`CREATE TRIGGER IF NOT EXISTS trg_projects_default_branch_insert
+		AFTER INSERT ON projects
+		WHEN NEW.default_branch_id IS NOT NULL
+		AND NOT EXISTS (
+			SELECT 1
+			FROM branches b
+			WHERE b.id = NEW.default_branch_id AND b.project_id = NEW.id
+		)
+		BEGIN
+			SELECT RAISE(ABORT, 'default_branch_id must belong to the same project');
+		END;`,
+		`CREATE TRIGGER IF NOT EXISTS trg_projects_default_branch_update
+		AFTER UPDATE OF default_branch_id ON projects
+		WHEN NEW.default_branch_id IS NOT NULL
+		AND NOT EXISTS (
+			SELECT 1
+			FROM branches b
+			WHERE b.id = NEW.default_branch_id AND b.project_id = NEW.id
+		)
+		BEGIN
+			SELECT RAISE(ABORT, 'default_branch_id must belong to the same project');
+		END;`,
 		`CREATE TABLE IF NOT EXISTS command_logs (
 			id INTEGER PRIMARY KEY,
 			ts_utc TEXT NOT NULL,
@@ -96,9 +118,15 @@ func createV1Schema(db *sql.DB) error {
 	return nil
 }
 
-// ApplyMigrations is a placeholder for future schema upgrades.
-func ApplyMigrations(from, to int) error {
+// ApplyMigrations upgrades schema between known versions.
+func ApplyMigrations(db *sql.DB, from, to int) error {
 	if from == to {
+		return nil
+	}
+	if from == 0 && to == 1 {
+		if err := createV1Schema(db); err != nil {
+			return err
+		}
 		return nil
 	}
 	return fmt.Errorf("no migrations available from %d to %d", from, to)
@@ -126,7 +154,7 @@ func EnsureSchema(db *sql.DB) error {
 		return fmt.Errorf("newer DB; upgrade repodex")
 	}
 	if version < schemaVersion {
-		return ApplyMigrations(version, schemaVersion)
+		return ApplyMigrations(db, version, schemaVersion)
 	}
 
 	return createV1Schema(db)

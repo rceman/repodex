@@ -223,3 +223,71 @@ func TestEnsureSchemaUsesIntegerPrimaryKeys(t *testing.T) {
 	assertMissingColumn("worktrees", "worktree_id")
 	assertMissingColumn("branches", "branch_id")
 }
+
+func TestEnsureSchemaMigratesFromVersionZero(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "mem.db")
+	db, err := openDB(dbPath)
+	if err != nil {
+		t.Fatalf("openDB error: %v", err)
+	}
+	defer func() {
+		if closeErr := db.Close(); closeErr != nil {
+			t.Fatalf("close db: %v", closeErr)
+		}
+	}()
+	if _, err := db.Exec(`CREATE TABLE IF NOT EXISTS meta (
+		id INTEGER PRIMARY KEY CHECK (id = 1),
+		schema_version INTEGER NOT NULL
+	);`); err != nil {
+		t.Fatalf("create meta: %v", err)
+	}
+	if _, err := db.Exec(`INSERT OR REPLACE INTO meta(id, schema_version) VALUES (1, 0);`); err != nil {
+		t.Fatalf("seed meta: %v", err)
+	}
+	if err := EnsureSchema(db); err != nil {
+		t.Fatalf("EnsureSchema migration error: %v", err)
+	}
+	var version int
+	if err := db.QueryRow("SELECT schema_version FROM meta WHERE id = 1").Scan(&version); err != nil {
+		t.Fatalf("query version: %v", err)
+	}
+	if version != 1 {
+		t.Fatalf("schema_version=%d, want 1", version)
+	}
+}
+
+func TestProjectsDefaultBranchMustBelongToSameProject(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "mem.db")
+	db, err := openDB(dbPath)
+	if err != nil {
+		t.Fatalf("openDB error: %v", err)
+	}
+	defer func() {
+		if closeErr := db.Close(); closeErr != nil {
+			t.Fatalf("close db: %v", closeErr)
+		}
+	}()
+	if err := EnsureSchema(db); err != nil {
+		t.Fatalf("EnsureSchema error: %v", err)
+	}
+
+	now := "2026-02-07T00:00:00Z"
+	if _, err := db.Exec(`INSERT INTO projects(canonical_remote, name, created_at, last_seen_at) VALUES
+		('github.com/acme/p1', 'p1', ?, ?),
+		('github.com/acme/p2', 'p2', ?, ?);`, now, now, now, now); err != nil {
+		t.Fatalf("insert projects: %v", err)
+	}
+	if _, err := db.Exec(`INSERT INTO worktrees(project_id, path, created_at, last_seen_at) VALUES
+		(1, '/tmp/p1', ?, ?),
+		(2, '/tmp/p2', ?, ?);`, now, now, now, now); err != nil {
+		t.Fatalf("insert worktrees: %v", err)
+	}
+	if _, err := db.Exec(`INSERT INTO branches(project_id, worktree_id, branch_key, created_at, last_seen_at) VALUES
+		(2, 2, 'main', ?, ?);`, now, now); err != nil {
+		t.Fatalf("insert branch: %v", err)
+	}
+
+	if _, err := db.Exec(`UPDATE projects SET default_branch_id = 1 WHERE id = 1;`); err == nil {
+		t.Fatalf("expected integrity error for cross-project default_branch_id")
+	}
+}
