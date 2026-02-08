@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/memkit/repodex/internal/config"
 	"github.com/memkit/repodex/internal/fetch"
@@ -20,8 +21,9 @@ import (
 )
 
 const (
-	hitsPerGroup = 6
-	pageCap      = 12
+	hitsPerGroup        = 6
+	pageCap             = 12
+	grepSnippetMaxBytes = 100
 )
 
 const (
@@ -83,7 +85,7 @@ func runSearch(root string, q string, wordsOnly bool, grepOnly bool, matchCase b
 	if extFilterProvided {
 		grepAllowed = allowedIdxExts
 	}
-	grepEntries, err := grepEntries(root, rules, q, grepAllowed, wordsOnly, matchCase)
+	grepEntries, err := grepEntries(root, rules, q, grepAllowed, wordsOnly, matchCase, grepSnippetMaxBytes)
 	if err != nil {
 		return err
 	}
@@ -102,6 +104,10 @@ func runSearch(root string, q string, wordsOnly bool, grepOnly bool, matchCase b
 		return countLines(fullPath)
 	}
 	out, err := renderQPage(q, page, idxEntries, grepEntries, idxExts, sections, lineCounter, wordsOnly, matchCase, cfg.LinesSeparator)
+	if err != nil {
+		return err
+	}
+	out, err = withTokensHeader(out)
 	if err != nil {
 		return err
 	}
@@ -180,7 +186,7 @@ func indexEntries(root string, q string, cfg config.Config, wordsOnly bool, matc
 	return entries, nil
 }
 
-func grepEntries(root string, rules profile.EffectiveRules, q string, allowedExts map[string]struct{}, wordsOnly bool, matchCase bool) ([]qEntry, error) {
+func grepEntries(root string, rules profile.EffectiveRules, q string, allowedExts map[string]struct{}, wordsOnly bool, matchCase bool, maxSnippetBytes int) ([]qEntry, error) {
 	if strings.TrimSpace(q) == "" {
 		return nil, nil
 	}
@@ -209,7 +215,7 @@ func grepEntries(root string, rules profile.EffectiveRules, q string, allowedExt
 			entries = append(entries, qEntry{
 				Path: ref.RelPath,
 				Line: uint32(lineNum),
-				Text: baseCodeLine(line),
+				Text: baseCodeLine(grepLineSnippet(q, line, wordsOnly, matchCase, maxSnippetBytes)),
 			})
 		}
 		if err := scanner.Err(); err != nil {
@@ -776,6 +782,184 @@ func maxScanLineSize(maxFileSize int64) int {
 		return minMax
 	}
 	return int(maxFileSize)
+}
+
+func withTokensHeader(out string) (string, error) {
+	tokens, err := computeMapTokens(out)
+	if err != nil {
+		return "", err
+	}
+	i := strings.IndexByte(out, '\n')
+	if i < 0 {
+		return fmt.Sprintf("%s tokens%d\n", strings.TrimRight(out, "\n"), tokens), nil
+	}
+	return out[:i] + fmt.Sprintf(" tokens%d", tokens) + out[i:], nil
+}
+
+func trimSnippetBytes(value string, maxBytes int) string {
+	if maxBytes <= 0 {
+		return value
+	}
+	if len(value) <= maxBytes {
+		return value
+	}
+	if maxBytes <= 3 {
+		return strings.Repeat(".", maxBytes)
+	}
+	limit := maxBytes - 3
+	cut := limit
+	for cut > 0 && !utf8.ValidString(value[:cut]) {
+		cut--
+	}
+	if cut == 0 {
+		return "..."
+	}
+	return value[:cut] + "..."
+}
+
+func grepLineSnippet(query string, line string, wordsOnly bool, matchCase bool, maxBytes int) string {
+	if maxBytes <= 0 || len(line) <= maxBytes {
+		return line
+	}
+	start, end, ok := findFirstMatchBounds(query, line, wordsOnly, matchCase)
+	if !ok {
+		return trimSnippetBytes(line, maxBytes)
+	}
+	if start < 0 || end <= start || end > len(line) {
+		return trimSnippetBytes(line, maxBytes)
+	}
+	prefixClipped := start > 0
+	suffixClipped := end < len(line)
+	budget := maxBytes
+	if prefixClipped {
+		budget -= 3
+	}
+	if suffixClipped {
+		budget -= 3
+	}
+	if budget <= 0 {
+		return trimSnippetBytes(line, maxBytes)
+	}
+	matchLen := end - start
+	if matchLen >= budget {
+		segment := trimSnippetBytes(line[start:end], budget)
+		if prefixClipped {
+			segment = "..." + segment
+		}
+		if suffixClipped {
+			segment += "..."
+		}
+		return trimSnippetBytes(segment, maxBytes)
+	}
+	remain := budget - matchLen
+	beforeWant := remain / 2
+	afterWant := remain - beforeWant
+	beforeAvail := start
+	afterAvail := len(line) - end
+	if beforeAvail < beforeWant {
+		afterWant += beforeWant - beforeAvail
+		beforeWant = beforeAvail
+	}
+	if afterAvail < afterWant {
+		beforeWant += afterWant - afterAvail
+		afterWant = afterAvail
+	}
+	if beforeWant > beforeAvail {
+		beforeWant = beforeAvail
+	}
+	if afterWant > afterAvail {
+		afterWant = afterAvail
+	}
+	beforeStart := alignStartToRune(line, start-beforeWant)
+	afterEnd := alignEndToRune(line, end+afterWant)
+	segment := line[beforeStart:start] + line[start:end] + line[end:afterEnd]
+	if beforeStart > 0 {
+		segment = "..." + segment
+	}
+	if afterEnd < len(line) {
+		segment += "..."
+	}
+	return trimSnippetBytes(segment, maxBytes)
+}
+
+func findFirstMatchBounds(query string, text string, wordsOnly bool, matchCase bool) (int, int, bool) {
+	terms := splitOrQueries(query)
+	if len(terms) == 0 {
+		return 0, 0, false
+	}
+	searchText := text
+	if !matchCase {
+		searchText = strings.ToLower(text)
+	}
+	for _, term := range terms {
+		raw := strings.TrimSpace(term)
+		if raw == "" {
+			continue
+		}
+		searchTerm := raw
+		if !matchCase {
+			searchTerm = strings.ToLower(raw)
+		}
+		if wordsOnly {
+			start, end, ok := findIdentBounds(searchText, searchTerm)
+			if ok {
+				return start, end, true
+			}
+			continue
+		}
+		idx := strings.Index(searchText, searchTerm)
+		if idx >= 0 {
+			return idx, idx + len(searchTerm), true
+		}
+	}
+	return 0, 0, false
+}
+
+func findIdentBounds(text string, term string) (int, int, bool) {
+	if term == "" {
+		return 0, 0, false
+	}
+	start := 0
+	for {
+		idx := strings.Index(text[start:], term)
+		if idx < 0 {
+			return 0, 0, false
+		}
+		pos := start + idx
+		beforeOK := pos == 0 || !isIdentChar(text[pos-1])
+		afterPos := pos + len(term)
+		afterOK := afterPos >= len(text) || !isIdentChar(text[afterPos])
+		if beforeOK && afterOK {
+			return pos, afterPos, true
+		}
+		start = pos + 1
+	}
+}
+
+func alignStartToRune(value string, start int) int {
+	if start <= 0 {
+		return 0
+	}
+	if start >= len(value) {
+		return len(value)
+	}
+	for start < len(value) && !utf8.RuneStart(value[start]) {
+		start++
+	}
+	return start
+}
+
+func alignEndToRune(value string, end int) int {
+	if end <= 0 {
+		return 0
+	}
+	if end >= len(value) {
+		return len(value)
+	}
+	for end > 0 && !utf8.RuneStart(value[end]) {
+		end--
+	}
+	return end
 }
 
 func minInt(a int, b int) int {

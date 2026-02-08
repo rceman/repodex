@@ -22,7 +22,7 @@ func main() {
 	buildTime := time.Now().UTC().Format("2006-01-02T15:04:05Z")
 	ldflags := fmt.Sprintf("-X github.com/memkit/repodex/internal/buildinfo.BuildTime=%s -X github.com/memkit/repodex/internal/buildinfo.SourceRoot=%s", buildTime, root)
 
-	cmd := exec.Command("go", "install", "-ldflags", ldflags, "./cmd/repodex")
+	cmd := exec.Command("go", "install", "-buildvcs=false", "-ldflags", ldflags, "./cmd/repodex")
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	cmd.Stdin = os.Stdin

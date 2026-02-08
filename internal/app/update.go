@@ -12,17 +12,31 @@ import (
 	"strings"
 )
 
-func runUpdate(repoRoot string) error {
+func runUpdate() error {
 	info := buildinfo.Read()
-	if err := updateRepodexBinary(info.SourceRoot); err != nil {
+	return updateRepodexBinary(info.SourceRoot)
+}
+
+func runStatusCheck(repoRoot string) error {
+	if err := runIndexSync(repoRoot); err != nil {
 		return err
 	}
-	return runIndexSync(repoRoot)
+	info := buildinfo.Read()
+	available, err := isUpdateAvailable(info.SourceRoot)
+	if err != nil {
+		return err
+	}
+	if available {
+		_, err := fmt.Fprintln(os.Stdout, "update available; run `repodex update`")
+		return err
+	}
+	_, err = fmt.Fprintln(os.Stdout, "OK")
+	return err
 }
 
 func updateRepodexBinary(sourceRoot string) error {
 	if strings.TrimSpace(sourceRoot) == "" {
-		_, _ = fmt.Fprintln(os.Stderr, "warning: repodex build source path is unknown; run `make install` in the repodex repo to enable updates")
+		_, _ = fmt.Fprintln(os.Stderr, "warning: repodex build source path is unknown; run `make install` in the repodex repo")
 		return nil
 	}
 	if err := warnIfSourceBehind(sourceRoot); err != nil {
@@ -33,13 +47,36 @@ func updateRepodexBinary(sourceRoot string) error {
 		return err
 	}
 	if !shouldInstall {
-		_, _ = fmt.Fprintln(os.Stderr, "warning: repodex build source does not look like the repodex repo; skipping update")
+		_, _ = fmt.Fprintln(os.Stderr, "warning: repodex build source does not look like the repodex repo; run `make install` from the repodex repo")
 		return nil
 	}
 	if err := runGoInstall(sourceRoot); err != nil {
 		return err
 	}
 	return nil
+}
+
+func isUpdateAvailable(sourceRoot string) (bool, error) {
+	if strings.TrimSpace(sourceRoot) == "" || !hasGit() {
+		return false, nil
+	}
+	ok, err := isGitRepo(sourceRoot)
+	if err != nil {
+		return false, err
+	}
+	if !ok {
+		return false, nil
+	}
+	_ = gitFetchQuiet(sourceRoot)
+	remoteRef := defaultRemoteRef(sourceRoot)
+	if remoteRef == "" {
+		return false, nil
+	}
+	count, err := gitAheadCount(sourceRoot, "HEAD", remoteRef)
+	if err != nil {
+		return false, err
+	}
+	return count > 0, nil
 }
 
 func warnIfSourceBehind(sourceRoot string) error {

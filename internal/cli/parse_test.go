@@ -567,6 +567,22 @@ func TestParseMapInvalidFormat(t *testing.T) {
 	}
 }
 
+func TestParseStatusCommand(t *testing.T) {
+	cmd, err := Parse([]string{"status"})
+	if err != nil {
+		t.Fatalf("parse failed: %v", err)
+	}
+	if cmd.Action != "status" {
+		t.Fatalf("unexpected action %q", cmd.Action)
+	}
+}
+
+func TestParseStatusUnknownFlag(t *testing.T) {
+	if _, err := Parse([]string{"status", "--json"}); err == nil {
+		t.Fatalf("expected error")
+	}
+}
+
 func TestParseUpdateCommand(t *testing.T) {
 	cmd, err := Parse([]string{"update"})
 	if err != nil {
@@ -574,5 +590,27 @@ func TestParseUpdateCommand(t *testing.T) {
 	}
 	if cmd.Action != "update" {
 		t.Fatalf("unexpected action %q", cmd.Action)
+	}
+}
+
+func TestParseUpdateUnknownFlag(t *testing.T) {
+	if _, err := Parse([]string{"update", "--install"}); err == nil {
+		t.Fatalf("expected error")
+	}
+}
+
+func TestParseIndexStatusJSON(t *testing.T) {
+	cmd, err := Parse([]string{"index", "status", "--json"})
+	if err != nil {
+		t.Fatalf("parse failed: %v", err)
+	}
+	if cmd.Action != "index" {
+		t.Fatalf("unexpected action %q", cmd.Action)
+	}
+	if cmd.Subcommand != "status" {
+		t.Fatalf("unexpected subcommand %q", cmd.Subcommand)
+	}
+	if !cmd.JSON {
+		t.Fatalf("expected json=true")
 	}
 }

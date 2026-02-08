@@ -80,6 +80,16 @@ func TestParseImplicitFetchArgsExplicitCommand(t *testing.T) {
 	}
 }
 
+func TestParseImplicitFetchArgsExplicitGrepCommand(t *testing.T) {
+	_, handled, err := parseImplicitFetchArgs([]string{"grep", "needle"})
+	if err != nil {
+		t.Fatalf("parse failed: %v", err)
+	}
+	if handled {
+		t.Fatalf("expected grep command to skip implicit fetch")
+	}
+}
+
 func TestParseImplicitFetchArgsMissingPath(t *testing.T) {
 	_, handled, err := parseImplicitFetchArgs([]string{"10"})
 	if !handled {

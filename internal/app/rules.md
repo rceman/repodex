@@ -1,4 +1,4 @@
-MANDATORY RUN: before each task run `repodex update` to keep repodex up-to-date.
+MANDATORY RUN: before each task run `repodex status` and continue only when it reports `OK`.
 If a command prefix is already approved, run it directly without re-requesting approval.
 
 `repodex` is the primary nav + read tool. Use it instead of ad-hoc grep or full-file reads.

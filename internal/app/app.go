@@ -127,7 +127,7 @@ func Run(args []string) int {
 			_, _ = fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
-		if err := runStatus(repoRoot, cmd.JSON); err != nil {
+		if err := runStatusCheck(repoRoot); err != nil {
 			_, _ = fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
@@ -155,12 +155,7 @@ func Run(args []string) int {
 		}
 		return 0
 	case "update":
-		repoRoot, err := resolveRepoRoot(".")
-		if err != nil {
-			_, _ = fmt.Fprintln(os.Stderr, err)
-			return 1
-		}
-		if err := runUpdate(repoRoot); err != nil {
+		if err := runUpdate(); err != nil {
 			_, _ = fmt.Fprintln(os.Stderr, err)
 			return 1
 		}

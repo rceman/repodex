@@ -1,6 +1,10 @@
 package app
 
-import "testing"
+import (
+	"strconv"
+	"strings"
+	"testing"
+)
 
 func TestRenderQPageFixture(t *testing.T) {
 	idxEntries := []qEntry{
@@ -217,5 +221,77 @@ func TestGrepPhraseMatchOr(t *testing.T) {
 	}
 	if grepPhraseMatch("FilesLimit|--limit", "FilesExtProvided", false, false) {
 		t.Fatalf("unexpected OR phrase match")
+	}
+}
+
+func TestWithTokensHeader(t *testing.T) {
+	raw := ">hits=1\n-file.go:1\n1 hello\n"
+	got, err := withTokensHeader(raw)
+	if err != nil {
+		t.Fatalf("withTokensHeader: %v", err)
+	}
+	if !strings.HasPrefix(got, ">hits=1 tokens") {
+		t.Fatalf("unexpected header: %q", got)
+	}
+	firstLine := got[:strings.IndexByte(got, '\n')]
+	tokenRaw := strings.TrimPrefix(firstLine, ">hits=1 tokens")
+	tokens, err := strconv.ParseInt(tokenRaw, 10, 64)
+	if err != nil {
+		t.Fatalf("parse tokens from %q: %v", firstLine, err)
+	}
+	want, err := computeMapTokens(raw)
+	if err != nil {
+		t.Fatalf("computeMapTokens: %v", err)
+	}
+	if tokens != want {
+		t.Fatalf("tokens mismatch: got %d want %d", tokens, want)
+	}
+}
+
+func TestTrimSnippetBytes(t *testing.T) {
+	if got := trimSnippetBytes("abcdefghijklmnopqrstuvwxyz", 10); got != "abcdefg..." {
+		t.Fatalf("unexpected trimmed ascii: %q", got)
+	}
+	if got := trimSnippetBytes("hello", 10); got != "hello" {
+		t.Fatalf("unexpected unchanged: %q", got)
+	}
+	if got := trimSnippetBytes("приветмир", 9); got != "при..." {
+		t.Fatalf("unexpected utf8 trim: %q", got)
+	}
+}
+
+func TestGrepLineSnippetCentered(t *testing.T) {
+	line := strings.Repeat("a", 120) + " ready " + strings.Repeat("b", 120)
+	got := grepLineSnippet("ready", line, false, false, 100)
+	if !strings.Contains(got, "ready") {
+		t.Fatalf("snippet must include match: %q", got)
+	}
+	if len(got) > 100 {
+		t.Fatalf("snippet too large: %d", len(got))
+	}
+	if !strings.HasPrefix(got, "...") {
+		t.Fatalf("expected left clip: %q", got)
+	}
+	if !strings.HasSuffix(got, "...") {
+		t.Fatalf("expected right clip: %q", got)
+	}
+}
+
+func TestGrepLineSnippetWordsOnly(t *testing.T) {
+	line := strings.Repeat("p", 120) + " bread " + strings.Repeat("q", 120) + " ready " + strings.Repeat("z", 120)
+	got := grepLineSnippet("read|ready", line, true, false, 100)
+	if !strings.Contains(got, "ready") {
+		t.Fatalf("words-only should center on identifier match: %q", got)
+	}
+	if strings.Contains(got, "bread") {
+		t.Fatalf("should not center on non-identifier term: %q", got)
+	}
+}
+
+func TestGrepLineSnippetOrUsesFirstMatchedTerm(t *testing.T) {
+	line := strings.Repeat("x", 120) + " second " + strings.Repeat("y", 120)
+	got := grepLineSnippet("first|second", line, false, false, 100)
+	if !strings.Contains(got, "second") {
+		t.Fatalf("expected second term to match: %q", got)
 	}
 }

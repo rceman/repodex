@@ -56,15 +56,10 @@ func Parse(args []string) (Command, error) {
 		}
 		return c, nil
 	case "status":
-		c := Command{Action: "status"}
-		for _, a := range args[1:] {
-			if a == "--json" {
-				c.JSON = true
-			} else {
-				return Command{}, fmt.Errorf("unknown flag %s", a)
-			}
+		if len(args) > 1 {
+			return Command{}, fmt.Errorf("unknown flag %s", args[1])
 		}
-		return c, nil
+		return Command{Action: "status"}, nil
 	case "sync":
 		if len(args) > 1 {
 			return Command{}, fmt.Errorf("unknown flag %s", args[1])
