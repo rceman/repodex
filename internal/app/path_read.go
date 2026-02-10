@@ -2,6 +2,7 @@ package app
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -203,30 +204,28 @@ func runReadPathMode(root string, req readPathRequest) error {
 	if err != nil {
 		return err
 	}
-	tokenCount := 0
-	tokenApprox := false
-	if req.Mode == readPathInfo {
-		rootReal, err := filepath.EvalSymlinks(root)
-		if err != nil {
-			return err
-		}
-		var tke *tiktoken.Tiktoken
-		var tkeErr error
-		getTokenizer := func() (*tiktoken.Tiktoken, error) {
-			if tke != nil || tkeErr != nil {
-				return tke, tkeErr
-			}
-			tke, tkeErr = tiktoken.GetEncoding(tokenEncoding)
+	rootReal, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return err
+	}
+	var tke *tiktoken.Tiktoken
+	var tkeErr error
+	getTokenizer := func() (*tiktoken.Tiktoken, error) {
+		if tke != nil || tkeErr != nil {
 			return tke, tkeErr
 		}
-		count, approx, skipped, err := tokenCountForPath(rootReal, req.Path, getTokenizer, false)
-		if err != nil {
-			return err
-		}
-		if !skipped {
-			tokenCount = count
-			tokenApprox = approx
-		}
+		tke, tkeErr = tiktoken.GetEncoding(tokenEncoding)
+		return tke, tkeErr
+	}
+	tokenCount := 0
+	tokenApprox := false
+	count, approx, skipped, err := tokenCountForPath(rootReal, req.Path, getTokenizer, false)
+	if err != nil {
+		return err
+	}
+	if !skipped {
+		tokenCount = count
+		tokenApprox = approx
 	}
 	var infoEntries []lang.StructureEntry
 	if req.Mode == readPathInfo {
@@ -249,12 +248,13 @@ func runReadPathMode(root string, req readPathRequest) error {
 			_, err = fmt.Fprintln(os.Stdout, header)
 			return err
 		}
-		_, err = fmt.Fprintln(os.Stdout, "lines0")
+		header := buildReadPathHeader(0, nil, "", tokenCount, tokenApprox, 0, false)
+		_, err = fmt.Fprintln(os.Stdout, header)
 		return err
 	}
 
 	headerRanges, next := readPathHeaderRanges(req, total)
-	header := buildReadPathHeader(total, headerRanges, next)
+	header := ""
 	if req.Mode == readPathInfo {
 		hashHex, err := fileHashHex(fullPath)
 		if err != nil {
@@ -266,6 +266,12 @@ func runReadPathMode(root string, req readPathRequest) error {
 			parser = svelte.HTMLParserUsed()
 		}
 		header = formatInfoHeader(total, pages, tokenCount, tokenApprox, hashHex, cfg.EnableFileHashInHeaders, parser)
+	} else {
+		outTokens, outApprox, err := tokenCountForRanges(fullPath, headerRanges, getTokenizer)
+		if err != nil {
+			return err
+		}
+		header = buildReadPathHeader(total, headerRanges, next, tokenCount, tokenApprox, outTokens, outApprox)
 	}
 	if _, err := fmt.Fprintln(os.Stdout, header); err != nil {
 		return err
@@ -398,12 +404,21 @@ func previewTotalPages(total int, head int, tail int) int {
 	return pages
 }
 
-func buildReadPathHeader(total int, ranges []lineRange, next string) string {
+func buildReadPathHeader(total int, ranges []lineRange, next string, tokens int, approx bool, outTokens int, outApprox bool) string {
 	out := formatOutRanges(ranges)
+	tokensLabel := formatTokenLabel("tokens", tokens, approx)
+	outTokensLabel := formatTokenLabel("tokensOut", outTokens, outApprox)
 	if next == "" {
-		return fmt.Sprintf("lines%d %s", total, out)
+		return fmt.Sprintf("lines%d %s %s %s", total, tokensLabel, out, outTokensLabel)
 	}
-	return fmt.Sprintf("lines%d %s next=%s", total, out, next)
+	return fmt.Sprintf("lines%d %s %s %s next=%s", total, tokensLabel, out, outTokensLabel, next)
+}
+
+func formatTokenLabel(prefix string, tokens int, approx bool) string {
+	if approx {
+		return fmt.Sprintf("%s~%d", prefix, tokens)
+	}
+	return fmt.Sprintf("%s%d", prefix, tokens)
 }
 
 func readPathHeaderRanges(req readPathRequest, total int) ([]lineRange, string) {
@@ -552,6 +567,8 @@ type lineRange struct {
 	End   int
 }
 
+var errStopTokenRangeScan = errors.New("stop token range scan")
+
 func normalizeRanges(ranges []lineRange) []lineRange {
 	out := make([]lineRange, 0, len(ranges))
 	for _, r := range ranges {
@@ -624,6 +641,43 @@ func readLinesRange(path string, start int, end int, sep string) ([]string, erro
 		return nil, err
 	}
 	return out, nil
+}
+
+func tokenCountForRanges(path string, ranges []lineRange, getTokenizer func() (*tiktoken.Tiktoken, error)) (int, bool, error) {
+	if len(ranges) == 0 {
+		return 0, false, nil
+	}
+	var selected strings.Builder
+	rangeIdx := 0
+	_, err := scanNormalizedLines(path, func(lineNo int, line string) error {
+		for rangeIdx < len(ranges) && lineNo > ranges[rangeIdx].End {
+			rangeIdx++
+		}
+		if rangeIdx >= len(ranges) {
+			return errStopTokenRangeScan
+		}
+		if lineNo < ranges[rangeIdx].Start {
+			return nil
+		}
+		if lineNo <= ranges[rangeIdx].End {
+			if _, err := selected.WriteString(line); err != nil {
+				return err
+			}
+			if err := selected.WriteByte('\n'); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil && !errors.Is(err, errStopTokenRangeScan) {
+		return 0, false, err
+	}
+	tke, err := getTokenizer()
+	if err != nil {
+		return 0, false, err
+	}
+	ids := tke.Encode(selected.String(), nil, nil)
+	return len(ids), false, nil
 }
 
 func scanNormalizedLines(path string, visit func(lineNo int, line string) error) (int, error) {

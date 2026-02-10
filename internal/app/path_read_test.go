@@ -31,9 +31,14 @@ func TestRunReadPathModePreviewDefault(t *testing.T) {
 	if err != nil {
 		t.Fatalf("run read path: %v", err)
 	}
+	totalTokens := fileTokenCountTest(t, root, path)
+	outTokens := fileOutputTokenCountTest(t, root, path, []lineRange{
+		{Start: 1, End: 100},
+		{Start: 112, End: 211},
+	})
 
 	var expected strings.Builder
-	writeBuilder(t, &expected, "lines211 out1-100,112-211 next=p:2\n")
+	writeBuilder(t, &expected, "lines211 tokens%d out1-100,112-211 tokensOut%d next=p:2\n", totalTokens, outTokens)
 	appendExpectedLines(t, &expected, 1, 100)
 	writeBuilder(t, &expected, "… +11 lines …\n")
 	appendExpectedLines(t, &expected, 112, 211)
@@ -61,9 +66,11 @@ func TestRunReadPathModePreviewPagingMiddleOnly(t *testing.T) {
 	if err != nil {
 		t.Fatalf("run read path: %v", err)
 	}
+	totalTokens := fileTokenCountTest(t, root, path)
+	outTokens := fileOutputTokenCountTest(t, root, path, []lineRange{{Start: 101, End: 111}})
 
 	var expected strings.Builder
-	writeBuilder(t, &expected, "lines211 out101-111\n")
+	writeBuilder(t, &expected, "lines211 tokens%d out101-111 tokensOut%d\n", totalTokens, outTokens)
 	writeBuilder(t, &expected, "… +100 lines …\n")
 	appendExpectedLines(t, &expected, 101, 111)
 	writeBuilder(t, &expected, "… +100 lines …\n")
@@ -91,8 +98,9 @@ func TestRunReadPathModePreviewPagingEmpty(t *testing.T) {
 	if err != nil {
 		t.Fatalf("run read path: %v", err)
 	}
+	totalTokens := fileTokenCountTest(t, root, path)
 
-	expected := "lines211 out0-0\n"
+	expected := fmt.Sprintf("lines211 tokens%d out0-0 tokensOut0\n", totalTokens)
 	if out != expected {
 		t.Fatalf("unexpected output: %q", out)
 	}
@@ -117,9 +125,11 @@ func TestRunReadPathModePreviewPagingLarge(t *testing.T) {
 	if err != nil {
 		t.Fatalf("run read path: %v", err)
 	}
+	totalTokens := fileTokenCountTest(t, root, path)
+	outTokens := fileOutputTokenCountTest(t, root, path, []lineRange{{Start: 101, End: 500}})
 
 	var expected strings.Builder
-	writeBuilder(t, &expected, "lines600 out101-500\n")
+	writeBuilder(t, &expected, "lines600 tokens%d out101-500 tokensOut%d\n", totalTokens, outTokens)
 	writeBuilder(t, &expected, "… +100 lines …\n")
 	appendExpectedLines(t, &expected, 101, 500)
 	writeBuilder(t, &expected, "… +100 lines …\n")
@@ -145,9 +155,11 @@ func TestRunReadPathModePreviewOverlap(t *testing.T) {
 	if err != nil {
 		t.Fatalf("run read path: %v", err)
 	}
+	totalTokens := fileTokenCountTest(t, root, path)
+	outTokens := fileOutputTokenCountTest(t, root, path, []lineRange{{Start: 1, End: 180}})
 
 	var expected strings.Builder
-	writeBuilder(t, &expected, "lines180 out1-180\n")
+	writeBuilder(t, &expected, "lines180 tokens%d out1-180 tokensOut%d\n", totalTokens, outTokens)
 	appendExpectedLines(t, &expected, 1, 180)
 	if out != expected.String() {
 		t.Fatalf("unexpected output: %q", out)
@@ -170,9 +182,11 @@ func TestRunReadPathModeHeadOnly(t *testing.T) {
 	if err != nil {
 		t.Fatalf("run read path: %v", err)
 	}
+	totalTokens := fileTokenCountTest(t, root, path)
+	outTokens := fileOutputTokenCountTest(t, root, path, []lineRange{{Start: 1, End: 50}})
 
 	var expected strings.Builder
-	writeBuilder(t, &expected, "lines180 out1-50\n")
+	writeBuilder(t, &expected, "lines180 tokens%d out1-50 tokensOut%d\n", totalTokens, outTokens)
 	appendExpectedLines(t, &expected, 1, 50)
 	if out != expected.String() {
 		t.Fatalf("unexpected output: %q", out)
@@ -195,9 +209,11 @@ func TestRunReadPathModeTailOnly(t *testing.T) {
 	if err != nil {
 		t.Fatalf("run read path: %v", err)
 	}
+	totalTokens := fileTokenCountTest(t, root, path)
+	outTokens := fileOutputTokenCountTest(t, root, path, []lineRange{{Start: 131, End: 180}})
 
 	var expected strings.Builder
-	writeBuilder(t, &expected, "lines180 out131-180\n")
+	writeBuilder(t, &expected, "lines180 tokens%d out131-180 tokensOut%d\n", totalTokens, outTokens)
 	appendExpectedLines(t, &expected, 131, 180)
 	if out != expected.String() {
 		t.Fatalf("unexpected output: %q", out)
@@ -405,6 +421,28 @@ func fileTokenCountTest(t *testing.T, root string, path string) int {
 	}
 	if skipped || approx {
 		t.Fatalf("expected exact token count for %s", path)
+	}
+	return count
+}
+
+func fileOutputTokenCountTest(t *testing.T, root string, path string, ranges []lineRange) int {
+	t.Helper()
+	fullPath := pathJoin(root, path)
+	var tke *tiktoken.Tiktoken
+	var tkeErr error
+	getTokenizer := func() (*tiktoken.Tiktoken, error) {
+		if tke != nil || tkeErr != nil {
+			return tke, tkeErr
+		}
+		tke, tkeErr = tiktoken.GetEncoding(tokenEncoding)
+		return tke, tkeErr
+	}
+	count, approx, err := tokenCountForRanges(fullPath, ranges, getTokenizer)
+	if err != nil {
+		t.Fatalf("range token count: %v", err)
+	}
+	if approx {
+		t.Fatalf("expected exact output token count for %s", path)
 	}
 	return count
 }
