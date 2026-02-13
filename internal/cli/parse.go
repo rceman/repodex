@@ -23,7 +23,7 @@ type Command struct {
 	ExtFilterProvided bool
 	Page              int
 	Range             string
-	QPath             string
+	QPaths            []string
 	QSections         bool
 	FilesGlob         string
 	FilesExt          string
@@ -286,10 +286,7 @@ func parseSearchArgs(args []string, grepOnly bool) (Command, error) {
 			if strings.HasPrefix(lower, "in:") {
 				return Command{}, fmt.Errorf("unexpected argument %s", token)
 			}
-			if c.QPath != "" {
-				return Command{}, fmt.Errorf("unexpected argument %s", token)
-			}
-			c.QPath = token
+			c.QPaths = append(c.QPaths, token)
 		}
 	}
 	if c.Q == "" {

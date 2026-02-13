@@ -86,7 +86,7 @@ Query:
  Tail args:
  - Modifiers: `--exact` = exact identifier match (no substrings), `--case` = case-sensitive (default is case-insensitive)
 - Extension filter: `ext:<spec>` controls which extensions are searched (default behavior unchanged unless provided)
-- Path filter: positional `<path>` limits results to the path prefix
+- Path filter: positional `<path...>` limits results to one or more path prefixes/files (OR across provided paths)
 - Page: `p:<k>` selects page `k` (default is page 1)
 - `sections` enables `>idx`/`>grep` section headers (default is no section headers)
 Example:

@@ -166,7 +166,7 @@ func Run(args []string) int {
 			_, _ = fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
-		if err := runSearch(repoRoot, cmd.Q, cmd.WordsOnly, cmd.GrepOnly, cmd.MatchCase, cmd.ExtFilter, cmd.ExtFilterProvided, cmd.Page, cmd.QPath, cmd.QSections); err != nil {
+		if err := runSearch(repoRoot, cmd.Q, cmd.WordsOnly, cmd.GrepOnly, cmd.MatchCase, cmd.ExtFilter, cmd.ExtFilterProvided, cmd.Page, cmd.QPaths, cmd.QSections); err != nil {
 			_, _ = fmt.Fprintln(os.Stderr, err)
 			return 1
 		}

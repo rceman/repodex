@@ -215,6 +215,38 @@ func TestFilterEntriesByPath(t *testing.T) {
 	}
 }
 
+func TestFilterEntriesByPaths(t *testing.T) {
+	entries := []qEntry{
+		{Path: "docker-compose.split.yml", Line: 1, Text: "one"},
+		{Path: ".env.example", Line: 2, Text: "two"},
+		{Path: "scripts/start_control_plane.sh", Line: 3, Text: "three"},
+		{Path: "scripts/start_vm_bridge_agent.sh", Line: 4, Text: "four"},
+		{Path: "internal/app/app.go", Line: 5, Text: "five"},
+	}
+
+	filtered := filterEntriesByPaths(entries, []string{
+		"docker-compose.split.yml",
+		".env.example",
+		"scripts/start_control_plane.sh",
+		"scripts/start_vm_bridge_agent.sh",
+	})
+	if len(filtered) != 4 {
+		t.Fatalf("expected 4 entries, got %d", len(filtered))
+	}
+	if filtered[0].Path != "docker-compose.split.yml" {
+		t.Fatalf("unexpected first path %s", filtered[0].Path)
+	}
+	if filtered[1].Path != ".env.example" {
+		t.Fatalf("unexpected second path %s", filtered[1].Path)
+	}
+	if filtered[2].Path != "scripts/start_control_plane.sh" {
+		t.Fatalf("unexpected third path %s", filtered[2].Path)
+	}
+	if filtered[3].Path != "scripts/start_vm_bridge_agent.sh" {
+		t.Fatalf("unexpected fourth path %s", filtered[3].Path)
+	}
+}
+
 func TestGrepPhraseMatchOr(t *testing.T) {
 	if !grepPhraseMatch("FilesLimit|--limit|FilesExtProvided", "FilesExtProvided  bool", false, false) {
 		t.Fatalf("expected OR phrase match")

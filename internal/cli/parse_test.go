@@ -15,9 +15,13 @@ func TestParseQSingleWord(t *testing.T) {
 	}
 }
 
-func TestParseQRejectsExtraToken(t *testing.T) {
-	if _, err := Parse([]string{"q", "git", "src", "extra"}); err == nil {
-		t.Fatalf("expected error")
+func TestParseQWithMultiplePaths(t *testing.T) {
+	cmd, err := Parse([]string{"q", "git", "src", "extra"})
+	if err != nil {
+		t.Fatalf("parse failed: %v", err)
+	}
+	if len(cmd.QPaths) != 2 || cmd.QPaths[0] != "src" || cmd.QPaths[1] != "extra" {
+		t.Fatalf("unexpected paths %#v", cmd.QPaths)
 	}
 }
 
@@ -67,9 +71,13 @@ func TestParseQWithSections(t *testing.T) {
 	}
 }
 
-func TestParseQRejectsDuplicatePath(t *testing.T) {
-	if _, err := Parse([]string{"q", "git", "src", "internal"}); err == nil {
-		t.Fatalf("expected error")
+func TestParseQAllowsManyPaths(t *testing.T) {
+	cmd, err := Parse([]string{"q", "git", "src", "internal"})
+	if err != nil {
+		t.Fatalf("parse failed: %v", err)
+	}
+	if len(cmd.QPaths) != 2 || cmd.QPaths[0] != "src" || cmd.QPaths[1] != "internal" {
+		t.Fatalf("unexpected paths %#v", cmd.QPaths)
 	}
 }
 
@@ -121,8 +129,8 @@ func TestParseQWithPath(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse failed: %v", err)
 	}
-	if cmd.QPath != "internal/cli" {
-		t.Fatalf("unexpected path %q", cmd.QPath)
+	if len(cmd.QPaths) != 1 || cmd.QPaths[0] != "internal/cli" {
+		t.Fatalf("unexpected paths %#v", cmd.QPaths)
 	}
 }
 
@@ -140,7 +148,7 @@ func TestParseSearchCommand(t *testing.T) {
 	if cmd.Action != "search" {
 		t.Fatalf("expected action search, got %q", cmd.Action)
 	}
-	if cmd.QPath != "internal/cli" || !cmd.MatchCase {
+	if len(cmd.QPaths) != 1 || cmd.QPaths[0] != "internal/cli" || !cmd.MatchCase {
 		t.Fatalf("unexpected search parse result")
 	}
 }
@@ -178,11 +186,39 @@ func TestParseQWithExtFilterMiddle(t *testing.T) {
 	if cmd.Q != "ext:md" {
 		t.Fatalf("unexpected query %q", cmd.Q)
 	}
-	if cmd.QPath != "usage" {
-		t.Fatalf("unexpected path %q", cmd.QPath)
+	if len(cmd.QPaths) != 1 || cmd.QPaths[0] != "usage" {
+		t.Fatalf("unexpected paths %#v", cmd.QPaths)
 	}
 	if cmd.ExtFilterProvided {
 		t.Fatalf("unexpected ext filter: %q", cmd.ExtFilter)
+	}
+}
+
+func TestParseSearchWithSelectedFiles(t *testing.T) {
+	cmd, err := Parse([]string{
+		"search",
+		"ANYDESK_VM_UNIX_SOCKET_HOST|workspace/vm_agent.sock|volumes|workspace",
+		"docker-compose.split.yml",
+		".env.example",
+		"scripts/start_control_plane.sh",
+		"scripts/start_vm_bridge_agent.sh",
+	})
+	if err != nil {
+		t.Fatalf("parse failed: %v", err)
+	}
+	want := []string{
+		"docker-compose.split.yml",
+		".env.example",
+		"scripts/start_control_plane.sh",
+		"scripts/start_vm_bridge_agent.sh",
+	}
+	if len(cmd.QPaths) != len(want) {
+		t.Fatalf("unexpected paths %#v", cmd.QPaths)
+	}
+	for i := range want {
+		if cmd.QPaths[i] != want[i] {
+			t.Fatalf("unexpected path at %d: %q", i, cmd.QPaths[i])
+		}
 	}
 }
 

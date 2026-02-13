@@ -38,7 +38,7 @@ type qEntry struct {
 	Text string
 }
 
-func runSearch(root string, q string, wordsOnly bool, grepOnly bool, matchCase bool, extFilter string, extFilterProvided bool, page int, qPath string, sections bool) error {
+func runSearch(root string, q string, wordsOnly bool, grepOnly bool, matchCase bool, extFilter string, extFilterProvided bool, page int, qPaths []string, sections bool) error {
 	if q == "" {
 		return fmt.Errorf("query cannot be empty")
 	}
@@ -90,10 +90,10 @@ func runSearch(root string, q string, wordsOnly bool, grepOnly bool, matchCase b
 		return err
 	}
 
-	pathPrefix := normalizePathPrefix(qPath)
-	if pathPrefix != "" {
-		idxEntries = filterEntriesByPath(idxEntries, pathPrefix)
-		grepEntries = filterEntriesByPath(grepEntries, pathPrefix)
+	pathPrefixes := normalizePathPrefixes(qPaths)
+	if len(pathPrefixes) > 0 {
+		idxEntries = filterEntriesByPaths(idxEntries, pathPrefixes)
+		grepEntries = filterEntriesByPaths(grepEntries, pathPrefixes)
 	}
 
 	lineCounter := func(relPath string) (int, error) {
@@ -514,15 +514,42 @@ func normalizePathPrefix(prefix string) string {
 	return trimmed
 }
 
+func normalizePathPrefixes(paths []string) []string {
+	if len(paths) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(paths))
+	seen := make(map[string]struct{}, len(paths))
+	for _, raw := range paths {
+		normalized := normalizePathPrefix(raw)
+		if normalized == "" {
+			continue
+		}
+		if _, ok := seen[normalized]; ok {
+			continue
+		}
+		seen[normalized] = struct{}{}
+		out = append(out, normalized)
+	}
+	return out
+}
+
 func filterEntriesByPath(entries []qEntry, prefix string) []qEntry {
-	if prefix == "" || len(entries) == 0 {
+	return filterEntriesByPaths(entries, []string{prefix})
+}
+
+func filterEntriesByPaths(entries []qEntry, prefixes []string) []qEntry {
+	if len(prefixes) == 0 || len(entries) == 0 {
 		return entries
 	}
 	out := make([]qEntry, 0, len(entries))
 	for _, entry := range entries {
 		normalized := strings.ReplaceAll(entry.Path, "\\", "/")
-		if normalized == prefix || strings.HasPrefix(normalized, prefix+"/") {
-			out = append(out, entry)
+		for _, prefix := range prefixes {
+			if normalized == prefix || strings.HasPrefix(normalized, prefix+"/") {
+				out = append(out, entry)
+				break
+			}
 		}
 	}
 	return out
