@@ -1,6 +1,8 @@
 package app
 
 import (
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -244,6 +246,28 @@ func TestFilterEntriesByPaths(t *testing.T) {
 	}
 	if filtered[3].Path != "scripts/start_vm_bridge_agent.sh" {
 		t.Fatalf("unexpected fourth path %s", filtered[3].Path)
+	}
+}
+
+func TestNormalizePathPrefixesDotUsesCurrentDir(t *testing.T) {
+	root := t.TempDir()
+	sub := filepath.Join(root, "scripts")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	oldWd, err := os.Getwd()
+	if err != nil {
+		t.Fatalf("getwd: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = os.Chdir(oldWd)
+	})
+	if err := os.Chdir(sub); err != nil {
+		t.Fatalf("chdir: %v", err)
+	}
+	got := normalizePathPrefixes(root, []string{"."})
+	if len(got) != 1 || got[0] != "scripts" {
+		t.Fatalf("unexpected prefixes: %#v", got)
 	}
 }
 

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -90,7 +91,7 @@ func runSearch(root string, q string, wordsOnly bool, grepOnly bool, matchCase b
 		return err
 	}
 
-	pathPrefixes := normalizePathPrefixes(qPaths)
+	pathPrefixes := normalizePathPrefixes(root, qPaths)
 	if len(pathPrefixes) > 0 {
 		idxEntries = filterEntriesByPaths(idxEntries, pathPrefixes)
 		grepEntries = filterEntriesByPaths(grepEntries, pathPrefixes)
@@ -514,14 +515,18 @@ func normalizePathPrefix(prefix string) string {
 	return trimmed
 }
 
-func normalizePathPrefixes(paths []string) []string {
+func normalizePathPrefixes(root string, paths []string) []string {
 	if len(paths) == 0 {
 		return nil
 	}
+	dotPrefix := currentScopePrefix(root)
 	out := make([]string, 0, len(paths))
 	seen := make(map[string]struct{}, len(paths))
 	for _, raw := range paths {
 		normalized := normalizePathPrefix(raw)
+		if normalized == "." {
+			normalized = dotPrefix
+		}
 		if normalized == "" {
 			continue
 		}
@@ -532,6 +537,22 @@ func normalizePathPrefixes(paths []string) []string {
 		out = append(out, normalized)
 	}
 	return out
+}
+
+func currentScopePrefix(root string) string {
+	cwd, err := os.Getwd()
+	if err != nil {
+		return ""
+	}
+	rel, err := filepath.Rel(root, cwd)
+	if err != nil {
+		return ""
+	}
+	rel = filepath.ToSlash(rel)
+	if rel == "." {
+		return ""
+	}
+	return normalizePathPrefix(rel)
 }
 
 func filterEntriesByPath(entries []qEntry, prefix string) []qEntry {
