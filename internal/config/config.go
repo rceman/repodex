@@ -106,7 +106,7 @@ func DefaultRuntimeConfig() Config {
 		Limits: LimitsConfig{
 			MaxSnippetBytes: 800,
 		},
-		ReadGuardTimeoutSeconds:      60,
+		ReadGuardTimeoutSeconds:      120,
 		StructureFormat:              "compact",
 		EnableFileHashInHeaders:      false,
 		EnableETagInHeaders:          false,
@@ -216,7 +216,7 @@ func ApplyOverrides(defaults Config, user UserConfig) (Config, []string, error) 
 
 func sanitizeReadGuardTimeout(value int, fallback int) int {
 	if fallback < 1 {
-		fallback = 60
+		fallback = 120
 	}
 	if value == 0 {
 		return fallback

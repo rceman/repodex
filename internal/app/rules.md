@@ -1,5 +1,11 @@
 If a command prefix is already approved, run it directly without re-requesting approval.
 Never concatenate `repodex` commands with `&&`, `||`, or `;` and run each `repodex` command separately.
+Any source file must stay under 3000 tokens; if it grows above 3000 tokens, split it into helpers/libs/modules.
+Never read the same file twice in one task unless context was forgotten or user explicitly requested revalidation.
+Do not prefix `repodex` calls with `cd ... &&`; run `repodex ...` directly.
+Do not use `rg`/`grep` directly for code navigation; use `repodex search` or `repodex grep`.
+Do not use `sed`/`cat` for file reading/navigation; use `repodex` read commands.
+Always run `repodex search` first, then read only target file/range.
 
 `repodex` is the primary nav + read tool. Use it instead of ad-hoc grep or full-file reads.
 

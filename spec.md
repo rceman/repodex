@@ -61,10 +61,10 @@ Recommended naming:
 2. `reread_protection_timeout_seconds` (valid but too verbose).
 
 Behavior:
-1. Default: `60`.
+1. Default: `120`.
 2. Min: `1`.
 3. Max: `3600`.
-4. Invalid values fallback to default `60`.
+4. Invalid values fallback to default `120`.
 
 Window check uses this value instead of hardcoded 60 seconds.
 
@@ -197,4 +197,4 @@ Approach:
 1. Implement behind default-enabled behavior (no extra config required).
 2. Add config keys in `.repodex.json`:
    - `read_guard_enabled: true` (default true).
-   - `read_guard_timeout_seconds: 60` (default 60).
+   - `read_guard_timeout_seconds: 120` (default 120).

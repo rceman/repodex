@@ -35,7 +35,7 @@ Supported profiles: `typescript`, `ts_js`, `svelte`, `go`, `php`, `python`, `rus
 - `enable_file_hash_in_headers`: include file hash in `repodex <path> info` headers (default false).
 - `enable_etag_in_headers`: include etag in `repodex <range> <path>` headers (default false).
 - `lines_separator`: separator between line numbers and line content (default single space).
-- `read_guard_timeout_seconds`: dedupe window for repeated read output warnings; if same command returns same content within this timeout, repodex prints a reread warning unless `--reread` is passed (default `60`, valid range `1..3600`).
+- `read_guard_timeout_seconds`: dedupe window for repeated read output warnings; if same command returns same content within this timeout, repodex prints a reread warning unless `--reread` is passed (default `120`, valid range `1..3600`).
 - `map_single_line_no_range`: when true, render structure/map entries as `N entry` (single-line) or `N-M entry` (multi-line) with no colon separator (default true).
 - `map_svelte_show_groups`: include SCRIPT/HTML/CSS headers in Svelte map output (default true).
 - `map_svelte_tag_attr_filter`: allowlist for Svelte HTML tag attrs in map output (default `["id","class","on:*"]`).

@@ -15,7 +15,7 @@ import (
 )
 
 const (
-	readGuardDefaultTimeoutSeconds = 60
+	readGuardDefaultTimeoutSeconds = 120
 	readGuardMaxTimeoutSeconds     = 3600
 	readGuardMaxEntries            = 10_000
 	readGuardMaxCaptureBytes       = 8 * 1024 * 1024
