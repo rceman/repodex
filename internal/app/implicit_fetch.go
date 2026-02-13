@@ -6,6 +6,10 @@ import (
 	"os"
 	"strconv"
 	"strings"
+
+	tiktoken "github.com/pkoukk/tiktoken-go"
+
+	"github.com/memkit/repodex/internal/fetch"
 )
 
 type implicitFetchRequest struct {
@@ -133,6 +137,10 @@ func runFetchRange(root string, req implicitFetchRequest) error {
 	result.ReturnedFrom = uint32(req.Start)
 	result.ReturnedTo = uint32(req.End)
 	result.Lines = formatRangeLines(lines, req.Start, req.End, cfg.LinesSeparator, req.JSONOut)
+	tokenCount, err := tokenCountForImplicitRange(root, req.Path, req.Start, req.End)
+	if err != nil {
+		return err
+	}
 
 	if req.JSONOut {
 		enc := json.NewEncoder(os.Stdout)
@@ -140,11 +148,11 @@ func runFetchRange(root string, req implicitFetchRequest) error {
 	}
 	if cfg.EnableETagInHeaders {
 		etag := computeRangeETag(req.Path, req.Start, req.End, result.Lines)
-		if _, err := fmt.Fprintf(os.Stdout, ">etag=%s lines%d\n", etag, len(lines)); err != nil {
+		if _, err := fmt.Fprintf(os.Stdout, ">etag=%s lines%d token%d\n", etag, len(lines), tokenCount); err != nil {
 			return err
 		}
 	} else {
-		if _, err := fmt.Fprintf(os.Stdout, "lines%d\n", len(lines)); err != nil {
+		if _, err := fmt.Fprintf(os.Stdout, "lines%d token%d\n", len(lines), tokenCount); err != nil {
 			return err
 		}
 	}
@@ -186,13 +194,17 @@ func handleRangeOutOfBounds(root string, req implicitFetchRequest, lines []strin
 			return enc.Encode([]fileRangeResult{result})
 		}
 		formatted := formatRangeLines(lines, start, len(lines), cfg.LinesSeparator, false)
+		tokenCount, err := tokenCountForImplicitRange(root, req.Path, start, len(lines))
+		if err != nil {
+			return err
+		}
 		if cfg.EnableETagInHeaders {
 			etag := computeRangeETag(req.Path, start, len(lines), formatted)
-			if _, err := fmt.Fprintf(os.Stdout, ">etag=%s lines%d\n", etag, len(lines)); err != nil {
+			if _, err := fmt.Fprintf(os.Stdout, ">etag=%s lines%d token%d\n", etag, len(lines), tokenCount); err != nil {
 				return err
 			}
 		} else {
-			if _, err := fmt.Fprintf(os.Stdout, "lines%d\n", len(lines)); err != nil {
+			if _, err := fmt.Fprintf(os.Stdout, "lines%d token%d\n", len(lines), tokenCount); err != nil {
 				return err
 			}
 		}
@@ -205,4 +217,25 @@ func handleRangeOutOfBounds(root string, req implicitFetchRequest, lines []strin
 	}
 	_, err := fmt.Fprintln(os.Stdout, "run `repodex <path>`; range>200")
 	return err
+}
+
+func tokenCountForImplicitRange(root string, path string, start int, end int) (int, error) {
+	fullPath, err := fetch.ResolvePath(root, path)
+	if err != nil {
+		return 0, err
+	}
+	var tke *tiktoken.Tiktoken
+	var tkeErr error
+	getTokenizer := func() (*tiktoken.Tiktoken, error) {
+		if tke != nil || tkeErr != nil {
+			return tke, tkeErr
+		}
+		tke, tkeErr = tiktoken.GetEncoding(tokenEncoding)
+		return tke, tkeErr
+	}
+	count, _, err := tokenCountForRanges(fullPath, []lineRange{{Start: start, End: end}}, getTokenizer)
+	if err != nil {
+		return 0, err
+	}
+	return count, nil
 }

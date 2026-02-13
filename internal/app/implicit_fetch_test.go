@@ -138,7 +138,8 @@ func TestRunFetchRangePlainOutput(t *testing.T) {
 	}
 	lines := []string{"first", "second", "third"}
 	formatted := formatRangeLines(lines, 2, 3, " ", false)
-	want := "lines3\n" + formatFragment(formatted)
+	tokens := rangeTokenCountTest(t, root, path, 2, 3)
+	want := fmt.Sprintf("lines3 token%d\n", tokens) + formatFragment(formatted)
 	if out != want {
 		t.Fatalf("unexpected output: %q", out)
 	}
@@ -167,7 +168,8 @@ func TestRunFetchRangePlainOutputWithETag(t *testing.T) {
 	}
 	lines := []string{"first", "second", "third"}
 	formatted := formatRangeLines(lines, 2, 3, " ", false)
-	want := ">etag=" + computeRangeETag(path, 2, 3, formatted) + " lines3\n" + formatFragment(formatted)
+	tokens := rangeTokenCountTest(t, root, path, 2, 3)
+	want := fmt.Sprintf(">etag=%s lines3 token%d\n", computeRangeETag(path, 2, 3, formatted), tokens) + formatFragment(formatted)
 	if out != want {
 		t.Fatalf("unexpected output: %q", out)
 	}
@@ -192,7 +194,8 @@ func TestRunFetchRangePlainOutputPadding(t *testing.T) {
 		t.Fatalf("run fetch: %v", err)
 	}
 	formatted := formatRangeLines(lines, 2, 12, " ", false)
-	want := "lines12\n" + formatFragment(formatted)
+	tokens := rangeTokenCountTest(t, root, path, 2, 12)
+	want := fmt.Sprintf("lines12 token%d\n", tokens) + formatFragment(formatted)
 	if out != want {
 		t.Fatalf("unexpected output: %q", out)
 	}
@@ -214,7 +217,8 @@ func TestRunFetchRangePlainOutputSingleLine(t *testing.T) {
 	}
 	lines := []string{"first", "second", "third"}
 	formatted := formatRangeLines(lines, 2, 2, " ", false)
-	want := "lines3\n" + formatFragment(formatted)
+	tokens := rangeTokenCountTest(t, root, path, 2, 2)
+	want := fmt.Sprintf("lines3 token%d\n", tokens) + formatFragment(formatted)
 	if out != want {
 		t.Fatalf("unexpected output: %q", out)
 	}
@@ -238,6 +242,29 @@ func TestRunFetchRangeOutOfBounds(t *testing.T) {
 		return
 	}
 	t.Fatalf("expected error, got output: %q", out)
+}
+
+func TestRunFetchRangeOutOfBoundsFallbackWithToken(t *testing.T) {
+	root := t.TempDir()
+	path := "sample.txt"
+	content := "first\nsecond\n"
+	if err := os.WriteFile(pathJoin(root, path), []byte(content), 0o644); err != nil {
+		t.Fatalf("write file: %v", err)
+	}
+	req := implicitFetchRequest{Path: path, Start: 1, End: 3}
+	out, err := captureStdout(t, func() error {
+		return runFetchRange(root, req)
+	})
+	if err != nil {
+		t.Fatalf("run fetch: %v", err)
+	}
+	lines := []string{"first", "second"}
+	formatted := formatRangeLines(lines, 1, 2, " ", false)
+	tokens := rangeTokenCountTest(t, root, path, 1, 2)
+	want := fmt.Sprintf("lines2 token%d\n", tokens) + formatFragment(formatted)
+	if out != want {
+		t.Fatalf("unexpected output: %q", out)
+	}
 }
 
 func TestRunFetchRangeOutOfBoundsLarge(t *testing.T) {
@@ -319,4 +346,13 @@ func captureStdout(t *testing.T, fn func() error) (string, error) {
 
 func pathJoin(root, rel string) string {
 	return root + string(os.PathSeparator) + rel
+}
+
+func rangeTokenCountTest(t *testing.T, root string, path string, start int, end int) int {
+	t.Helper()
+	count, err := tokenCountForImplicitRange(root, path, start, end)
+	if err != nil {
+		t.Fatalf("token count: %v", err)
+	}
+	return count
 }
