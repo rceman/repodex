@@ -56,6 +56,7 @@ type StatusResponse struct {
 // Run executes the CLI app and returns an exit code.
 func Run(args []string) int {
 	_, _ = runtimecache.EnsureTiktokenEnv()
+	args, reread := stripRereadFlag(args)
 
 	if req, handled, err := parseImplicitFetchArgs(args); handled {
 		if err != nil {
@@ -67,7 +68,9 @@ func Run(args []string) int {
 			_, _ = fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
-		if err := runFetchRange(repoRoot, req); err != nil {
+		if err := runWithReadGuard(repoRoot, args, reread, readGuardTimeoutForRoot(repoRoot), !req.JSONOut, func() error {
+			return runFetchRange(repoRoot, req)
+		}); err != nil {
 			_, _ = fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
@@ -90,7 +93,9 @@ func Run(args []string) int {
 			_, _ = fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
-		if err := runReadPathMode(repoRoot, req); err != nil {
+		if err := runWithReadGuard(repoRoot, args, reread, readGuardTimeoutForRoot(repoRoot), true, func() error {
+			return runReadPathMode(repoRoot, req)
+		}); err != nil {
 			_, _ = fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
@@ -138,7 +143,9 @@ func Run(args []string) int {
 			_, _ = fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
-		if err := runRules(repoRoot); err != nil {
+		if err := runWithReadGuard(repoRoot, args, reread, readGuardTimeoutForRoot(repoRoot), shouldGuardAction("rules"), func() error {
+			return runRules(repoRoot)
+		}); err != nil {
 			_, _ = fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
@@ -166,7 +173,9 @@ func Run(args []string) int {
 			_, _ = fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
-		if err := runSearch(repoRoot, cmd.Q, cmd.WordsOnly, cmd.GrepOnly, cmd.MatchCase, cmd.ExtFilter, cmd.ExtFilterProvided, cmd.Page, cmd.QPaths, cmd.QSections); err != nil {
+		if err := runWithReadGuard(repoRoot, args, reread, readGuardTimeoutForRoot(repoRoot), shouldGuardAction("search"), func() error {
+			return runSearch(repoRoot, cmd.Q, cmd.WordsOnly, cmd.GrepOnly, cmd.MatchCase, cmd.ExtFilter, cmd.ExtFilterProvided, cmd.Page, cmd.QPaths, cmd.QSections)
+		}); err != nil {
 			_, _ = fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
@@ -177,7 +186,9 @@ func Run(args []string) int {
 			_, _ = fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
-		if err := runFiles(repoRoot, cmd.FilesGlob, cmd.FilesExt, cmd.FilesExtProvided, cmd.FilesTree, cmd.FilesLines); err != nil {
+		if err := runWithReadGuard(repoRoot, args, reread, readGuardTimeoutForRoot(repoRoot), shouldGuardAction("files"), func() error {
+			return runFiles(repoRoot, cmd.FilesGlob, cmd.FilesExt, cmd.FilesExtProvided, cmd.FilesTree, cmd.FilesLines)
+		}); err != nil {
 			_, _ = fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
@@ -194,7 +205,14 @@ func Run(args []string) int {
 		}
 		return 0
 	case "list":
-		if err := runList(cmd.Path); err != nil {
+		repoRoot, err := resolveRepoRoot(".")
+		if err != nil {
+			_, _ = fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		if err := runWithReadGuard(repoRoot, args, reread, readGuardTimeoutForRoot(repoRoot), shouldGuardAction("list"), func() error {
+			return runList(cmd.Path)
+		}); err != nil {
 			_, _ = fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
@@ -236,7 +254,9 @@ func Run(args []string) int {
 			_, _ = fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
-		if err := runSymbol(repoRoot, cmd.SymbolPath, cmd.SymbolLine); err != nil {
+		if err := runWithReadGuard(repoRoot, args, reread, readGuardTimeoutForRoot(repoRoot), shouldGuardAction("symbol"), func() error {
+			return runSymbol(repoRoot, cmd.SymbolPath, cmd.SymbolLine)
+		}); err != nil {
 			_, _ = fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
@@ -254,19 +274,25 @@ func Run(args []string) int {
 		}
 		switch cmd.MapMode {
 		case "":
-			if err := runMap(repoRoot, format, cmd.MapPath); err != nil {
+			if err := runWithReadGuard(repoRoot, args, reread, readGuardTimeoutForRoot(repoRoot), shouldGuardAction("map"), func() error {
+				return runMap(repoRoot, format, cmd.MapPath)
+			}); err != nil {
 				_, _ = fmt.Fprintln(os.Stderr, err)
 				return 1
 			}
 			return 0
 		case "snapshot":
-			if err := runMapSnapshot(repoRoot, format, cmd.MapPath); err != nil {
+			if err := runWithReadGuard(repoRoot, args, reread, readGuardTimeoutForRoot(repoRoot), shouldGuardAction("map"), func() error {
+				return runMapSnapshot(repoRoot, format, cmd.MapPath)
+			}); err != nil {
 				_, _ = fmt.Fprintln(os.Stderr, err)
 				return 1
 			}
 			return 0
 		case "snapshot_sync":
-			if err := runMapSnapshotSync(repoRoot, format, cmd.MapPath, cmd.MapDiffFull); err != nil {
+			if err := runWithReadGuard(repoRoot, args, reread, readGuardTimeoutForRoot(repoRoot), shouldGuardAction("map"), func() error {
+				return runMapSnapshotSync(repoRoot, format, cmd.MapPath, cmd.MapDiffFull)
+			}); err != nil {
 				_, _ = fmt.Fprintln(os.Stderr, err)
 				return 1
 			}

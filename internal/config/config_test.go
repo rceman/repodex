@@ -30,6 +30,9 @@ func TestApplyOverridesReturnsDefaults(t *testing.T) {
 	if cfg.Chunk.OverlapLines != defaults.Chunk.OverlapLines {
 		t.Fatalf("expected defaults to be preserved")
 	}
+	if cfg.ReadGuardTimeoutSeconds != 60 {
+		t.Fatalf("unexpected read guard timeout default: %d", cfg.ReadGuardTimeoutSeconds)
+	}
 	if cfg.EnableFileHashInHeaders || cfg.EnableETagInHeaders {
 		t.Fatalf("expected header defaults to be false")
 	}
@@ -99,6 +102,7 @@ func TestApplyOverridesStructureFormatInvalid(t *testing.T) {
 func TestApplyOverridesHeaderFlags(t *testing.T) {
 	userCfg := UserConfig{
 		Profiles:                []string{"ts_js"},
+		ReadGuardTimeoutSeconds: 45,
 		EnableFileHashInHeaders: true,
 		EnableETagInHeaders:     true,
 		LinesSeparator:          ":",
@@ -112,6 +116,9 @@ func TestApplyOverridesHeaderFlags(t *testing.T) {
 	if !cfg.EnableFileHashInHeaders || !cfg.EnableETagInHeaders {
 		t.Fatalf("expected header flags to be true")
 	}
+	if cfg.ReadGuardTimeoutSeconds != 45 {
+		t.Fatalf("unexpected read guard timeout: %d", cfg.ReadGuardTimeoutSeconds)
+	}
 	if cfg.LinesSeparator != ":" {
 		t.Fatalf("unexpected lines separator: %q", cfg.LinesSeparator)
 	}
@@ -120,6 +127,20 @@ func TestApplyOverridesHeaderFlags(t *testing.T) {
 	}
 	if cfg.MapSvelteShowGroups {
 		t.Fatalf("expected svelte show groups override to be false")
+	}
+}
+
+func TestApplyOverridesReadGuardTimeoutFallback(t *testing.T) {
+	userCfg := UserConfig{
+		Profiles:                []string{"ts_js"},
+		ReadGuardTimeoutSeconds: 5000,
+	}
+	cfg, _, err := ApplyOverrides(DefaultRuntimeConfig(), userCfg)
+	if err != nil {
+		t.Fatalf("apply overrides: %v", err)
+	}
+	if cfg.ReadGuardTimeoutSeconds != 60 {
+		t.Fatalf("expected fallback timeout, got %d", cfg.ReadGuardTimeoutSeconds)
 	}
 }
 

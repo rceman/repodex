@@ -13,6 +13,7 @@ type Config struct {
 	Chunk                        ChunkingConfig
 	Token                        TokenizationConfig
 	Limits                       LimitsConfig
+	ReadGuardTimeoutSeconds      int
 	StructureFormat              string
 	EnableFileHashInHeaders      bool
 	EnableETagInHeaders          bool
@@ -66,6 +67,7 @@ const IndexVersion = 1
 type UserConfig struct {
 	Profiles                     []string `json:"profiles"`
 	PreviewAllow                 []string `json:"preview_allow,omitempty"`
+	ReadGuardTimeoutSeconds      int      `json:"read_guard_timeout_seconds,omitempty"`
 	StructureFormat              string   `json:"structure_format,omitempty"`
 	EnableFileHashInHeaders      bool     `json:"enable_file_hash_in_headers,omitempty"`
 	EnableETagInHeaders          bool     `json:"enable_etag_in_headers,omitempty"`
@@ -104,6 +106,7 @@ func DefaultRuntimeConfig() Config {
 		Limits: LimitsConfig{
 			MaxSnippetBytes: 800,
 		},
+		ReadGuardTimeoutSeconds:      60,
 		StructureFormat:              "compact",
 		EnableFileHashInHeaders:      false,
 		EnableETagInHeaders:          false,
@@ -171,6 +174,7 @@ func ApplyOverrides(defaults Config, user UserConfig) (Config, []string, error) 
 	cfg := defaults
 	cfg.Scan.PreviewAllow = allow
 	cfg.StructureFormat = format
+	cfg.ReadGuardTimeoutSeconds = sanitizeReadGuardTimeout(user.ReadGuardTimeoutSeconds, defaults.ReadGuardTimeoutSeconds)
 	cfg.EnableFileHashInHeaders = user.EnableFileHashInHeaders
 	cfg.EnableETagInHeaders = user.EnableETagInHeaders
 	if user.LinesSeparator != "" {
@@ -208,6 +212,19 @@ func ApplyOverrides(defaults Config, user UserConfig) (Config, []string, error) 
 	cfg.MapSvelteComponentExprPolicy = exprPolicy
 	cfg.MapHandlerQualifier = sanitizeHandlerQualifier(user.MapHandlerQualifier, defaults.MapHandlerQualifier)
 	return cfg, profiles, nil
+}
+
+func sanitizeReadGuardTimeout(value int, fallback int) int {
+	if fallback < 1 {
+		fallback = 60
+	}
+	if value == 0 {
+		return fallback
+	}
+	if value < 1 || value > 3600 {
+		return fallback
+	}
+	return value
 }
 
 func sanitizeSvelteAttrFilter(values []string) []string {
