@@ -1,5 +1,5 @@
-MANDATORY RUN: before each task run `repodex status` and continue only when it reports `OK`.
 If a command prefix is already approved, run it directly without re-requesting approval.
+Never concatenate `repodex` commands with `&&`, `||`, or `;` and run each `repodex` command separately.
 
 `repodex` is the primary nav + read tool. Use it instead of ad-hoc grep or full-file reads.
 
