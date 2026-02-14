@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/memkit/repodex/internal/store"
 )
@@ -86,26 +87,53 @@ func writeFileAtomicReplace(path string, data []byte, perm os.FileMode) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, perm); err != nil {
+	tmpFile, err := os.CreateTemp(dir, filepath.Base(path)+".*.tmp")
+	if err != nil {
+		return err
+	}
+	tmp := tmpFile.Name()
+	if _, err := tmpFile.Write(data); err != nil {
+		_ = tmpFile.Close()
 		_ = os.Remove(tmp)
 		return err
 	}
-	if err := os.Rename(tmp, path); err != nil {
+	if err := tmpFile.Close(); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	if err := os.Chmod(tmp, perm); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	err = renameWithReplace(tmp, path)
+	_ = os.Remove(tmp)
+	return err
+}
+
+func renameWithReplace(tmp string, path string) error {
+	var lastErr error
+	for attempt := 0; attempt < 6; attempt++ {
+		if err := os.Rename(tmp, path); err == nil {
+			return nil
+		} else {
+			lastErr = err
+		}
 		if _, statErr := os.Stat(path); statErr == nil {
-			if removeErr := os.Remove(path); removeErr != nil {
-				_ = os.Remove(tmp)
-				return removeErr
-			}
-			if retryErr := os.Rename(tmp, path); retryErr == nil {
-				return nil
+			if removeErr := os.Remove(path); removeErr == nil {
+				if err := os.Rename(tmp, path); err == nil {
+					return nil
+				} else {
+					lastErr = err
+				}
 			} else {
-				_ = os.Remove(tmp)
-				return retryErr
+				lastErr = removeErr
 			}
 		}
-		_ = os.Remove(tmp)
-		return err
+		time.Sleep(time.Duration(attempt+1) * 2 * time.Millisecond)
 	}
-	return nil
+	// Cache writes are best-effort under concurrent writers.
+	if _, err := os.Stat(path); err == nil {
+		return nil
+	}
+	return lastErr
 }

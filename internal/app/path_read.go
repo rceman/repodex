@@ -42,6 +42,9 @@ func parseReadPathArgs(args []string) (readPathRequest, bool, error) {
 	if len(args) == 0 {
 		return readPathRequest{}, false, nil
 	}
+	if swapped, ok := normalizeTailAliasArgs(args); ok {
+		args = swapped
+	}
 	if isExplicitCommand(args[0]) {
 		return readPathRequest{}, false, nil
 	}
@@ -58,6 +61,9 @@ func parseReadPathArgs(args []string) (readPathRequest, bool, error) {
 func parseReadPathArgsWithRoot(root string, args []string) (readPathRequest, bool, error) {
 	if len(args) == 0 {
 		return readPathRequest{}, false, nil
+	}
+	if swapped, ok := normalizeTailAliasArgs(args); ok {
+		args = swapped
 	}
 	if isExplicitCommand(args[0]) {
 		return readPathRequest{}, false, nil
@@ -159,6 +165,25 @@ func parseReadPathArgsWithRoot(root string, args []string) (readPathRequest, boo
 		return readPathRequest{}, true, fmt.Errorf("unexpected argument %s", tailArgs[0])
 	}
 	return req, true, nil
+}
+
+func normalizeTailAliasArgs(args []string) ([]string, bool) {
+	if len(args) != 2 {
+		return nil, false
+	}
+	first := strings.TrimSpace(args[0])
+	if !strings.HasPrefix(first, "-") {
+		return nil, false
+	}
+	raw := strings.TrimPrefix(first, "-")
+	if !isDigits(raw) {
+		return nil, false
+	}
+	second := strings.TrimSpace(args[1])
+	if second == "" || isExplicitCommand(second) {
+		return nil, false
+	}
+	return []string{second, first}, true
 }
 
 func loadDefaultStructureFormat(root string) (string, error) {

@@ -358,6 +358,26 @@ func TestParseReadPathArgsRangeSafety(t *testing.T) {
 	}
 }
 
+func TestParseReadPathArgsTailAliasFirst(t *testing.T) {
+	root := t.TempDir()
+	path := "sample.txt"
+	writeLineFile(t, root, path, 20)
+
+	req, handled, err := parseReadPathArgsWithRoot(root, []string{"-40", path})
+	if err != nil {
+		t.Fatalf("parse read args: %v", err)
+	}
+	if !handled {
+		t.Fatalf("expected path read args to be handled")
+	}
+	if req.Path != path {
+		t.Fatalf("unexpected path: %q", req.Path)
+	}
+	if req.Mode != readPathTailOnly || req.Tail != 40 {
+		t.Fatalf("unexpected mode/tail: mode=%v tail=%d", req.Mode, req.Tail)
+	}
+}
+
 func writeLineFile(t *testing.T, root, path string, total int) {
 	t.Helper()
 	lines := make([]string, 0, total)
