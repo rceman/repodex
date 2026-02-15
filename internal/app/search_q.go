@@ -40,6 +40,7 @@ type qEntry struct {
 }
 
 func runSearch(root string, q string, wordsOnly bool, grepOnly bool, matchCase bool, extFilter string, extFilterProvided bool, page int, qPaths []string, sections bool) error {
+	q = normalizeSearchQuery(q)
 	if q == "" {
 		return fmt.Errorf("query cannot be empty")
 	}
@@ -116,6 +117,15 @@ func runSearch(root string, q string, wordsOnly bool, grepOnly bool, matchCase b
 		return err
 	}
 	return nil
+}
+
+func normalizeSearchQuery(q string) string {
+	if q == "" {
+		return q
+	}
+	q = strings.ReplaceAll(q, `\(`, "(")
+	q = strings.ReplaceAll(q, `\)`, ")")
+	return q
 }
 
 func loadSearchState(root string) (config.Config, []string, profile.EffectiveRules, error) {

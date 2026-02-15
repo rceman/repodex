@@ -280,6 +280,15 @@ func TestGrepPhraseMatchOr(t *testing.T) {
 	}
 }
 
+func TestNormalizeSearchQueryUnescapesParens(t *testing.T) {
+	in := `run_cmd_raw\(|_get_window_ref\(|detect_status_dialog_crop\(`
+	got := normalizeSearchQuery(in)
+	want := "run_cmd_raw(|_get_window_ref(|detect_status_dialog_crop("
+	if got != want {
+		t.Fatalf("unexpected normalized query: %q", got)
+	}
+}
+
 func TestWithTokensHeader(t *testing.T) {
 	raw := ">hits=1\n-file.go:1\n1 hello\n"
 	got, err := withTokensHeader(raw)
