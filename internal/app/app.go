@@ -60,7 +60,7 @@ func Run(args []string) int {
 
 	if req, handled, err := parseImplicitFetchArgs(args); handled {
 		if err != nil {
-			_, _ = fmt.Fprintln(os.Stderr, err)
+			printRulesHintError(err)
 			return 1
 		}
 		repoRoot, err := resolveRepoRoot(".")
@@ -85,7 +85,7 @@ func Run(args []string) int {
 	}
 	if req, handled, err := parseReadPathArgs(args); handled {
 		if err != nil {
-			_, _ = fmt.Fprintln(os.Stderr, err)
+			printRulesHintError(err)
 			return 1
 		}
 		repoRoot, err := resolveRepoRoot(".")
@@ -104,7 +104,7 @@ func Run(args []string) int {
 
 	cmd, err := cli.Parse(args)
 	if err != nil {
-		_, _ = fmt.Fprintln(os.Stderr, err)
+		printRulesHintError(err)
 		return 1
 	}
 
@@ -341,6 +341,11 @@ func resolveStructureFormat(root string, override string) (string, error) {
 		return "", err
 	}
 	return cfg.StructureFormat, nil
+}
+
+func printRulesHintError(err error) {
+	_, _ = fmt.Fprintln(os.Stderr, err)
+	_, _ = fmt.Fprintln(os.Stderr, "wrong cmd usage. run `repodex rules` if you forgot the rules.")
 }
 
 func runInit(root string, force bool) error {
