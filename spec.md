@@ -198,3 +198,53 @@ Approach:
 2. Add config keys in `.repodex.json`:
    - `read_guard_enabled: true` (default true).
    - `read_guard_timeout_seconds: 120` (default 120).
+
+---
+
+# Decision Addendum: Full SQLite Index Storage (Go/No-Go)
+
+## A. Current state
+1. SQLite currently stores only metadata/cache layers (`meta`, `cachex`).
+2. Main search index remains file-based (`files.dat`, `chunks.dat`, `terms.dat`, `postings.dat`).
+
+## B. Decision rule
+Move full index to SQLite only if at least one reliability trigger is true and performance is not worse than thresholds below.
+
+### B.1 Reliability triggers (any one is enough)
+1. Reproducible corruption/race incidents in file index format under normal usage.
+2. Need for atomic multi-part index updates (single transaction semantics).
+3. Need for robust multi-writer behavior without custom lock orchestration.
+
+### B.2 Performance thresholds (must all pass)
+1. Query p95 latency: no worse than +10% versus current file backend on representative workloads.
+2. Sync/index update throughput: at least 90% of current baseline.
+3. CPU overhead during steady query load: no worse than +15%.
+4. Disk growth: no worse than +20% after compaction policy.
+
+If thresholds fail, do not migrate full index yet.
+
+## C. Evaluation plan (minimal)
+1. Build side-by-side benchmark harness:
+   - backend `file` vs backend `sqlite`.
+2. Run three workloads:
+   - cold start + first query,
+   - warm repeated queries,
+   - index sync with incremental file changes.
+3. Record:
+   - p50/p95 query latency,
+   - ops/s,
+   - sync duration,
+   - CPU%,
+   - DB/index size on disk.
+4. Repeat each workload at least 5 times; compare medians and p95.
+
+## D. Recommended phased rollout (if Go)
+1. Phase 1: dual-write optional (`sqlite` + existing files), read from existing files.
+2. Phase 2: read switch flag (`index_backend=sqlite`) for opt-in users.
+3. Phase 3: default `sqlite` if metrics remain within thresholds.
+4. Phase 4: deprecate file backend after stability window.
+
+## E. Config shape (future)
+1. `index_backend`: `file` | `sqlite` (default `file` until Go decision).
+2. `sqlite_index_busy_timeout_ms`: integer (optional tuning).
+3. `sqlite_index_wal`: bool (default true).
