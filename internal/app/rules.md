@@ -24,6 +24,7 @@ Use approved command prefixes directly; do not re-request approval.
 - Avoid full-file reads unless strictly required.
 - Merge adjacent ranges when needed.
 - After editing a file, previously read fragments from that file are stale until reread.
+- For paginated search results, continue sequentially with `page:N` and do not use `--reread`; use `--reread` only after file edits that invalidate earlier reads or when context was explicitly forgotten.
 
 ## Quick commands
 - `repodex map snapshot [<path>]` baseline map (once per session).
