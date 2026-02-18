@@ -1,0 +1,184 @@
+package store
+
+import (
+	"fmt"
+	"path/filepath"
+	"sort"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+func TestSQLiteKVConcurrentAccess(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), ".repodex", "state.db")
+	bucket := "bench"
+	const workers = 8
+	const loops = 60
+	var wg sync.WaitGroup
+	errCh := make(chan error, workers*2)
+
+	for i := 0; i < workers; i++ {
+		i := i
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for j := 0; j < loops; j++ {
+				key := fmt.Sprintf("w:%d:k:%d", i, j%64)
+				val := []byte(fmt.Sprintf("v:%d:%d", i, j))
+				if err := SQLitePut(dbPath, bucket, key, val); err != nil {
+					errCh <- err
+					return
+				}
+			}
+		}()
+	}
+	for i := 0; i < workers; i++ {
+		i := i
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for j := 0; j < loops; j++ {
+				key := fmt.Sprintf("w:%d:k:%d", i, j%64)
+				_, _, err := SQLiteGet(dbPath, bucket, key)
+				if err != nil {
+					errCh <- err
+					return
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	close(errCh)
+	for err := range errCh {
+		t.Fatalf("concurrent sqlite kv access failed: %v", err)
+	}
+}
+
+func BenchmarkSQLiteKVPutParallel(b *testing.B) {
+	dbPath := filepath.Join(b.TempDir(), ".repodex", "state.db")
+	bucket := "bench_put"
+	var count atomic.Int64
+	var failed atomic.Value
+	latencies := make([]int64, 0, minInt(b.N, 20000))
+	var latMu sync.Mutex
+	startWall := time.Now()
+
+	b.ResetTimer()
+	b.RunParallel(func(pb *testing.PB) {
+		localN := 0
+		for pb.Next() {
+			if failed.Load() != nil {
+				continue
+			}
+			n := count.Add(1)
+			key := fmt.Sprintf("k:%d", n%2048)
+			payload := []byte(fmt.Sprintf("payload-%d", n))
+			t0 := time.Now()
+			if err := SQLitePut(dbPath, bucket, key, payload); err != nil {
+				failed.Store(err)
+				return
+			}
+			localN++
+			if localN%8 == 0 {
+				ns := time.Since(t0).Nanoseconds()
+				latMu.Lock()
+				if len(latencies) < cap(latencies) {
+					latencies = append(latencies, ns)
+				}
+				latMu.Unlock()
+			}
+		}
+	})
+	b.StopTimer()
+	if err, _ := failed.Load().(error); err != nil {
+		b.Fatalf("SQLitePut failed: %v", err)
+	}
+
+	elapsed := time.Since(startWall).Seconds()
+	if elapsed > 0 {
+		b.ReportMetric(float64(b.N)/elapsed, "ops/s")
+	}
+	reportLatencyMetrics(b, latencies)
+}
+
+func BenchmarkSQLiteKVGetParallel(b *testing.B) {
+	dbPath := filepath.Join(b.TempDir(), ".repodex", "state.db")
+	bucket := "bench_get"
+	const seed = 4096
+	for i := 0; i < seed; i++ {
+		key := fmt.Sprintf("k:%d", i)
+		if err := SQLitePut(dbPath, bucket, key, []byte("value")); err != nil {
+			b.Fatalf("seed put failed: %v", err)
+		}
+	}
+
+	var count atomic.Int64
+	var failed atomic.Value
+	latencies := make([]int64, 0, minInt(b.N, 20000))
+	var latMu sync.Mutex
+	startWall := time.Now()
+
+	b.ResetTimer()
+	b.RunParallel(func(pb *testing.PB) {
+		localN := 0
+		for pb.Next() {
+			if failed.Load() != nil {
+				continue
+			}
+			n := int(count.Add(1))
+			key := fmt.Sprintf("k:%d", n%seed)
+			t0 := time.Now()
+			_, ok, err := SQLiteGet(dbPath, bucket, key)
+			if err != nil {
+				failed.Store(err)
+				return
+			}
+			if !ok {
+				failed.Store(fmt.Errorf("missing key %s", key))
+				return
+			}
+			localN++
+			if localN%8 == 0 {
+				ns := time.Since(t0).Nanoseconds()
+				latMu.Lock()
+				if len(latencies) < cap(latencies) {
+					latencies = append(latencies, ns)
+				}
+				latMu.Unlock()
+			}
+		}
+	})
+	b.StopTimer()
+	if err, _ := failed.Load().(error); err != nil {
+		b.Fatalf("SQLiteGet failed: %v", err)
+	}
+
+	elapsed := time.Since(startWall).Seconds()
+	if elapsed > 0 {
+		b.ReportMetric(float64(b.N)/elapsed, "ops/s")
+	}
+	reportLatencyMetrics(b, latencies)
+}
+
+func reportLatencyMetrics(b *testing.B, latencies []int64) {
+	if len(latencies) == 0 {
+		return
+	}
+	sort.Slice(latencies, func(i, j int) bool { return latencies[i] < latencies[j] })
+	p50 := latencies[len(latencies)/2]
+	p95Idx := int(float64(len(latencies)-1) * 0.95)
+	if p95Idx < 0 {
+		p95Idx = 0
+	}
+	p95 := latencies[p95Idx]
+	b.ReportMetric(float64(p50)/1_000_000.0, "p50_ms")
+	b.ReportMetric(float64(p95)/1_000_000.0, "p95_ms")
+}
+
+func minInt(a int, b int) int {
+	if a < b {
+		return a
+	}
+	return b
+}

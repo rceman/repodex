@@ -1,6 +1,6 @@
 .SILENT: test, install
 
-.PHONY: test full_test install build_tools format_and_validate
+.PHONY: test full_test install build_tools format_and_validate bench_sqlite
 
 ifeq ($(OS),Windows_NT)
 test: build_tools
@@ -9,6 +9,8 @@ full_test: build_tools
 	@go run ./scripts/tester --full
 format_and_validate: build_tools
 	@"C:\Program Files\Git\bin\bash.exe" scripts/format_and_validate.sh
+bench_sqlite:
+	@go test ./internal/store -bench SQLiteKV -benchmem -benchtime=2s -run ^$
 else
 test: build_tools
 	@go run ./scripts/tester
@@ -16,6 +18,8 @@ full_test: build_tools
 	@go run ./scripts/tester --full
 format_and_validate: build_tools
 	@bash scripts/format_and_validate.sh
+bench_sqlite:
+	@go test ./internal/store -bench SQLiteKV -benchmem -benchtime=2s -run ^$
 endif
 
 install: build_tools

@@ -281,6 +281,33 @@ func TestRunFetchRangeOutOfBoundsLarge(t *testing.T) {
 	if err != nil {
 		t.Fatalf("run fetch: %v", err)
 	}
+	lines := []string{"first", "second"}
+	formatted := formatRangeLines(lines, 1, 2, " ", false)
+	tokens := rangeTokenCountTest(t, root, path, 1, 2)
+	want := fmt.Sprintf("lines2 token%d\n", tokens) + formatFragment(formatted)
+	if out != want {
+		t.Fatalf("unexpected output: %q", out)
+	}
+}
+
+func TestRunFetchRangeOutOfBoundsLargeStaysRange200ForBigFile(t *testing.T) {
+	root := t.TempDir()
+	path := "sample.txt"
+	lines := make([]string, 0, 500)
+	for i := 1; i <= 500; i++ {
+		lines = append(lines, fmt.Sprintf("line%d", i))
+	}
+	content := strings.Join(lines, "\n") + "\n"
+	if err := os.WriteFile(pathJoin(root, path), []byte(content), 0o644); err != nil {
+		t.Fatalf("write file: %v", err)
+	}
+	req := implicitFetchRequest{Path: path, Start: 1, End: 1000}
+	out, err := captureStdout(t, func() error {
+		return runFetchRange(root, req)
+	})
+	if err != nil {
+		t.Fatalf("run fetch: %v", err)
+	}
 	if out != "run `repodex <path>`; range>200\n" {
 		t.Fatalf("unexpected output: %q", out)
 	}

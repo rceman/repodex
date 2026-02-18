@@ -25,6 +25,10 @@ func MetaPath(root string) string {
 	return filepath.Join(Dir(root), "meta.json")
 }
 
+func SQLitePath(root string) string {
+	return filepath.Join(Dir(root), "state.db")
+}
+
 func FilesPath(root string) string {
 	return filepath.Join(Dir(root), "files.dat")
 }

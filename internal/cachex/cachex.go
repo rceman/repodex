@@ -14,6 +14,10 @@ import (
 
 const CacheVersion = "v2"
 
+const (
+	sqliteCacheBucket = "file_cache"
+)
+
 // CacheEntry represents a serialized per-file cache record.
 type CacheEntry struct {
 	RelPath string       `json:"rel_path"`
@@ -50,12 +54,24 @@ func Save(root string, entry CacheEntry) error {
 	if err != nil {
 		return err
 	}
-	return writeFileAtomicReplace(path, data, 0o644)
+	dbErr := store.SQLitePut(store.SQLitePath(root), sqliteCacheBucket, entry.RelPath, data)
+	fileErr := writeFileAtomicReplace(path, data, 0o644)
+	if fileErr != nil {
+		return fileErr
+	}
+	_ = dbErr
+	return nil
 }
 
 // LoadByPath reads a cache entry for the given relative path without stat validation.
 func LoadByPath(root string, relPath string) (CacheEntry, bool, error) {
 	normalized := filepath.ToSlash(relPath)
+	if data, ok, err := store.SQLiteGet(store.SQLitePath(root), sqliteCacheBucket, normalized); err == nil && ok {
+		entry, valid := decodeCacheEntry(data, normalized)
+		if valid {
+			return entry, true, nil
+		}
+	}
 	path := cachePath(CacheDir(root), normalized)
 	data, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
@@ -66,15 +82,28 @@ func LoadByPath(root string, relPath string) (CacheEntry, bool, error) {
 	}
 	var entry CacheEntry
 	if err := json.Unmarshal(data, &entry); err != nil {
-		return CacheEntry{}, false, err
+		_ = os.Remove(path)
+		return CacheEntry{}, false, nil
+	}
+	if filepath.ToSlash(entry.RelPath) == normalized && len(entry.Chunks) == len(entry.Tokens) {
+		_ = store.SQLitePut(store.SQLitePath(root), sqliteCacheBucket, normalized, data)
+		return entry, true, nil
+	}
+	return CacheEntry{}, false, nil
+}
+
+func decodeCacheEntry(data []byte, normalized string) (CacheEntry, bool) {
+	var entry CacheEntry
+	if err := json.Unmarshal(data, &entry); err != nil {
+		return CacheEntry{}, false
 	}
 	if filepath.ToSlash(entry.RelPath) != normalized {
-		return CacheEntry{}, false, nil
+		return CacheEntry{}, false
 	}
 	if len(entry.Chunks) != len(entry.Tokens) {
-		return CacheEntry{}, false, nil
+		return CacheEntry{}, false
 	}
-	return entry, true, nil
+	return entry, true
 }
 
 func cachePath(dir string, relPath string) string {

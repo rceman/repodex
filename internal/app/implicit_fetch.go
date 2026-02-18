@@ -165,18 +165,18 @@ func runFetchRange(root string, req implicitFetchRequest) error {
 }
 
 func handleRangeOutOfBounds(root string, req implicitFetchRequest, lines []string) error {
-	span := req.End - req.Start + 1
-	if span <= 200 {
-		if len(lines) == 0 {
-			return fmt.Errorf("range out of bounds %d-%d", req.Start, req.End)
-		}
-		start := req.Start
-		if start < 1 {
-			start = 1
-		}
-		if start > len(lines) {
-			return fmt.Errorf("range out of bounds %d-%d", req.Start, req.End)
-		}
+	if len(lines) == 0 {
+		return fmt.Errorf("range out of bounds %d-%d", req.Start, req.End)
+	}
+	start := req.Start
+	if start < 1 {
+		start = 1
+	}
+	if start > len(lines) {
+		return fmt.Errorf("range out of bounds %d-%d", req.Start, req.End)
+	}
+	effectiveSpan := len(lines) - start + 1
+	if effectiveSpan <= 200 {
 		cfg, err := loadRuntimeConfig(root)
 		if err != nil {
 			return err
