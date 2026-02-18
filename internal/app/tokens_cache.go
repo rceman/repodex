@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/binary"
+	"encoding/json"
 	"io"
 	"os"
 	"path/filepath"
@@ -13,6 +14,8 @@ import (
 const (
 	tokensCacheMagic   = uint32(0x314e4b54) // "TKN1"
 	tokensCacheVersion = uint32(1)
+	tokensSQLiteBucket = "tokens_cache"
+	tokensSQLiteKey    = "cache_v1"
 )
 
 type tokenCacheEntry struct {
@@ -26,6 +29,14 @@ type tokenCacheEntry struct {
 }
 
 func loadTokensCache(root string) (map[string]tokenCacheEntry, bool, error) {
+	if raw, ok, err := store.SQLiteGet(store.SQLitePath(root), tokensSQLiteBucket, tokensSQLiteKey); err == nil && ok {
+		cached := make(map[string]tokenCacheEntry)
+		if unmarshalErr := json.Unmarshal(raw, &cached); unmarshalErr == nil {
+			_ = removeLegacyCacheFile(tokensCachePath(root))
+			return cached, true, nil
+		}
+	}
+
 	path := tokensCachePath(root)
 	f, err := os.Open(path)
 	if err != nil {
@@ -90,14 +101,14 @@ func loadTokensCache(root string) (map[string]tokenCacheEntry, bool, error) {
 			Skipped: flags&2 != 0,
 		}
 	}
+	if raw, marshalErr := json.Marshal(cache); marshalErr == nil {
+		_ = store.SQLitePut(store.SQLitePath(root), tokensSQLiteBucket, tokensSQLiteKey, raw)
+		_ = removeLegacyCacheFile(path)
+	}
 	return cache, true, nil
 }
 
 func writeTokensCache(root string, entries []index.FileEntry, cache map[string]tokenCacheEntry) error {
-	dir := store.Dir(root)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
 	ordered := make([]tokenCacheEntry, 0, len(entries))
 	for _, entry := range entries {
 		cached, ok := cache[entry.Path]
@@ -107,60 +118,17 @@ func writeTokensCache(root string, entries []index.FileEntry, cache map[string]t
 		ordered = append(ordered, cached)
 	}
 	if len(ordered) == 0 {
-		if err := os.Remove(tokensCachePath(root)); err != nil && !os.IsNotExist(err) {
-			return err
-		}
-		return nil
+		return store.SQLitePut(store.SQLitePath(root), tokensSQLiteBucket, tokensSQLiteKey, []byte("{}"))
 	}
-	tmp, err := os.CreateTemp(dir, "tokens_cache_*.tmp")
+	sqliteCache := make(map[string]tokenCacheEntry, len(ordered))
+	for _, entry := range ordered {
+		sqliteCache[entry.Path] = entry
+	}
+	raw, err := json.Marshal(sqliteCache)
 	if err != nil {
 		return err
 	}
-	tmpPath := tmp.Name()
-	defer func() {
-		_ = tmp.Close()
-		_ = os.Remove(tmpPath)
-	}()
-	if err := binary.Write(tmp, binary.LittleEndian, tokensCacheMagic); err != nil {
-		return err
-	}
-	if err := binary.Write(tmp, binary.LittleEndian, tokensCacheVersion); err != nil {
-		return err
-	}
-	if err := binary.Write(tmp, binary.LittleEndian, uint32(len(ordered))); err != nil {
-		return err
-	}
-	for _, entry := range ordered {
-		if err := writeCacheString(tmp, entry.Path); err != nil {
-			return err
-		}
-		if err := binary.Write(tmp, binary.LittleEndian, entry.Size); err != nil {
-			return err
-		}
-		if err := binary.Write(tmp, binary.LittleEndian, entry.MTime); err != nil {
-			return err
-		}
-		if err := binary.Write(tmp, binary.LittleEndian, entry.Hash64); err != nil {
-			return err
-		}
-		if err := binary.Write(tmp, binary.LittleEndian, entry.Tokens); err != nil {
-			return err
-		}
-		var flags uint8
-		if entry.Approx {
-			flags |= 1
-		}
-		if entry.Skipped {
-			flags |= 2
-		}
-		if err := binary.Write(tmp, binary.LittleEndian, flags); err != nil {
-			return err
-		}
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	return os.Rename(tmpPath, tokensCachePath(root))
+	return store.SQLitePut(store.SQLitePath(root), tokensSQLiteBucket, tokensSQLiteKey, raw)
 }
 
 func cacheMatches(entry index.FileEntry, cached tokenCacheEntry) bool {

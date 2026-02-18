@@ -136,9 +136,6 @@ func TestRunTokensCacheInvalidatesOnIndexChange(t *testing.T) {
 	if outA != wantA {
 		t.Fatalf("unexpected output: %q", outA)
 	}
-	if _, err := os.Stat(tokensCachePath(root)); err != nil {
-		t.Fatalf("expected cache file: %v", err)
-	}
 
 	writeTokensFile(t, root, "a.ts", contentB)
 	entryB := tokenEntryForFile(t, root, "a.ts", 1)

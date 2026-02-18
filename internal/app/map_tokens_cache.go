@@ -2,10 +2,9 @@ package app
 
 import (
 	"bufio"
-	"fmt"
+	"encoding/json"
 	"os"
 	"path/filepath"
-	"sort"
 	"strconv"
 	"strings"
 
@@ -14,12 +13,25 @@ import (
 
 const mapTokensKey = "map"
 
+const (
+	mapTokensSQLiteBucket = "map_tokens"
+	mapTokensSQLiteKey    = "cache_v1"
+)
+
 type mapTokensEntry struct {
 	Hash   string
 	Tokens int64
 }
 
 func loadMapTokensCache(root string) (map[string]mapTokensEntry, error) {
+	if raw, ok, err := store.SQLiteGet(store.SQLitePath(root), mapTokensSQLiteBucket, mapTokensSQLiteKey); err == nil && ok {
+		cached := make(map[string]mapTokensEntry)
+		if unmarshalErr := json.Unmarshal(raw, &cached); unmarshalErr == nil {
+			_ = removeLegacyCacheFile(mapTokensCachePath(root))
+			return cached, nil
+		}
+	}
+
 	path := mapTokensCachePath(root)
 	file, err := os.Open(path)
 	if err != nil {
@@ -60,39 +72,19 @@ func loadMapTokensCache(root string) (map[string]mapTokensEntry, error) {
 	if err := scanner.Err(); err != nil {
 		return nil, err
 	}
+	if raw, marshalErr := json.Marshal(cache); marshalErr == nil {
+		_ = store.SQLitePut(store.SQLitePath(root), mapTokensSQLiteBucket, mapTokensSQLiteKey, raw)
+		_ = removeLegacyCacheFile(path)
+	}
 	return cache, nil
 }
 
 func writeMapTokensCache(root string, cache map[string]mapTokensEntry) error {
-	dir := store.Dir(root)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
-	tmp, err := os.CreateTemp(dir, "map_tokens_cache_*.tmp")
+	raw, err := json.Marshal(cache)
 	if err != nil {
 		return err
 	}
-	tmpPath := tmp.Name()
-	defer func() {
-		_ = tmp.Close()
-		_ = os.Remove(tmpPath)
-	}()
-
-	keys := make([]string, 0, len(cache))
-	for key := range cache {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-	for _, key := range keys {
-		entry := cache[key]
-		if _, err := fmt.Fprintf(tmp, "%s:%s:%d\n", key, entry.Hash, entry.Tokens); err != nil {
-			return err
-		}
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	return os.Rename(tmpPath, mapTokensCachePath(root))
+	return store.SQLitePut(store.SQLitePath(root), mapTokensSQLiteBucket, mapTokensSQLiteKey, raw)
 }
 
 func mapTokensCachePath(root string) string {

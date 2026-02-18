@@ -21,6 +21,8 @@ const (
 	readGuardMaxCaptureBytes       = 8 * 1024 * 1024
 	readGuardCacheVersion          = 1
 	readGuardCacheFile             = "read_guard_cache.json"
+	readGuardSQLiteBucket          = "read_guard"
+	readGuardSQLiteKey             = "cache_v1"
 )
 
 const readGuardDuplicateMessage = "you have seen this content already. use --reread if you forgot."
@@ -161,6 +163,17 @@ func readGuardCachePath(root string) string {
 }
 
 func loadReadGuardCache(root string) (readGuardCache, error) {
+	dbPath := store.SQLitePath(root)
+	if raw, ok, err := store.SQLiteGet(dbPath, readGuardSQLiteBucket, readGuardSQLiteKey); err == nil && ok {
+		var cached readGuardCache
+		if unmarshalErr := json.Unmarshal(raw, &cached); unmarshalErr == nil {
+			_ = removeLegacyCacheFile(readGuardCachePath(root))
+			if cached.Version == readGuardCacheVersion {
+				return cached, nil
+			}
+			return readGuardCache{Version: readGuardCacheVersion, Entries: nil}, nil
+		}
+	}
 	path := readGuardCachePath(root)
 	raw, err := os.ReadFile(path)
 	if err != nil {
@@ -176,25 +189,25 @@ func loadReadGuardCache(root string) (readGuardCache, error) {
 	if cache.Version != readGuardCacheVersion {
 		return readGuardCache{Version: readGuardCacheVersion, Entries: nil}, nil
 	}
+	_ = store.SQLitePut(dbPath, readGuardSQLiteBucket, readGuardSQLiteKey, raw)
+	_ = removeLegacyCacheFile(path)
 	return cache, nil
 }
 
 func saveReadGuardCache(root string, cache readGuardCache) error {
-	path := readGuardCachePath(root)
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
 	cache.Version = readGuardCacheVersion
 	data, err := json.Marshal(cache)
 	if err != nil {
 		return err
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
+	return store.SQLitePut(store.SQLitePath(root), readGuardSQLiteBucket, readGuardSQLiteKey, data)
+}
+
+func removeLegacyCacheFile(path string) error {
+	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
 		return err
 	}
-	return os.Rename(tmp, path)
+	return nil
 }
 
 func pruneReadGuardCache(cache readGuardCache, nowUnix int64, timeoutSeconds int) readGuardCache {
