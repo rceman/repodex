@@ -11,6 +11,8 @@ import (
 )
 
 func TestSQLiteKVConcurrentAccess(t *testing.T) {
+	CloseAllSQLiteHandlesForTest()
+	t.Cleanup(CloseAllSQLiteHandlesForTest)
 	dbPath := filepath.Join(t.TempDir(), ".repodex", "state.db")
 	bucket := "bench"
 	const workers = 8
@@ -56,7 +58,10 @@ func TestSQLiteKVConcurrentAccess(t *testing.T) {
 }
 
 func BenchmarkSQLiteKVPutParallel(b *testing.B) {
+	CloseAllSQLiteHandlesForTest()
+	b.Setenv("REPODEX_SQLITE_POOL_FORCE", "1")
 	dbPath := filepath.Join(b.TempDir(), ".repodex", "state.db")
+	b.Cleanup(CloseAllSQLiteHandlesForTest)
 	bucket := "bench_put"
 	var count atomic.Int64
 	var failed atomic.Value
@@ -103,7 +108,10 @@ func BenchmarkSQLiteKVPutParallel(b *testing.B) {
 }
 
 func BenchmarkSQLiteKVGetParallel(b *testing.B) {
+	CloseAllSQLiteHandlesForTest()
+	b.Setenv("REPODEX_SQLITE_POOL_FORCE", "1")
 	dbPath := filepath.Join(b.TempDir(), ".repodex", "state.db")
+	b.Cleanup(CloseAllSQLiteHandlesForTest)
 	bucket := "bench_get"
 	const seed = 4096
 	for i := 0; i < seed; i++ {
