@@ -239,6 +239,9 @@ func normalizeMapPath(value string) string {
 	normalized := filepath.ToSlash(strings.TrimSpace(value))
 	normalized = strings.TrimPrefix(normalized, "./")
 	normalized = strings.TrimSuffix(normalized, "/")
+	if normalized == "." {
+		return ""
+	}
 	return normalized
 }
 

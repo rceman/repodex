@@ -63,3 +63,18 @@ func TestConfigHashChangesWithOverrides(t *testing.T) {
 		t.Fatalf("expected config hash to change after overrides update")
 	}
 }
+
+func TestRequireScopedMapPath(t *testing.T) {
+	if err := requireScopedMapPath("", ""); err == nil || err.Error() != "map scope required: use repodex map <scope_path>" {
+		t.Fatalf("expected error for empty map scope")
+	}
+	if err := requireScopedMapPath("snapshot", "."); err == nil || err.Error() != "map scope required: use repodex map snapshot <scope_path>" {
+		t.Fatalf("expected error for dot map scope")
+	}
+	if err := requireScopedMapPath("snapshot_sync", "."); err == nil || err.Error() != "map scope required: use repodex map snapshot sync <scope_path>" {
+		t.Fatalf("expected sync-specific error for dot map scope")
+	}
+	if err := requireScopedMapPath("", "internal/app"); err != nil {
+		t.Fatalf("unexpected error for scoped map path: %v", err)
+	}
+}

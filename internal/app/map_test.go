@@ -31,6 +31,12 @@ func TestRunMap(t *testing.T) {
 	}
 }
 
+func TestNormalizeMapPathDot(t *testing.T) {
+	if got := normalizeMapPath("."); got != "" {
+		t.Fatalf("dot scope should normalize to empty scope, got %q", got)
+	}
+}
+
 func TestRunMapCompact(t *testing.T) {
 	root := t.TempDir()
 	writeMapFixtureFiles(t, root)

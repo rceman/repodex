@@ -272,6 +272,10 @@ func Run(args []string) int {
 			_, _ = fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
+		if err := requireScopedMapPath(cmd.MapMode, cmd.MapPath); err != nil {
+			_, _ = fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
 		switch cmd.MapMode {
 		case "":
 			if err := runWithReadGuard(repoRoot, args, reread, readGuardTimeoutForRoot(repoRoot), shouldGuardAction("map"), func() error {
@@ -341,6 +345,20 @@ func resolveStructureFormat(root string, override string) (string, error) {
 		return "", err
 	}
 	return cfg.StructureFormat, nil
+}
+
+func requireScopedMapPath(mapMode string, mapPath string) error {
+	if normalizeMapPath(mapPath) == "" {
+		switch mapMode {
+		case "snapshot":
+			return fmt.Errorf("map scope required: use repodex map snapshot <scope_path>")
+		case "snapshot_sync":
+			return fmt.Errorf("map scope required: use repodex map snapshot sync <scope_path>")
+		default:
+			return fmt.Errorf("map scope required: use repodex map <scope_path>")
+		}
+	}
+	return nil
 }
 
 func printRulesHintError(err error) {
