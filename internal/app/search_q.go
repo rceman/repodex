@@ -607,7 +607,7 @@ func grepPhraseMatch(query string, text string, wordsOnly bool, matchCase bool) 
 		t = strings.ToLower(text)
 	}
 	for _, term := range queries {
-		q := strings.TrimSpace(term)
+		q, anchored := parseAnchoredTerm(strings.TrimSpace(term))
 		if !matchCase {
 			q = strings.ToLower(q)
 		}
@@ -615,7 +615,20 @@ func grepPhraseMatch(query string, text string, wordsOnly bool, matchCase bool) 
 			continue
 		}
 		if wordsOnly {
+			if anchored {
+				start, _, ok := findIdentBounds(t, q)
+				if ok && start == 0 {
+					return true
+				}
+				continue
+			}
 			if containsIdent(t, q) {
+				return true
+			}
+			continue
+		}
+		if anchored {
+			if strings.HasPrefix(t, q) {
 				return true
 			}
 			continue
@@ -706,16 +719,33 @@ func splitOrQueries(query string) []string {
 	if trimmed == "" {
 		return nil
 	}
-	if !strings.Contains(trimmed, "|") {
-		return []string{trimmed}
-	}
-	parts := strings.Split(trimmed, "|")
-	out := make([]string, 0, len(parts))
-	for _, part := range parts {
-		item := strings.TrimSpace(part)
-		if item == "" {
+	out := make([]string, 0, 4)
+	var b strings.Builder
+	escaped := false
+	for i := 0; i < len(trimmed); i++ {
+		ch := trimmed[i]
+		if escaped {
+			b.WriteByte(ch)
+			escaped = false
 			continue
 		}
+		if ch == '\\' {
+			b.WriteByte(ch)
+			escaped = true
+			continue
+		}
+		if ch == '|' {
+			item := strings.TrimSpace(b.String())
+			if item != "" {
+				out = append(out, item)
+			}
+			b.Reset()
+			continue
+		}
+		b.WriteByte(ch)
+	}
+	item := strings.TrimSpace(b.String())
+	if item != "" {
 		out = append(out, item)
 	}
 	return out
@@ -950,7 +980,7 @@ func findFirstMatchBounds(query string, text string, wordsOnly bool, matchCase b
 		searchText = strings.ToLower(text)
 	}
 	for _, term := range terms {
-		raw := strings.TrimSpace(term)
+		raw, anchored := parseAnchoredTerm(strings.TrimSpace(term))
 		if raw == "" {
 			continue
 		}
@@ -960,17 +990,51 @@ func findFirstMatchBounds(query string, text string, wordsOnly bool, matchCase b
 		}
 		if wordsOnly {
 			start, end, ok := findIdentBounds(searchText, searchTerm)
-			if ok {
+			if ok && (!anchored || start == 0) {
 				return start, end, true
 			}
 			continue
 		}
-		idx := strings.Index(searchText, searchTerm)
-		if idx >= 0 {
+		if anchored {
+			if strings.HasPrefix(searchText, searchTerm) {
+				return 0, len(searchTerm), true
+			}
+			continue
+		}
+		if idx := strings.Index(searchText, searchTerm); idx >= 0 {
 			return idx, idx + len(searchTerm), true
 		}
 	}
 	return 0, 0, false
+}
+
+func parseAnchoredTerm(term string) (string, bool) {
+	anchored := false
+	if strings.HasPrefix(term, "^") {
+		anchored = true
+		term = strings.TrimPrefix(term, "^")
+	}
+	return unescapeSearchTerm(term), anchored
+}
+
+func unescapeSearchTerm(term string) string {
+	if !strings.Contains(term, "\\") {
+		return term
+	}
+	var b strings.Builder
+	for i := 0; i < len(term); i++ {
+		ch := term[i]
+		if ch == '\\' && i+1 < len(term) {
+			next := term[i+1]
+			if next == '|' || next == '^' || next == '\\' {
+				b.WriteByte(next)
+				i++
+				continue
+			}
+		}
+		b.WriteByte(ch)
+	}
+	return b.String()
 }
 
 func findIdentBounds(text string, term string) (int, int, bool) {

@@ -278,6 +278,21 @@ func TestGrepPhraseMatchOr(t *testing.T) {
 	if grepPhraseMatch("FilesLimit|--limit", "FilesExtProvided", false, false) {
 		t.Fatalf("unexpected OR phrase match")
 	}
+	if !grepPhraseMatch("^logs:|^vm_logs:", "vm_logs: tail", false, false) {
+		t.Fatalf("expected anchored OR phrase match")
+	}
+	if grepPhraseMatch("^logs:|^vm_logs:", "x vm_logs: tail", false, false) {
+		t.Fatalf("unexpected anchored match in middle of line")
+	}
+	if !grepPhraseMatch("^logs:\\|trace", "logs:|trace", false, false) {
+		t.Fatalf("expected escaped literal pipe match")
+	}
+	if !grepPhraseMatch("\\^health:", "^health: ok", false, false) {
+		t.Fatalf("expected escaped literal caret match")
+	}
+	if grepPhraseMatch("\\^health:", "health: ok", false, false) {
+		t.Fatalf("unexpected match without literal caret")
+	}
 }
 
 func TestNormalizeSearchQueryUnescapesParens(t *testing.T) {
