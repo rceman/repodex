@@ -65,19 +65,12 @@ func TestRenderQPageFixture(t *testing.T) {
 			page: 1,
 			want: "" +
 				">hits=30 next=page:2\n" +
-				">idx 1-6/20\n" +
+				">idx 1-2/20\n" +
 				"-internal/app/git.go:0\n" +
 				"44 [R1] const gitFailMsg = \"git failed\"\n" +
 				"-internal/format/search.go:0\n" +
 				"262 [R1] // \"git failed\" should be printed as a single entry\n" +
-				"-internal/search/search.go:0\n" +
-				"312 [R1] // git failed: fallback to literal scan\n" +
-				"-cmd/repodex/main.go:0\n" +
-				"77 [R1] case \"git\": // failed is handled elsewhere\n" +
-				"-internal/app/app.go:0\n" +
-				"912 [R1] log.Printf(\"git operation failed: %v\", err)\n" +
-				"940 [R1] if strings.Contains(msg, \"failed\") && strings.Contains(msg, \"git\") {}\n" +
-				">grep 1-6/10\n" +
+				">grep 1-10/10\n" +
 				"-internal/app/app.go:0\n" +
 				"910 [R1] return fmt.Errorf(\"git failed\")\n" +
 				"-internal/app/git.go:0\n" +
@@ -88,13 +81,27 @@ func TestRenderQPageFixture(t *testing.T) {
 				"313 [R1] // note: \"git failed\" literal mode\n" +
 				"-internal/app/search_q_test.go:0\n" +
 				"171 [R2] return fmt.Errorf(\"git failed\")\n" +
-				"194 [R2] require.Contains(t, out, \"git failed\")\n",
+				"194 [R2] require.Contains(t, out, \"git failed\")\n" +
+				"-internal/search/search_test.go:0\n" +
+				"122 [R2] return fmt.Errorf(\"git failed\")\n" +
+				"141 [R2] t.Run(\"git failed\", func(t *testing.T) {})\n" +
+				"189 [R2] require.Equal(t, \"git failed\", got)\n" +
+				"-README.md:0\n" +
+				"19 [R3] Example: repodex q \"git failed\"\n",
 		},
 		{
 			page: 2,
 			want: "" +
 				">hits=30 next=page:3\n" +
-				">idx 7-14/20\n" +
+				">warning no exact matches left - showing only index results\n" +
+				">idx 3-14/20\n" +
+				"-internal/search/search.go:0\n" +
+				"312 [R1] // git failed: fallback to literal scan\n" +
+				"-cmd/repodex/main.go:0\n" +
+				"77 [R1] case \"git\": // failed is handled elsewhere\n" +
+				"-internal/app/app.go:0\n" +
+				"912 [R1] log.Printf(\"git operation failed: %v\", err)\n" +
+				"940 [R1] if strings.Contains(msg, \"failed\") && strings.Contains(msg, \"git\") {}\n" +
 				"-internal/app/git.go:0\n" +
 				"61 [R1] if gitCmdFailed { return errors.New(\"failed git cmd\") }\n" +
 				"-internal/search/index.go:0\n" +
@@ -109,18 +116,13 @@ func TestRenderQPageFixture(t *testing.T) {
 				"193 [R2] if !strings.Contains(out, \"git failed\") { t.Fatal(\"git failed\") }\n" +
 				"-internal/search/search_test.go:0\n" +
 				"140 [R2] t.Run(\"git failed case\", func(t *testing.T) {})\n" +
-				">grep 7-10/10\n" +
-				"-internal/search/search_test.go:0\n" +
-				"122 [R2] return fmt.Errorf(\"git failed\")\n" +
-				"141 [R2] t.Run(\"git failed\", func(t *testing.T) {})\n" +
-				"189 [R2] require.Equal(t, \"git failed\", got)\n" +
-				"-README.md:0\n" +
-				"19 [R3] Example: repodex q \"git failed\"\n",
+				">grep 0/10\n",
 		},
 		{
 			page: 3,
 			want: "" +
 				">hits=30\n" +
+				">warning no exact matches left - showing only index results\n" +
 				">idx 15-20/20\n" +
 				"-internal/search/search_test.go:0\n" +
 				"188 [R2] require.Contains(t, got, \"git failed\")\n" +

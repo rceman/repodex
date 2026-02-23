@@ -24,6 +24,8 @@ import (
 const (
 	hitsPerGroup        = 6
 	pageCap             = 12
+	grepPageQuota       = 10
+	idxPageQuota        = 2
 	grepSnippetMaxBytes = 100
 )
 
@@ -259,6 +261,9 @@ func renderQPage(query string, page int, idxEntries []qEntry, grepEntries []qEnt
 		_, _ = fmt.Fprintf(&b, " next=page:%d", page+1)
 	}
 	_, _ = b.WriteString("\n")
+	if len(grepPage) == 0 && len(idxPage) > 0 && len(orderedGrep) > 0 {
+		_, _ = b.WriteString(">warning no exact matches left - showing only index results\n")
+	}
 
 	if sections {
 		writeSectionHeader(&b, "idx", len(orderedIdx), idxStart, idxEnd)
@@ -319,19 +324,17 @@ func pageStreams(idx []qEntry, grep []qEntry, page int) ([]qEntry, []qEntry, int
 	for p := 1; p <= page; p++ {
 		idxRemaining := len(idx) - idxPos
 		grepRemaining := len(grep) - grepPos
-		idxTake := minInt(hitsPerGroup, idxRemaining)
-		grepTake := minInt(hitsPerGroup, grepRemaining)
+		idxTake := minInt(idxPageQuota, idxRemaining)
+		grepTake := minInt(grepPageQuota, grepRemaining)
 		slots := pageCap - (idxTake + grepTake)
 		if slots > 0 {
-			if idxTake < hitsPerGroup {
-				extra := minInt(slots, grepRemaining-grepTake)
-				grepTake += extra
-				slots -= extra
-			}
-			if slots > 0 && grepTake < hitsPerGroup {
-				extra := minInt(slots, idxRemaining-idxTake)
-				idxTake += extra
-			}
+			extra := minInt(slots, grepRemaining-grepTake)
+			grepTake += extra
+			slots -= extra
+		}
+		if slots > 0 {
+			extra := minInt(slots, idxRemaining-idxTake)
+			idxTake += extra
 		}
 
 		if p == page {
