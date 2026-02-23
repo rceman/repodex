@@ -119,6 +119,9 @@ func runFetchRange(root string, req implicitFetchRequest) error {
 	if err != nil {
 		return err
 	}
+	if req.End-req.Start+1 > 200 {
+		return runFetchRangeCapped(root, req, lines)
+	}
 	if err := validateRange(lines, req.Start, req.End); err != nil {
 		if strings.HasPrefix(err.Error(), "range out of bounds") {
 			return handleRangeOutOfBounds(root, req, lines)
@@ -162,6 +165,28 @@ func runFetchRange(root string, req implicitFetchRequest) error {
 		}
 	}
 	return nil
+}
+
+func runFetchRangeCapped(root string, req implicitFetchRequest, lines []string) error {
+	start := req.Start
+	if start < 1 {
+		start = 1
+	}
+	desiredEnd := req.End
+	cappedEnd := start + 199
+	if cappedEnd > desiredEnd {
+		cappedEnd = desiredEnd
+	}
+	if len(lines) > 0 && cappedEnd > len(lines) {
+		cappedEnd = len(lines)
+	}
+	capped := req
+	capped.Start = start
+	capped.End = cappedEnd
+	if _, err := fmt.Fprintln(os.Stdout, "range capped to 200"); err != nil {
+		return err
+	}
+	return runFetchRange(root, capped)
 }
 
 func handleRangeOutOfBounds(root string, req implicitFetchRequest, lines []string) error {

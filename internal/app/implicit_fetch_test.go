@@ -284,7 +284,7 @@ func TestRunFetchRangeOutOfBoundsLarge(t *testing.T) {
 	lines := []string{"first", "second"}
 	formatted := formatRangeLines(lines, 1, 2, " ", false)
 	tokens := rangeTokenCountTest(t, root, path, 1, 2)
-	want := fmt.Sprintf("lines2 token%d\n", tokens) + formatFragment(formatted)
+	want := fmt.Sprintf("range capped to 200\nlines2 token%d\n", tokens) + formatFragment(formatted)
 	if out != want {
 		t.Fatalf("unexpected output: %q", out)
 	}
@@ -308,8 +308,40 @@ func TestRunFetchRangeOutOfBoundsLargeStaysRange200ForBigFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("run fetch: %v", err)
 	}
-	if out != "run `repodex <path>`; range>200\n" {
+	if !strings.HasPrefix(out, "range capped to 200\n") {
+		t.Fatalf("unexpected cap header: %q", out)
+	}
+	if !strings.Contains(out, "\n1 line1\n") {
 		t.Fatalf("unexpected output: %q", out)
+	}
+}
+
+func TestRunFetchRangeCapsRangeOver200(t *testing.T) {
+	root := t.TempDir()
+	path := "sample.txt"
+	lines := make([]string, 0, 244)
+	for i := 1; i <= 244; i++ {
+		lines = append(lines, fmt.Sprintf("line%d", i))
+	}
+	content := strings.Join(lines, "\n") + "\n"
+	if err := os.WriteFile(pathJoin(root, path), []byte(content), 0o644); err != nil {
+		t.Fatalf("write file: %v", err)
+	}
+	req := implicitFetchRequest{Path: path, Start: 1, End: 280}
+	out, err := captureStdout(t, func() error {
+		return runFetchRange(root, req)
+	})
+	if err != nil {
+		t.Fatalf("run fetch: %v", err)
+	}
+	if !strings.HasPrefix(out, "range capped to 200\n") {
+		t.Fatalf("unexpected cap header: %q", out)
+	}
+	if !strings.Contains(out, "200 line200\n") {
+		t.Fatalf("expected capped output through line 200, got: %q", out)
+	}
+	if strings.Contains(out, "201 line201\n") {
+		t.Fatalf("expected line 201 to be omitted in capped output")
 	}
 }
 
