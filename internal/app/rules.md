@@ -7,7 +7,7 @@ Use approved command prefixes directly; do not re-request approval.
 - Do not run `cd ... && repodex ...`; run `repodex ...` directly.
 - Keep source files under 3000 tokens; split oversized files into helpers/modules.
 - Do not reread the same file in one task unless context is forgotten or user asks to revalidate.
-- Do not use `rg`/`grep` for code navigation; use `repodex search` / `repodex grep`.
+- Do not use `rg`/`grep` for code navigation; use `repodex search`.
 - Do not use `sed`/`cat` for file reading/navigation; use `repodex` read commands.
 
 ## Workflow
@@ -32,7 +32,6 @@ Use approved command prefixes directly; do not re-request approval.
 - `repodex map snapshot sync [--full] [<path>]` refresh baseline after edits.
 - `repodex search "<q>" [<path...>] [--exact] [--case] [ext:<spec>] [page:<k>]`
   - Path examples: `internal` (no trailing `/`), `.` (current directory), `internal/app/tokens.go`.
-- `repodex grep "<q>" [<path...>] [--exact] [--case] [ext:<spec>] [page:<k>]`
 - `repodex symbol <path> <line>`
 - `repodex <line|start-end> <path>`
 - `repodex <path> [info|p:<k>|N|-N]`

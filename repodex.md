@@ -105,11 +105,6 @@ Output interpretation:
 - Each file header appears once, followed by one or more `<line><sep><text>` hits (`sep` is `lines_separator`, default space).
 - Use the line as a pointer and rely on map snapshot ranges for full symbol reads.
 
-## Grep (`repodex grep`)
-Grep-only search (no index).
-Notes:
-- For logs or non-indexed files use `repodex grep`, not `rg`.
-
 ## Read (`repodex <range> <path>`)
 Examples: `repodex 61 internal/app/app.go`, `repodex 688-721 internal/app/app.go`
 Rules:
