@@ -13,13 +13,11 @@ Use approved command prefixes directly; do not re-request approval.
 
 ## Workflow
 1. Define the smallest scope path. Use full repo scope only when truly needed.
-2. Baseline once per session: `repodex map snapshot <rel_scope_path>`.
-3. If target location is unknown, run `repodex search` first.
-4. If path/range is already known, read directly (skip search).
-5. After search hits, prefer `repodex symbol <path> <line>`.
-6. Read minimal ranges: `repodex <line_or_range> <path>`.
-7. Treat `-<path>:<lines>` as hard bounds; do not guess ranges.
-8. After edit batches (before next range reads): `repodex map snapshot sync <rel_scope_path>`.
+2. If target location is unknown, run `repodex search` first.
+3. If path/range is already known, read directly (skip search).
+4. After search hits, prefer `repodex symbol <path> <line>`.
+5. Read minimal ranges: `repodex <line_or_range> <path>`.
+6. Treat `-<path>:<lines>` as hard bounds; do not guess ranges.
 
 ## Read constraints
 - Avoid full-file reads unless strictly required.
@@ -28,9 +26,7 @@ Use approved command prefixes directly; do not re-request approval.
 - For paginated search results, continue sequentially with `page:N` and do not use `--reread`; use `--reread` only after file edits that invalidate earlier reads or when context was explicitly forgotten.
 
 ## Quick commands
-- `repodex map snapshot [<rel_scope_path>]` baseline map (once per session; prefer concrete repo-relative paths like `internal/app`, not `.`).
 - `repodex map [<path>]` structure map; use ranges shown in output.
-- `repodex map snapshot sync [--full] [<rel_scope_path>]` refresh baseline after edits (prefer concrete repo-relative paths like `internal/app`, not `.`).
 - `repodex search "<q>" [<path...>] [--exact] [--case] [ext:<spec>] [page:<k>]`
   - Path examples: `internal` (no trailing `/`), `.` (current directory), `internal/app/tokens.go`.
 - `repodex symbol <path> <line>`
