@@ -650,3 +650,91 @@ func TestParseIndexStatusJSON(t *testing.T) {
 		t.Fatalf("expected json=true")
 	}
 }
+
+func TestParsePopularityCommand(t *testing.T) {
+	cmd, err := Parse([]string{"popularity"})
+	if err != nil {
+		t.Fatalf("parse failed: %v", err)
+	}
+	if cmd.Action != "popularity" {
+		t.Fatalf("unexpected action %q", cmd.Action)
+	}
+	if cmd.Subcommand != "" {
+		t.Fatalf("unexpected subcommand %q", cmd.Subcommand)
+	}
+	if cmd.Page != 1 {
+		t.Fatalf("unexpected page %d", cmd.Page)
+	}
+}
+
+func TestParsePopularitySyncCommand(t *testing.T) {
+	cmd, err := Parse([]string{"popularity", "sync"})
+	if err != nil {
+		t.Fatalf("parse failed: %v", err)
+	}
+	if cmd.Action != "popularity" {
+		t.Fatalf("unexpected action %q", cmd.Action)
+	}
+	if cmd.Subcommand != "sync" {
+		t.Fatalf("unexpected subcommand %q", cmd.Subcommand)
+	}
+}
+
+func TestParsePopAlias(t *testing.T) {
+	cmd, err := Parse([]string{"pop", "sync"})
+	if err != nil {
+		t.Fatalf("parse failed: %v", err)
+	}
+	if cmd.Action != "popularity" {
+		t.Fatalf("unexpected action %q", cmd.Action)
+	}
+	if cmd.Subcommand != "sync" {
+		t.Fatalf("unexpected subcommand %q", cmd.Subcommand)
+	}
+}
+
+func TestParsePopularityUsage(t *testing.T) {
+	if _, err := Parse([]string{"popularity", "status"}); err == nil {
+		t.Fatalf("expected error")
+	}
+}
+
+func TestParsePopularityPage(t *testing.T) {
+	cmd, err := Parse([]string{"popularity", "page:2"})
+	if err != nil {
+		t.Fatalf("parse failed: %v", err)
+	}
+	if cmd.Action != "popularity" || cmd.Subcommand != "" || cmd.Page != 2 {
+		t.Fatalf("unexpected parse result: %#v", cmd)
+	}
+}
+
+func TestParsePopularityPageAlias(t *testing.T) {
+	cmd, err := Parse([]string{"pop", "p:3"})
+	if err != nil {
+		t.Fatalf("parse failed: %v", err)
+	}
+	if cmd.Action != "popularity" || cmd.Page != 3 {
+		t.Fatalf("unexpected parse result: %#v", cmd)
+	}
+}
+
+func TestParseHotCommand(t *testing.T) {
+	cmd, err := Parse([]string{"hot"})
+	if err != nil {
+		t.Fatalf("parse failed: %v", err)
+	}
+	if cmd.Action != "hot" || cmd.Page != 1 || cmd.Subcommand != "" {
+		t.Fatalf("unexpected parse result: %#v", cmd)
+	}
+}
+
+func TestParseHotPageAndSort(t *testing.T) {
+	cmd, err := Parse([]string{"hot", "--by=recent", "p:2"})
+	if err != nil {
+		t.Fatalf("parse failed: %v", err)
+	}
+	if cmd.Action != "hot" || cmd.Subcommand != "recent" || cmd.Page != 2 {
+		t.Fatalf("unexpected parse result: %#v", cmd)
+	}
+}

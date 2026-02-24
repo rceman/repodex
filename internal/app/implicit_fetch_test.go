@@ -80,6 +80,26 @@ func TestParseImplicitFetchArgsExplicitCommand(t *testing.T) {
 	}
 }
 
+func TestParseImplicitFetchArgsExplicitPopularityCommand(t *testing.T) {
+	_, handled, err := parseImplicitFetchArgs([]string{"pop"})
+	if err != nil {
+		t.Fatalf("parse failed: %v", err)
+	}
+	if handled {
+		t.Fatalf("expected explicit command to skip implicit fetch")
+	}
+}
+
+func TestParseImplicitFetchArgsExplicitHotCommand(t *testing.T) {
+	_, handled, err := parseImplicitFetchArgs([]string{"hot"})
+	if err != nil {
+		t.Fatalf("parse failed: %v", err)
+	}
+	if handled {
+		t.Fatalf("expected explicit command to skip implicit fetch")
+	}
+}
+
 func TestParseImplicitFetchArgsExplicitGrepCommand(t *testing.T) {
 	_, handled, err := parseImplicitFetchArgs([]string{"grep", "needle"})
 	if err != nil {

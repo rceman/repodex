@@ -139,7 +139,7 @@ func TestRenderQPageFixture(t *testing.T) {
 	}
 
 	for _, tc := range cases {
-		out, err := renderQPage("git failed", tc.page, idxEntries, grepEntries, idxExts, true, lineCounter, false, false, " ")
+		out, err := renderQPage("git failed", tc.page, idxEntries, grepEntries, idxExts, nil, true, lineCounter, false, false, " ")
 		if err != nil {
 			t.Fatalf("render page %d: %v", tc.page, err)
 		}
@@ -191,7 +191,7 @@ func TestRenderQPageFixtureMaxPerFile(t *testing.T) {
 		"72 [R1] maxPerFile := opts.MaxPerFile\n" +
 		"99 [R1] MaxPerFile:  maxPerFile,\n"
 
-	out, err := renderQPage("MaxPerFile", 1, idxEntries, grepEntries, idxExts, true, lineCounter, false, false, " ")
+	out, err := renderQPage("MaxPerFile", 1, idxEntries, grepEntries, idxExts, nil, true, lineCounter, false, false, " ")
 	if err != nil {
 		t.Fatalf("render page: %v", err)
 	}
@@ -375,5 +375,23 @@ func TestGrepLineSnippetOrUsesFirstMatchedTerm(t *testing.T) {
 	got := grepLineSnippet("first|second", line, false, false, 100)
 	if !strings.Contains(got, "second") {
 		t.Fatalf("expected second term to match: %q", got)
+	}
+}
+
+func TestOrderStreamUsesScoreBoostWithinBucket(t *testing.T) {
+	entries := []qEntry{
+		{Path: "b.go", Line: 10, Text: `[R1] MaxPerFile int`},
+		{Path: "a.go", Line: 10, Text: `[R1] MaxPerFile int`},
+	}
+	idxExts := map[string]struct{}{"go": {}}
+
+	gotNoBoost := orderStream("MaxPerFile", entries, idxExts, nil)
+	if len(gotNoBoost) != 2 || gotNoBoost[0].Path != "a.go" {
+		t.Fatalf("expected lexical order without boost, got %#v", gotNoBoost)
+	}
+
+	gotBoost := orderStream("MaxPerFile", entries, idxExts, map[string]float64{"b.go": 10})
+	if len(gotBoost) != 2 || gotBoost[0].Path != "b.go" {
+		t.Fatalf("expected boosted path first, got %#v", gotBoost)
 	}
 }

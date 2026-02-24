@@ -26,7 +26,11 @@ func runSymbol(root, path string, line int) error {
 	if err != nil {
 		return err
 	}
-	return printSymbolLines(fullPath, entry.StartLine, entry.EndLine, cfg.LinesSeparator)
+	if err := printSymbolLines(fullPath, entry.StartLine, entry.EndLine, cfg.LinesSeparator); err != nil {
+		return err
+	}
+	recordHotAccess(root, path, hotEventSymbol)
+	return nil
 }
 
 func findEnclosingEntry(entries []lang.StructureEntry, line int) (lang.StructureEntry, bool) {

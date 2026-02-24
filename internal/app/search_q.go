@@ -107,7 +107,8 @@ func runSearch(root string, q string, wordsOnly bool, grepOnly bool, matchCase b
 		}
 		return countLines(fullPath)
 	}
-	out, err := renderQPage(q, page, idxEntries, grepEntries, idxExts, sections, lineCounter, wordsOnly, matchCase, cfg.LinesSeparator)
+	scoreBoosts := searchScoreBoosts(root, idxEntries, grepEntries)
+	out, err := renderQPage(q, page, idxEntries, grepEntries, idxExts, scoreBoosts, sections, lineCounter, wordsOnly, matchCase, cfg.LinesSeparator)
 	if err != nil {
 		return err
 	}
@@ -242,15 +243,15 @@ func grepEntries(root string, rules profile.EffectiveRules, q string, allowedExt
 	return entries, nil
 }
 
-func renderQPage(query string, page int, idxEntries []qEntry, grepEntries []qEntry, idxExts map[string]struct{}, sections bool, lineCounter func(string) (int, error), wordsOnly bool, matchCase bool, sep string) (string, error) {
+func renderQPage(query string, page int, idxEntries []qEntry, grepEntries []qEntry, idxExts map[string]struct{}, scoreBoosts map[string]float64, sections bool, lineCounter func(string) (int, error), wordsOnly bool, matchCase bool, sep string) (string, error) {
 	if page < 1 {
 		page = 1
 	}
 	filteredGrep := filterGrepEntries(query, grepEntries, wordsOnly, matchCase)
 	filteredIdx := filterIdxEntries(query, idxEntries)
 	dedupedIdx := dedupIdxEntries(filteredIdx, filteredGrep)
-	orderedIdx := orderStream(query, dedupedIdx, idxExts)
-	orderedGrep := orderStream(query, filteredGrep, idxExts)
+	orderedIdx := orderStream(query, dedupedIdx, idxExts, scoreBoosts)
+	orderedGrep := orderStream(query, filteredGrep, idxExts, scoreBoosts)
 
 	totalHits := len(orderedIdx) + len(orderedGrep)
 	idxPage, grepPage, idxStart, idxEnd, grepStart, grepEnd, hasNext := pageStreams(orderedIdx, orderedGrep, page)
@@ -379,7 +380,7 @@ func dedupIdxEntries(idxEntries []qEntry, grepEntries []qEntry) []qEntry {
 	return out
 }
 
-func orderStream(query string, entries []qEntry, idxExts map[string]struct{}) []qEntry {
+func orderStream(query string, entries []qEntry, idxExts map[string]struct{}, scoreBoosts map[string]float64) []qEntry {
 	if len(entries) == 0 {
 		return nil
 	}
@@ -409,9 +410,9 @@ func orderStream(query string, entries []qEntry, idxExts map[string]struct{}) []
 	out := make([]qEntry, 0, len(entries))
 	for _, rank := range []int{1, 2, 3} {
 		b := ranks[rank]
-		sortEntries(b.high)
-		sortEntries(b.mid)
-		sortEntries(b.low)
+		sortEntriesWithBoosts(b.high, scoreBoosts)
+		sortEntriesWithBoosts(b.mid, scoreBoosts)
+		sortEntriesWithBoosts(b.low, scoreBoosts)
 		out = append(out, mixBuckets(b.high, b.mid, b.low)...)
 	}
 	return out
@@ -502,6 +503,60 @@ func sortEntries(entries []qEntry) {
 		}
 		return entries[i].Text < entries[j].Text
 	})
+}
+
+func sortEntriesWithBoosts(entries []qEntry, boosts map[string]float64) {
+	if len(boosts) == 0 {
+		sortEntries(entries)
+		return
+	}
+	sort.Slice(entries, func(i, j int) bool {
+		bi := boosts[entries[i].Path]
+		bj := boosts[entries[j].Path]
+		if bi != bj {
+			return bi > bj
+		}
+		if entries[i].Path != entries[j].Path {
+			return entries[i].Path < entries[j].Path
+		}
+		if entries[i].Line != entries[j].Line {
+			return entries[i].Line < entries[j].Line
+		}
+		return entries[i].Text < entries[j].Text
+	})
+}
+
+func searchScoreBoosts(root string, idxEntries []qEntry, grepEntries []qEntry) map[string]float64 {
+	_, hotData, err := loadHot(root)
+	if err != nil {
+		return nil
+	}
+	_, popData, err := loadPopularity(root)
+	if err != nil {
+		return nil
+	}
+	now := nowUnix()
+	seen := make(map[string]struct{}, len(idxEntries)+len(grepEntries))
+	boosts := make(map[string]float64, len(idxEntries)+len(grepEntries))
+	for _, entry := range idxEntries {
+		seen[entry.Path] = struct{}{}
+	}
+	for _, entry := range grepEntries {
+		seen[entry.Path] = struct{}{}
+	}
+	for path := range seen {
+		rec := hotData.Records[path]
+		hotScore := decayHotScore(rec.Score, rec.UpdatedAtUnix, now)
+		if hotScore < hotMinScore {
+			hotScore = 0
+		}
+		popScore := float64(popData.Scores[path]) * hotPopWeight
+		boost := hotScore + popScore
+		if boost > 0 {
+			boosts[path] = boost
+		}
+	}
+	return boosts
 }
 
 func isIndexablePath(pathValue string, idxExts map[string]struct{}) bool {

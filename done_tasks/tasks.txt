@@ -1,1 +1,3 @@
-# Move completed lines here from `tasks/tasks.txt` (preserve order of completion).
+task_001 | repodex popularity (sqlite storage + popularity sync + popularity/pop alias)
+task_002 | repodex hot (local recency scoring + hot command, using popularity as baseline)
+task_003 | integrate popularity + hot into repodex search/q ordering

@@ -1,0 +1,331 @@
+package app
+
+import (
+	"encoding/json"
+	"fmt"
+	"math"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/memkit/repodex/internal/store"
+)
+
+const (
+	hotSQLiteBucket    = "hot"
+	hotMetaKey         = "meta"
+	hotDataKey         = "data"
+	hotSchemaVersion   = 1
+	hotDefaultPageSize = 20
+	hotHalfLifeSeconds = 3 * 60 * 60
+	hotMaxScore        = 8.0
+	hotMinScore        = 0.05
+	hotPopWeight       = 0.35
+	hotMaxRecords      = 512
+	hotCooldownSeconds = 30
+)
+
+const (
+	hotEventRead   = "read"
+	hotEventSymbol = "symbol"
+)
+
+type hotMeta struct {
+	Version int `json:"version"`
+}
+
+type hotRecord struct {
+	Score          float64 `json:"score"`
+	UpdatedAtUnix  int64   `json:"updated_at_unix"`
+	LastSeenUnix   int64   `json:"last_seen_unix"`
+	LastReadUnix   int64   `json:"last_read_unix,omitempty"`
+	LastSymbolUnix int64   `json:"last_symbol_unix,omitempty"`
+}
+
+type hotData struct {
+	Version int                  `json:"version"`
+	Records map[string]hotRecord `json:"records,omitempty"`
+}
+
+type hotEntry struct {
+	Path     string
+	Rank     float64
+	Hot      float64
+	Pop      uint64
+	LastSeen int64
+}
+
+func runHot(root string, sortBy string, page int) error {
+	if err := os.MkdirAll(store.Dir(root), 0o755); err != nil {
+		return err
+	}
+	if page < 1 {
+		page = 1
+	}
+	if sortBy == "" {
+		sortBy = "rank"
+	}
+	_, hd, err := loadHot(root)
+	if err != nil {
+		return err
+	}
+	_, pd, err := loadPopularity(root)
+	if err != nil {
+		return err
+	}
+	now := nowUnix()
+	entries := buildHotEntries(hd, pd, now)
+	sortHotEntries(entries, sortBy)
+	startIdx := (page - 1) * hotDefaultPageSize
+	if startIdx > len(entries) {
+		startIdx = len(entries)
+	}
+	endIdx := startIdx + hotDefaultPageSize
+	if endIdx > len(entries) {
+		endIdx = len(entries)
+	}
+	pageEntries := entries[startIdx:endIdx]
+	show := "0/0"
+	if len(entries) > 0 && len(pageEntries) > 0 {
+		show = fmt.Sprintf("%d-%d/%d", startIdx+1, endIdx, len(entries))
+	} else if len(entries) > 0 {
+		show = fmt.Sprintf("0/%d", len(entries))
+	}
+	if _, err := fmt.Fprintf(os.Stdout, ">hot hits=%d show=%s by=%s cols=rank hot pop last path", len(entries), show, sortBy); err != nil {
+		return err
+	}
+	if endIdx < len(entries) {
+		if _, err := fmt.Fprintf(os.Stdout, " next=page:%d", page+1); err != nil {
+			return err
+		}
+	}
+	if _, err := fmt.Fprintln(os.Stdout); err != nil {
+		return err
+	}
+	for _, e := range pageEntries {
+		if _, err := fmt.Fprintf(os.Stdout, "%.3f %.3f %d %d %s\n", e.Rank, e.Hot, e.Pop, e.LastSeen, e.Path); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func recordHotAccess(root, path, event string) {
+	if path == "" {
+		return
+	}
+	if err := os.MkdirAll(store.Dir(root), 0o755); err != nil {
+		return
+	}
+	_, data, err := loadHot(root)
+	if err != nil {
+		return
+	}
+	now := nowUnix()
+	norm := normalizeHotPath(path)
+	rec := data.Records[norm]
+	rec.LastSeenUnix = now
+	if rec.UpdatedAtUnix > 0 {
+		rec.Score = decayHotScore(rec.Score, rec.UpdatedAtUnix, now)
+	}
+	addWeight := 0.0
+	switch event {
+	case hotEventRead:
+		if now-rec.LastReadUnix >= hotCooldownSeconds {
+			addWeight = 1.0
+		}
+		rec.LastReadUnix = now
+	case hotEventSymbol:
+		if now-rec.LastSymbolUnix >= hotCooldownSeconds {
+			addWeight = 0.6
+		}
+		rec.LastSymbolUnix = now
+	default:
+		return
+	}
+	if addWeight > 0 {
+		rec.Score += addWeight
+		if rec.Score > hotMaxScore {
+			rec.Score = hotMaxScore
+		}
+		rec.UpdatedAtUnix = now
+	} else if rec.UpdatedAtUnix == 0 {
+		rec.UpdatedAtUnix = now
+	}
+	if rec.Score < hotMinScore && rec.LastSeenUnix == 0 {
+		delete(data.Records, norm)
+	} else {
+		data.Records[norm] = rec
+	}
+	pruneHotData(&data, now)
+	_ = saveHot(root, hotMeta{Version: hotSchemaVersion}, data)
+}
+
+func loadHot(root string) (hotMeta, hotData, error) {
+	meta := hotMeta{Version: hotSchemaVersion}
+	data := hotData{Version: hotSchemaVersion, Records: map[string]hotRecord{}}
+	dbPath := store.SQLitePath(root)
+	if raw, ok, err := store.SQLiteGet(dbPath, hotSQLiteBucket, hotMetaKey); err == nil && ok {
+		if err := json.Unmarshal(raw, &meta); err != nil {
+			return hotMeta{}, hotData{}, err
+		}
+	}
+	if raw, ok, err := store.SQLiteGet(dbPath, hotSQLiteBucket, hotDataKey); err == nil && ok {
+		if err := json.Unmarshal(raw, &data); err != nil {
+			return hotMeta{}, hotData{}, err
+		}
+	}
+	if data.Records == nil {
+		data.Records = map[string]hotRecord{}
+	}
+	if meta.Version == 0 {
+		meta.Version = hotSchemaVersion
+	}
+	if data.Version == 0 {
+		data.Version = hotSchemaVersion
+	}
+	return meta, data, nil
+}
+
+func saveHot(root string, meta hotMeta, data hotData) error {
+	metaRaw, err := json.Marshal(meta)
+	if err != nil {
+		return err
+	}
+	dataRaw, err := json.Marshal(data)
+	if err != nil {
+		return err
+	}
+	if err := store.SQLitePut(store.SQLitePath(root), hotSQLiteBucket, hotMetaKey, metaRaw); err != nil {
+		return err
+	}
+	return store.SQLitePut(store.SQLitePath(root), hotSQLiteBucket, hotDataKey, dataRaw)
+}
+
+func buildHotEntries(hd hotData, pd popularityData, now int64) []hotEntry {
+	seen := make(map[string]struct{}, len(hd.Records)+len(pd.Scores))
+	entries := make([]hotEntry, 0, len(hd.Records)+len(pd.Scores))
+	for p := range pd.Scores {
+		seen[p] = struct{}{}
+	}
+	for p := range hd.Records {
+		seen[p] = struct{}{}
+	}
+	for p := range seen {
+		rec := hd.Records[p]
+		hotScore := decayHotScore(rec.Score, rec.UpdatedAtUnix, now)
+		popScore := pd.Scores[p]
+		if hotScore < hotMinScore && popScore == 0 {
+			continue
+		}
+		entries = append(entries, hotEntry{
+			Path:     p,
+			Hot:      round3(hotScore),
+			Pop:      popScore,
+			Rank:     round3(hotScore + float64(popScore)*hotPopWeight),
+			LastSeen: rec.LastSeenUnix,
+		})
+	}
+	return entries
+}
+
+func sortHotEntries(entries []hotEntry, sortBy string) {
+	sort.Slice(entries, func(i, j int) bool {
+		a, b := entries[i], entries[j]
+		switch sortBy {
+		case "hot":
+			if a.Hot != b.Hot {
+				return a.Hot > b.Hot
+			}
+		case "pop":
+			if a.Pop != b.Pop {
+				return a.Pop > b.Pop
+			}
+		case "recent":
+			if a.LastSeen != b.LastSeen {
+				return a.LastSeen > b.LastSeen
+			}
+		default: // rank
+			if a.Rank != b.Rank {
+				return a.Rank > b.Rank
+			}
+		}
+		if a.Rank != b.Rank {
+			return a.Rank > b.Rank
+		}
+		if a.Pop != b.Pop {
+			return a.Pop > b.Pop
+		}
+		if a.Hot != b.Hot {
+			return a.Hot > b.Hot
+		}
+		if a.LastSeen != b.LastSeen {
+			return a.LastSeen > b.LastSeen
+		}
+		return a.Path < b.Path
+	})
+}
+
+func pruneHotData(data *hotData, now int64) {
+	if data.Records == nil {
+		data.Records = map[string]hotRecord{}
+		return
+	}
+	for p, rec := range data.Records {
+		if decayHotScore(rec.Score, rec.UpdatedAtUnix, now) < hotMinScore {
+			delete(data.Records, p)
+		}
+	}
+	if len(data.Records) <= hotMaxRecords {
+		return
+	}
+	type kv struct {
+		path string
+		rank float64
+	}
+	list := make([]kv, 0, len(data.Records))
+	for p, rec := range data.Records {
+		list = append(list, kv{path: p, rank: decayHotScore(rec.Score, rec.UpdatedAtUnix, now)})
+	}
+	sort.Slice(list, func(i, j int) bool { return list[i].rank > list[j].rank })
+	keep := make(map[string]struct{}, hotMaxRecords)
+	for i := 0; i < hotMaxRecords && i < len(list); i++ {
+		keep[list[i].path] = struct{}{}
+	}
+	for p := range data.Records {
+		if _, ok := keep[p]; !ok {
+			delete(data.Records, p)
+		}
+	}
+}
+
+func decayHotScore(score float64, updatedAt, now int64) float64 {
+	if score <= 0 {
+		return 0
+	}
+	if updatedAt <= 0 || now <= updatedAt {
+		return score
+	}
+	dt := float64(now - updatedAt)
+	decay := math.Pow(0.5, dt/float64(hotHalfLifeSeconds))
+	return score * decay
+}
+
+func normalizeHotPath(path string) string {
+	p := filepath.ToSlash(filepath.Clean(path))
+	p = strings.TrimPrefix(p, "./")
+	if p == "." {
+		return ""
+	}
+	return p
+}
+
+func round3(v float64) float64 {
+	return math.Round(v*1000) / 1000
+}
+
+func nowUnix() int64 { return hotNowUnix() }
+
+var hotNowUnix = func() int64 { return time.Now().Unix() }

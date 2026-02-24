@@ -1,0 +1,188 @@
+package app
+
+import (
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/memkit/repodex/internal/store"
+)
+
+func TestRunPopularitySyncLifecycle(t *testing.T) {
+	root := initPopularityGitRepo(t)
+	writeAndCommit(t, root, "a.txt", "a1\n", "commit a")
+
+	full, err := runPopularitySync(root)
+	if err != nil {
+		t.Fatalf("sync full: %v", err)
+	}
+	if full.Mode != "full" {
+		t.Fatalf("expected full mode, got %q", full.Mode)
+	}
+	if full.Head == "" {
+		t.Fatalf("expected head")
+	}
+	meta1, data1, err := loadPopularity(root)
+	if err != nil {
+		t.Fatalf("loadPopularity: %v", err)
+	}
+	if meta1.LastProcessedCommit == "" {
+		t.Fatalf("missing last processed commit")
+	}
+	if data1.Scores["a.txt"] == 0 {
+		t.Fatalf("expected score for a.txt, got %#v", data1.Scores)
+	}
+
+	noop, err := runPopularitySync(root)
+	if err != nil {
+		t.Fatalf("sync noop: %v", err)
+	}
+	if noop.Mode != "noop" {
+		t.Fatalf("expected noop mode, got %q", noop.Mode)
+	}
+
+	writeAndCommit(t, root, "b.txt", "b1\n", "commit b")
+	writeAndCommit(t, root, "a.txt", "a2\n", "commit a2")
+	incremental, err := runPopularitySync(root)
+	if err != nil {
+		t.Fatalf("sync incremental: %v", err)
+	}
+	if incremental.Mode != "incremental" {
+		t.Fatalf("expected incremental mode, got %q", incremental.Mode)
+	}
+	_, data2, err := loadPopularity(root)
+	if err != nil {
+		t.Fatalf("loadPopularity: %v", err)
+	}
+	if data2.Scores["b.txt"] == 0 {
+		t.Fatalf("expected score for b.txt after incremental sync")
+	}
+	if data2.Scores["a.txt"] <= data1.Scores["a.txt"] {
+		t.Fatalf("expected a.txt score to increase: before=%d after=%d", data1.Scores["a.txt"], data2.Scores["a.txt"])
+	}
+}
+
+func TestRunPopularitySyncRebuildOnNonAncestor(t *testing.T) {
+	root := initPopularityGitRepo(t)
+	writeAndCommit(t, root, "a.txt", "a1\n", "commit a")
+	commitA := gitOutput(t, root, "rev-parse", "HEAD")
+	writeAndCommit(t, root, "b.txt", "b1\n", "commit b")
+
+	full, err := runPopularitySync(root)
+	if err != nil {
+		t.Fatalf("sync full: %v", err)
+	}
+	if full.Mode != "full" {
+		t.Fatalf("expected full mode, got %q", full.Mode)
+	}
+
+	runGit(t, root, "reset", "--hard", commitA)
+	writeAndCommit(t, root, "c.txt", "c1\n", "commit c")
+	rebuild, err := runPopularitySync(root)
+	if err != nil {
+		t.Fatalf("sync rebuild: %v", err)
+	}
+	if rebuild.Mode != "full" {
+		t.Fatalf("expected full rebuild mode, got %q", rebuild.Mode)
+	}
+
+	_, data, err := loadPopularity(root)
+	if err != nil {
+		t.Fatalf("loadPopularity: %v", err)
+	}
+	if data.Scores["c.txt"] == 0 {
+		t.Fatalf("expected c.txt score after rebuild")
+	}
+	if _, ok := data.Scores["b.txt"]; ok {
+		t.Fatalf("expected b.txt to be absent after non-ancestor rebuild, got scores=%#v", data.Scores)
+	}
+}
+
+func TestRunPopularityOutputPaging(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(store.Dir(root), 0o755); err != nil {
+		t.Fatalf("mkdir .repodex: %v", err)
+	}
+	meta := popularityMeta{
+		Version:             popularitySchema,
+		LastProcessedCommit: "1234567890abcdef",
+		LastSyncUnix:        111,
+	}
+	data := popularityData{
+		Version: popularitySchema,
+		Scores:  map[string]uint64{},
+	}
+	for i := 1; i <= 25; i++ {
+		data.Scores[fmt.Sprintf("file_%02d.go", i)] = uint64(100 - i)
+	}
+	if err := savePopularity(root, meta, data); err != nil {
+		t.Fatalf("savePopularity: %v", err)
+	}
+
+	out1, err := captureStdout(t, func() error { return runPopularity(root, "", 1) })
+	if err != nil {
+		t.Fatalf("runPopularity page1: %v", err)
+	}
+	if !strings.Contains(out1, ">popularity hits=25 show=1-20/25") {
+		t.Fatalf("unexpected page1 header:\n%s", out1)
+	}
+	if !strings.Contains(out1, "next=page:2") {
+		t.Fatalf("expected next=page:2 in page1 header:\n%s", out1)
+	}
+	if !strings.Contains(out1, "99 file_01.go\n") {
+		t.Fatalf("expected top entry on page1:\n%s", out1)
+	}
+	if strings.Contains(out1, "file_25.go") {
+		t.Fatalf("did not expect page2 entry on page1:\n%s", out1)
+	}
+
+	out2, err := captureStdout(t, func() error { return runPopularity(root, "", 2) })
+	if err != nil {
+		t.Fatalf("runPopularity page2: %v", err)
+	}
+	if !strings.Contains(out2, ">popularity hits=25 show=21-25/25") {
+		t.Fatalf("unexpected page2 header:\n%s", out2)
+	}
+	if strings.Contains(out2, "next=page:3") {
+		t.Fatalf("did not expect next page on page2:\n%s", out2)
+	}
+	if !strings.Contains(out2, "75 file_25.go\n") {
+		t.Fatalf("expected last entry on page2:\n%s", out2)
+	}
+}
+
+func initPopularityGitRepo(t *testing.T) string {
+	t.Helper()
+	root := t.TempDir()
+	runGit(t, root, "init")
+	runGit(t, root, "config", "user.email", "test@example.com")
+	runGit(t, root, "config", "user.name", "Test User")
+	return root
+}
+
+func writeAndCommit(t *testing.T, root, rel, content, msg string) {
+	t.Helper()
+	full := filepath.Join(root, rel)
+	if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+		t.Fatalf("mkdir for %s: %v", rel, err)
+	}
+	if err := os.WriteFile(full, []byte(content), 0o644); err != nil {
+		t.Fatalf("write %s: %v", rel, err)
+	}
+	runGit(t, root, "add", rel)
+	runGit(t, root, "commit", "-m", msg)
+}
+
+func gitOutput(t *testing.T, root string, args ...string) string {
+	t.Helper()
+	cmd := exec.Command("git", args...)
+	cmd.Dir = root
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %v failed: %v\n%s", args, err, string(out))
+	}
+	return strings.TrimSpace(string(out))
+}

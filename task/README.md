@@ -1,5 +1,5 @@
-source_task=todo_tasks/task_001
+source_task=
 
-Current active task: `task_001` (`repodex popularity`)
+Current active task: none
 
-Canonical backlog definition remains in `todo_tasks/task_001/`.
+Backlog is currently empty (`todo_tasks/tasks.txt`).

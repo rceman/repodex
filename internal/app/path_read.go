@@ -317,7 +317,11 @@ func runReadPathMode(root string, req readPathRequest) error {
 		if err != nil {
 			return err
 		}
-		return printLines(lines)
+		if err := printLines(lines); err != nil {
+			return err
+		}
+		recordHotAccess(root, req.Path, hotEventRead)
+		return nil
 	case readPathTailOnly:
 		start := total - req.Tail + 1
 		if start < 1 {
@@ -327,7 +331,11 @@ func runReadPathMode(root string, req readPathRequest) error {
 		if err != nil {
 			return err
 		}
-		return printLines(lines)
+		if err := printLines(lines); err != nil {
+			return err
+		}
+		recordHotAccess(root, req.Path, hotEventRead)
+		return nil
 	case readPathPreview:
 		if req.PageSet && req.Page > 0 {
 			start, end := previewPageRange(total, req.Head, req.Tail, req.Page)
@@ -352,6 +360,7 @@ func runReadPathMode(root string, req readPathRequest) error {
 					}
 				}
 			}
+			recordHotAccess(root, req.Path, hotEventRead)
 			return nil
 		}
 		headStart, headEnd := previewHeadRange(total, req.Head, req.Page)
@@ -375,14 +384,22 @@ func runReadPathMode(root string, req readPathRequest) error {
 			if err != nil {
 				return err
 			}
-			return printLines(tailLines)
+			if err := printLines(tailLines); err != nil {
+				return err
+			}
+			recordHotAccess(root, req.Path, hotEventRead)
+			return nil
 		}
 		start, end := mergeRanges(headStart, headEnd, tailStart, tailEnd)
 		lines, err := readLinesRange(fullPath, start, end, cfg.LinesSeparator)
 		if err != nil {
 			return err
 		}
-		return printLines(lines)
+		if err := printLines(lines); err != nil {
+			return err
+		}
+		recordHotAccess(root, req.Path, hotEventRead)
+		return nil
 	case readPathInfo:
 		return nil
 	default:

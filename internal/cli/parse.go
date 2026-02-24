@@ -234,6 +234,89 @@ func Parse(args []string) (Command, error) {
 		default:
 			return Command{}, fmt.Errorf("unknown index subcommand %s", sub)
 		}
+	case "popularity", "pop":
+		parsed := Command{Action: "popularity", Page: 1}
+		if len(args) == 1 {
+			return parsed, nil
+		}
+		if len(args) == 2 && strings.EqualFold(args[1], "sync") {
+			parsed.Subcommand = "sync"
+			return parsed, nil
+		}
+		if len(args) == 2 {
+			lower := strings.ToLower(args[1])
+			if strings.HasPrefix(lower, "page:") || strings.HasPrefix(lower, "p:") {
+				parts := strings.SplitN(args[1], ":", 2)
+				if len(parts) != 2 {
+					return Command{}, fmt.Errorf("invalid page %s", args[1])
+				}
+				page, err := strconv.Atoi(parts[1])
+				if err != nil || page < 1 {
+					return Command{}, fmt.Errorf("invalid page %s", args[1])
+				}
+				parsed.Page = page
+				return parsed, nil
+			}
+			if strings.HasPrefix(args[1], "-") {
+				return Command{}, fmt.Errorf("unknown flag %s", args[1])
+			}
+		}
+		return Command{}, fmt.Errorf("usage: repodex %s [sync|page:<n>|p:<n>]", cmd)
+	case "hot":
+		parsed := Command{Action: "hot", Page: 1}
+		if len(args) == 1 {
+			return parsed, nil
+		}
+		if len(args) == 2 {
+			lower := strings.ToLower(args[1])
+			if strings.HasPrefix(lower, "page:") || strings.HasPrefix(lower, "p:") {
+				parts := strings.SplitN(args[1], ":", 2)
+				if len(parts) != 2 {
+					return Command{}, fmt.Errorf("invalid page %s", args[1])
+				}
+				page, err := strconv.Atoi(parts[1])
+				if err != nil || page < 1 {
+					return Command{}, fmt.Errorf("invalid page %s", args[1])
+				}
+				parsed.Page = page
+				return parsed, nil
+			}
+			if strings.HasPrefix(args[1], "--by=") {
+				parsed.Subcommand = strings.TrimPrefix(strings.ToLower(args[1]), "--by=")
+				switch parsed.Subcommand {
+				case "rank", "hot", "pop", "recent":
+					return parsed, nil
+				default:
+					return Command{}, fmt.Errorf("invalid hot sort %s", args[1])
+				}
+			}
+			if strings.HasPrefix(args[1], "-") {
+				return Command{}, fmt.Errorf("unknown flag %s", args[1])
+			}
+		}
+		if len(args) == 3 {
+			lower := strings.ToLower(args[1])
+			if strings.HasPrefix(lower, "--by=") {
+				sortKey := strings.TrimPrefix(lower, "--by=")
+				switch sortKey {
+				case "rank", "hot", "pop", "recent":
+					parsed.Subcommand = sortKey
+				default:
+					return Command{}, fmt.Errorf("invalid hot sort %s", args[1])
+				}
+				pageToken := strings.ToLower(args[2])
+				if strings.HasPrefix(pageToken, "page:") || strings.HasPrefix(pageToken, "p:") {
+					parts := strings.SplitN(args[2], ":", 2)
+					page, err := strconv.Atoi(parts[1])
+					if err != nil || page < 1 {
+						return Command{}, fmt.Errorf("invalid page %s", args[2])
+					}
+					parsed.Page = page
+					return parsed, nil
+				}
+			}
+		}
+		return Command{}, fmt.Errorf("usage: repodex hot [--by=rank|hot|pop|recent] [page:<n>|p:<n>]")
 	case "version":
 		if len(args) > 1 {
 			return Command{}, fmt.Errorf("unknown flag %s", args[1])

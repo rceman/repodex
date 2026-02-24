@@ -325,6 +325,28 @@ func Run(args []string) int {
 			}
 			return 0
 		}
+	case "popularity":
+		repoRoot, err := resolveRepoRoot(".")
+		if err != nil {
+			_, _ = fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		if err := runPopularity(repoRoot, cmd.Subcommand, cmd.Page); err != nil {
+			_, _ = fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		return 0
+	case "hot":
+		repoRoot, err := resolveRepoRoot(".")
+		if err != nil {
+			_, _ = fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		if err := runHot(repoRoot, cmd.Subcommand, cmd.Page); err != nil {
+			_, _ = fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		return 0
 	}
 	return 1
 }

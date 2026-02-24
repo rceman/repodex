@@ -60,7 +60,7 @@ func parseImplicitFetchArgs(args []string) (implicitFetchRequest, bool, error) {
 
 func isExplicitCommand(cmd string) bool {
 	switch cmd {
-	case "q", "search", "grep", "sync", "update", "scan", "init", "status", "rules", "index", "version", "files", "list", "structure", "map", "hash", "etag", "symbol", "tokens":
+	case "q", "search", "grep", "sync", "update", "scan", "init", "status", "rules", "index", "version", "files", "list", "structure", "map", "hash", "etag", "symbol", "tokens", "popularity", "pop", "hot":
 		return true
 	default:
 		return false
@@ -164,6 +164,7 @@ func runFetchRange(root string, req implicitFetchRequest) error {
 			return err
 		}
 	}
+	recordHotAccess(root, req.Path, hotEventRead)
 	return nil
 }
 
