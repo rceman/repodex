@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/memkit/repodex/internal/store"
 )
 
 func TestRenderQPageFixture(t *testing.T) {
@@ -393,5 +395,95 @@ func TestOrderStreamUsesScoreBoostWithinBucket(t *testing.T) {
 	gotBoost := orderStream("MaxPerFile", entries, idxExts, map[string]float64{"b.go": 10})
 	if len(gotBoost) != 2 || gotBoost[0].Path != "b.go" {
 		t.Fatalf("expected boosted path first, got %#v", gotBoost)
+	}
+}
+
+func TestSearchScoreBoostsHotOnlyReordersWithinBucket(t *testing.T) {
+	root := t.TempDir()
+	oldNow := hotNowUnix
+	defer func() { hotNowUnix = oldNow }()
+	hotNowUnix = func() int64 { return 10_000 }
+
+	recordHotAccess(root, "b.go", hotEventRead)
+	entries := []qEntry{
+		{Path: "a.go", Line: 10, Text: `[R1] MaxPerFile int`},
+		{Path: "b.go", Line: 10, Text: `[R1] MaxPerFile int`},
+	}
+	idxExts := map[string]struct{}{"go": {}}
+
+	boosts := searchScoreBoosts(root, entries, nil)
+	if boosts["b.go"] <= 0 {
+		t.Fatalf("expected hot boost for b.go, got %#v", boosts)
+	}
+	if boosts["a.go"] != 0 {
+		t.Fatalf("unexpected boost for a.go: %#v", boosts)
+	}
+
+	ordered := orderStream("MaxPerFile", entries, idxExts, boosts)
+	if ordered[0].Path != "b.go" {
+		t.Fatalf("expected hot-only boosted file first, got %#v", ordered)
+	}
+}
+
+func TestSearchScoreBoostsPopOnlyReordersWithinBucket(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(store.Dir(root), 0o755); err != nil {
+		t.Fatalf("mkdir .repodex: %v", err)
+	}
+	if err := savePopularity(root, popularityMeta{Version: popularitySchema}, popularityData{
+		Version: popularitySchema,
+		Scores:  map[string]uint64{"b.go": 10},
+	}); err != nil {
+		t.Fatalf("savePopularity: %v", err)
+	}
+	entries := []qEntry{
+		{Path: "a.go", Line: 10, Text: `[R1] MaxPerFile int`},
+		{Path: "b.go", Line: 10, Text: `[R1] MaxPerFile int`},
+	}
+	idxExts := map[string]struct{}{"go": {}}
+
+	boosts := searchScoreBoosts(root, entries, nil)
+	wantBoost := float64(10) * hotPopWeight
+	if boosts["b.go"] != wantBoost {
+		t.Fatalf("unexpected pop boost for b.go: got %v want %v", boosts["b.go"], wantBoost)
+	}
+
+	ordered := orderStream("MaxPerFile", entries, idxExts, boosts)
+	if ordered[0].Path != "b.go" {
+		t.Fatalf("expected pop-only boosted file first, got %#v", ordered)
+	}
+}
+
+func TestSearchScoreBoostsHotAndPopCombine(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(store.Dir(root), 0o755); err != nil {
+		t.Fatalf("mkdir .repodex: %v", err)
+	}
+	if err := savePopularity(root, popularityMeta{Version: popularitySchema}, popularityData{
+		Version: popularitySchema,
+		Scores:  map[string]uint64{"b.go": 10},
+	}); err != nil {
+		t.Fatalf("savePopularity: %v", err)
+	}
+	oldNow := hotNowUnix
+	defer func() { hotNowUnix = oldNow }()
+	hotNowUnix = func() int64 { return 20_000 }
+	recordHotAccess(root, "b.go", hotEventRead)
+
+	entries := []qEntry{
+		{Path: "a.go", Line: 10, Text: `[R1] MaxPerFile int`},
+		{Path: "b.go", Line: 10, Text: `[R1] MaxPerFile int`},
+	}
+	idxExts := map[string]struct{}{"go": {}}
+
+	boosts := searchScoreBoosts(root, entries, nil)
+	popOnly := float64(10) * hotPopWeight
+	if boosts["b.go"] <= popOnly {
+		t.Fatalf("expected hot+pop boost greater than pop-only (%v), got %v", popOnly, boosts["b.go"])
+	}
+
+	ordered := orderStream("MaxPerFile", entries, idxExts, boosts)
+	if ordered[0].Path != "b.go" {
+		t.Fatalf("expected hot+pop boosted file first, got %#v", ordered)
 	}
 }
