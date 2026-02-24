@@ -28,3 +28,12 @@ When asked to add support for a new language, follow both specs:
 - Map/structure support: `spec_example/new_map_structure_spec.md`
 
 Do not skip any sections; treat both specs as the checklist of required steps.
+
+## Task workflow (mandatory)
+
+Use the repo task workflow documented in `rules/tasks_workflow.md` for planning/execution tracking:
+- `todo_tasks/` = future/backlog tasks
+- `task/` = exactly one active task (current work)
+- `done_tasks/` = completed tasks
+
+When a task is started, the active execution checklist must live in `task/checklist.md` and reference the source task in `todo_tasks/`.
