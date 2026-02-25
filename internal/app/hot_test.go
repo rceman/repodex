@@ -70,7 +70,7 @@ func TestRunHotOutputUsesPopularityAndPaging(t *testing.T) {
 	if !strings.Contains(out, ">hot hits=") {
 		t.Fatalf("unexpected header:\n%s", out)
 	}
-	if !strings.Contains(out, "cols=rank hot pop last path") {
+	if !strings.Contains(out, "cols=rank hot pop last_ago path") {
 		t.Fatalf("expected hot header columns:\n%s", out)
 	}
 	if !strings.Contains(out, "1.000") || !strings.Contains(out, "0.600") {

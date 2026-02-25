@@ -49,6 +49,9 @@ func runSearch(root string, q string, wordsOnly bool, grepOnly bool, matchCase b
 	if page < 1 {
 		page = 1
 	}
+	if _, err := runPopularitySync(root); err != nil {
+		return err
+	}
 
 	if !grepOnly {
 		if err := runIndexSync(root); err != nil {

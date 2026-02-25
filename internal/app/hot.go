@@ -93,7 +93,7 @@ func runHot(root string, sortBy string, page int) error {
 	} else if len(entries) > 0 {
 		show = fmt.Sprintf("0/%d", len(entries))
 	}
-	if _, err := fmt.Fprintf(os.Stdout, ">hot hits=%d show=%s by=%s cols=rank hot pop last path", len(entries), show, sortBy); err != nil {
+	if _, err := fmt.Fprintf(os.Stdout, ">hot hits=%d show=%s by=%s cols=rank hot pop last_ago path", len(entries), show, sortBy); err != nil {
 		return err
 	}
 	if endIdx < len(entries) {
@@ -105,7 +105,7 @@ func runHot(root string, sortBy string, page int) error {
 		return err
 	}
 	for _, e := range pageEntries {
-		if _, err := fmt.Fprintf(os.Stdout, "%.3f %.3f %d %d %s\n", e.Rank, e.Hot, e.Pop, e.LastSeen, e.Path); err != nil {
+		if _, err := fmt.Fprintf(os.Stdout, "%.3f %.3f %d %s %s\n", e.Rank, e.Hot, e.Pop, formatHotLastSeenAgo(e.LastSeen, now), e.Path); err != nil {
 			return err
 		}
 	}
@@ -324,6 +324,23 @@ func normalizeHotPath(path string) string {
 
 func round3(v float64) float64 {
 	return math.Round(v*1000) / 1000
+}
+
+func formatHotLastSeenAgo(lastSeen, now int64) string {
+	if lastSeen <= 0 || now <= 0 || now < lastSeen {
+		return "never"
+	}
+	d := now - lastSeen
+	switch {
+	case d < 60:
+		return fmt.Sprintf("%ds", d)
+	case d < 3600:
+		return fmt.Sprintf("%dm", d/60)
+	case d < 86400:
+		return fmt.Sprintf("%dh", d/3600)
+	default:
+		return fmt.Sprintf("%dd", d/86400)
+	}
 }
 
 func nowUnix() int64 { return hotNowUnix() }
