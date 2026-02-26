@@ -333,13 +333,13 @@ func TestWithTokensHeader(t *testing.T) {
 }
 
 func TestTrimSnippetBytes(t *testing.T) {
-	if got := trimSnippetBytes("abcdefghijklmnopqrstuvwxyz", 10); got != "abcdefg..." {
+	if got := trimSnippetBytes("abcdefghijklmnopqrstuvwxyz", 10); got != "abcdefg…" {
 		t.Fatalf("unexpected trimmed ascii: %q", got)
 	}
 	if got := trimSnippetBytes("hello", 10); got != "hello" {
 		t.Fatalf("unexpected unchanged: %q", got)
 	}
-	if got := trimSnippetBytes("приветмир", 9); got != "при..." {
+	if got := trimSnippetBytes("приветмир", 9); got != "при…" {
 		t.Fatalf("unexpected utf8 trim: %q", got)
 	}
 }
@@ -353,11 +353,22 @@ func TestGrepLineSnippetCentered(t *testing.T) {
 	if len(got) > 100 {
 		t.Fatalf("snippet too large: %d", len(got))
 	}
-	if !strings.HasPrefix(got, "...") {
+	if !strings.HasPrefix(got, "…") {
 		t.Fatalf("expected left clip: %q", got)
 	}
-	if !strings.HasSuffix(got, "...") {
+	if !strings.HasSuffix(got, "…") {
 		t.Fatalf("expected right clip: %q", got)
+	}
+}
+
+func TestGrepLineSnippetCenteredUsesEllipsisOnBothSides(t *testing.T) {
+	line := strings.Repeat("a", 120) + " hello " + strings.Repeat("b", 120)
+	got := grepLineSnippet("hello", line, false, false, 80)
+	if !strings.Contains(got, " hello ") {
+		t.Fatalf("snippet must include match context: %q", got)
+	}
+	if !strings.HasPrefix(got, "…") || !strings.HasSuffix(got, "…") {
+		t.Fatalf("expected centered clipping with ellipsis on both sides: %q", got)
 	}
 }
 
@@ -377,6 +388,15 @@ func TestGrepLineSnippetOrUsesFirstMatchedTerm(t *testing.T) {
 	got := grepLineSnippet("first|second", line, false, false, 100)
 	if !strings.Contains(got, "second") {
 		t.Fatalf("expected second term to match: %q", got)
+	}
+}
+
+func TestCollapseSearchDisplaySpaces(t *testing.T) {
+	in := "12                          hello"
+	got := collapseSearchDisplaySpaces(in)
+	want := "12 … hello"
+	if got != want {
+		t.Fatalf("unexpected collapsed spaces:\nwant: %q\n got: %q", want, got)
 	}
 }
 
@@ -485,5 +505,25 @@ func TestSearchScoreBoostsHotAndPopCombine(t *testing.T) {
 	ordered := orderStream("MaxPerFile", entries, idxExts, boosts)
 	if ordered[0].Path != "b.go" {
 		t.Fatalf("expected hot+pop boosted file first, got %#v", ordered)
+	}
+}
+
+func TestRenderQPageClipsLongIdxLineAroundMatch(t *testing.T) {
+	longPrefix := strings.Repeat("x", 140)
+	idxEntries := []qEntry{
+		{Path: "a.go", Line: 12, Text: longPrefix + " hello"},
+	}
+	idxExts := map[string]struct{}{"go": {}}
+	lineCounter := func(string) (int, error) { return 0, nil }
+
+	out, err := renderQPage("hello", 1, idxEntries, nil, idxExts, nil, true, lineCounter, false, false, " ")
+	if err != nil {
+		t.Fatalf("renderQPage: %v", err)
+	}
+	if !strings.Contains(out, "hello") {
+		t.Fatalf("expected output to contain match: %s", out)
+	}
+	if !strings.Contains(out, "… hello") {
+		t.Fatalf("expected idx line to be clipped near end match: %s", out)
 	}
 }

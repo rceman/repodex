@@ -255,6 +255,7 @@ func renderQPage(query string, page int, idxEntries []qEntry, grepEntries []qEnt
 	dedupedIdx := dedupIdxEntries(filteredIdx, filteredGrep)
 	orderedIdx := orderStream(query, dedupedIdx, idxExts, scoreBoosts)
 	orderedGrep := orderStream(query, filteredGrep, idxExts, scoreBoosts)
+	orderedIdx = clipIdxDisplayEntries(query, orderedIdx, wordsOnly, matchCase, grepSnippetMaxBytes)
 
 	totalHits := len(orderedIdx) + len(orderedGrep)
 	idxPage, grepPage, idxStart, idxEnd, grepStart, grepEnd, hasNext := pageStreams(orderedIdx, orderedGrep, page)
@@ -318,8 +319,49 @@ func writeGroupedEntries(b *strings.Builder, entries []qEntry, lineCounter func(
 			_, _ = fmt.Fprintf(b, "-%s:%d\n", entry.Path, count)
 			lastPath = entry.Path
 		}
-		_, _ = fmt.Fprintf(b, "%s\n", formatLineWithSeparator(int(entry.Line), entry.Text, sep))
+		_, _ = fmt.Fprintf(b, "%s\n", formatLineWithSeparator(int(entry.Line), collapseSearchDisplaySpaces(entry.Text), sep))
 	}
+}
+
+func clipIdxDisplayEntries(query string, entries []qEntry, wordsOnly bool, matchCase bool, maxBytes int) []qEntry {
+	if len(entries) == 0 {
+		return entries
+	}
+	out := make([]qEntry, len(entries))
+	copy(out, entries)
+	for i := range out {
+		out[i].Text = baseCodeLine(grepLineSnippet(query, out[i].Text, wordsOnly, matchCase, maxBytes))
+	}
+	return out
+}
+
+func collapseSearchDisplaySpaces(value string) string {
+	if !strings.Contains(value, "    ") {
+		return value
+	}
+	var b strings.Builder
+	b.Grow(len(value))
+	for i := 0; i < len(value); {
+		if value[i] != ' ' {
+			b.WriteByte(value[i])
+			i++
+			continue
+		}
+		j := i
+		for j < len(value) && value[j] == ' ' {
+			j++
+		}
+		run := j - i
+		if run >= 4 {
+			b.WriteString(" … ")
+		} else {
+			for k := 0; k < run; k++ {
+				b.WriteByte(' ')
+			}
+		}
+		i = j
+	}
+	return b.String()
 }
 
 func pageStreams(idx []qEntry, grep []qEntry, page int) ([]qEntry, []qEntry, int, int, int, int, bool) {
@@ -953,7 +995,7 @@ func trimSnippetBytes(value string, maxBytes int) string {
 		return value
 	}
 	if maxBytes <= 3 {
-		return strings.Repeat(".", maxBytes)
+		return strings.Repeat("…", maxBytes)
 	}
 	limit := maxBytes - 3
 	cut := limit
@@ -961,9 +1003,9 @@ func trimSnippetBytes(value string, maxBytes int) string {
 		cut--
 	}
 	if cut == 0 {
-		return "..."
+		return "…"
 	}
-	return value[:cut] + "..."
+	return value[:cut] + "…"
 }
 
 func grepLineSnippet(query string, line string, wordsOnly bool, matchCase bool, maxBytes int) string {
@@ -993,10 +1035,10 @@ func grepLineSnippet(query string, line string, wordsOnly bool, matchCase bool, 
 	if matchLen >= budget {
 		segment := trimSnippetBytes(line[start:end], budget)
 		if prefixClipped {
-			segment = "..." + segment
+			segment = "…" + segment
 		}
 		if suffixClipped {
-			segment += "..."
+			segment += "…"
 		}
 		return trimSnippetBytes(segment, maxBytes)
 	}
@@ -1023,10 +1065,10 @@ func grepLineSnippet(query string, line string, wordsOnly bool, matchCase bool, 
 	afterEnd := alignEndToRune(line, end+afterWant)
 	segment := line[beforeStart:start] + line[start:end] + line[end:afterEnd]
 	if beforeStart > 0 {
-		segment = "..." + segment
+		segment = "…" + segment
 	}
 	if afterEnd < len(line) {
-		segment += "..."
+		segment += "…"
 	}
 	return trimSnippetBytes(segment, maxBytes)
 }
