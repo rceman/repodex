@@ -263,6 +263,8 @@ func renderQPage(query string, page int, idxEntries []qEntry, grepEntries []qEnt
 	dedupedIdx := dedupIdxEntries(filteredIdx, filteredGrep)
 	orderedIdx := orderStream(query, dedupedIdx, idxExts, scoreBoosts)
 	orderedGrep := orderStream(query, filteredGrep, idxExts, scoreBoosts)
+	orderedIdx = preferOneHitPerFile(orderedIdx)
+	orderedGrep = preferOneHitPerFile(orderedGrep)
 	orderedIdx = clipIdxDisplayEntries(query, orderedIdx, wordsOnly, matchCase, grepSnippetMaxBytes)
 
 	totalHits := len(orderedIdx) + len(orderedGrep)
@@ -370,6 +372,30 @@ func collapseSearchDisplaySpaces(value string) string {
 		i = j
 	}
 	return b.String()
+}
+
+func preferOneHitPerFile(entries []qEntry) []qEntry {
+	if len(entries) <= 1 {
+		return entries
+	}
+	seen := make(map[string]struct{}, len(entries))
+	firstPass := make([]qEntry, 0, len(entries))
+	rest := make([]qEntry, 0, len(entries))
+	for _, e := range entries {
+		if _, ok := seen[e.Path]; ok {
+			rest = append(rest, e)
+			continue
+		}
+		seen[e.Path] = struct{}{}
+		firstPass = append(firstPass, e)
+	}
+	if len(rest) == 0 {
+		return entries
+	}
+	out := make([]qEntry, 0, len(entries))
+	out = append(out, firstPass...)
+	out = append(out, rest...)
+	return out
 }
 
 func firstRenderedSearchPath(out string) string {

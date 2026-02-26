@@ -83,13 +83,15 @@ func TestRenderQPageFixture(t *testing.T) {
 				"313 [R1] // note: \"git failed\" literal mode\n" +
 				"-internal/app/search_q_test.go:0\n" +
 				"171 [R2] return fmt.Errorf(\"git failed\")\n" +
-				"194 [R2] require.Contains(t, out, \"git failed\")\n" +
 				"-internal/search/search_test.go:0\n" +
 				"122 [R2] return fmt.Errorf(\"git failed\")\n" +
-				"141 [R2] t.Run(\"git failed\", func(t *testing.T) {})\n" +
-				"189 [R2] require.Equal(t, \"git failed\", got)\n" +
 				"-README.md:0\n" +
-				"19 [R3] Example: repodex q \"git failed\"\n",
+				"19 [R3] Example: repodex q \"git failed\"\n" +
+				"-internal/app/search_q_test.go:0\n" +
+				"194 [R2] require.Contains(t, out, \"git failed\")\n" +
+				"-internal/search/search_test.go:0\n" +
+				"141 [R2] t.Run(\"git failed\", func(t *testing.T) {})\n" +
+				"189 [R2] require.Equal(t, \"git failed\", got)\n",
 		},
 		{
 			page: 2,
@@ -103,21 +105,24 @@ func TestRenderQPageFixture(t *testing.T) {
 				"77 [R1] case \"git\": // failed is handled elsewhere\n" +
 				"-internal/app/app.go:0\n" +
 				"912 [R1] log.Printf(\"git operation failed: %v\", err)\n" +
-				"940 [R1] if strings.Contains(msg, \"failed\") && strings.Contains(msg, \"git\") {}\n" +
-				"-internal/app/git.go:0\n" +
-				"61 [R1] if gitCmdFailed { return errors.New(\"failed git cmd\") }\n" +
 				"-internal/search/index.go:0\n" +
 				"128 [R1] if err != nil { return fmt.Errorf(\"index failed\") }\n" +
-				"-internal/search/search.go:0\n" +
-				"550 [R1] GitBaseHead string `json:\"git_base_head,omitempty\"`\n" +
 				"-internal/zzz/misc.go:0\n" +
 				"10 [R1] var gitX = \"git\"\n" +
-				"11 [R1] return errors.New(\"failed\")\n" +
-				"20 [R1] // git\n" +
 				"-internal/app/search_q_test.go:0\n" +
 				"193 [R2] if !strings.Contains(out, \"git failed\") { t.Fatal(\"git failed\") }\n" +
 				"-internal/search/search_test.go:0\n" +
 				"140 [R2] t.Run(\"git failed case\", func(t *testing.T) {})\n" +
+				"-internal/zzz/misc_test.go:0\n" +
+				"5 [R2] t.Log(\"git\")\n" +
+				"-internal/app/app.go:0\n" +
+				"940 [R1] if strings.Contains(msg, \"failed\") && strings.Contains(msg, \"git\") {}\n" +
+				"-internal/app/git.go:0\n" +
+				"61 [R1] if gitCmdFailed { return errors.New(\"failed git cmd\") }\n" +
+				"-internal/search/search.go:0\n" +
+				"550 [R1] GitBaseHead string `json:\"git_base_head,omitempty\"`\n" +
+				"-internal/zzz/misc.go:0\n" +
+				"11 [R1] return errors.New(\"failed\")\n" +
 				">grep 0/10\n",
 		},
 		{
@@ -126,6 +131,8 @@ func TestRenderQPageFixture(t *testing.T) {
 				">hits=30\n" +
 				">warning no exact matches left - showing only index results\n" +
 				">idx 15-20/20\n" +
+				"-internal/zzz/misc.go:0\n" +
+				"20 [R1] // git\n" +
 				"-internal/search/search_test.go:0\n" +
 				"188 [R2] require.Contains(t, got, \"git failed\")\n" +
 				"-internal/app/search_q_test.go:0\n" +
@@ -133,7 +140,6 @@ func TestRenderQPageFixture(t *testing.T) {
 				"-internal/search/search_test.go:0\n" +
 				"201 [R2] require.Contains(t, got, \"failed git\")\n" +
 				"-internal/zzz/misc_test.go:0\n" +
-				"5 [R2] t.Log(\"git\")\n" +
 				"6 [R2] t.Log(\"failed\")\n" +
 				"7 [R2] t.Log(\"git only\")\n" +
 				">grep 0/10\n",
@@ -542,5 +548,84 @@ func TestFirstRenderedSearchPath(t *testing.T) {
 	}, "\n")
 	if got := firstRenderedSearchPath(out); got != "internal/app/app.go" {
 		t.Fatalf("firstRenderedSearchPath=%q", got)
+	}
+}
+
+func TestPreferOneHitPerFilePreservesFirstThenRemainder(t *testing.T) {
+	in := []qEntry{
+		{Path: "a.go", Line: 1},
+		{Path: "a.go", Line: 2},
+		{Path: "b.go", Line: 3},
+		{Path: "c.go", Line: 4},
+		{Path: "b.go", Line: 5},
+		{Path: "a.go", Line: 6},
+	}
+	got := preferOneHitPerFile(in)
+	want := []qEntry{
+		{Path: "a.go", Line: 1},
+		{Path: "b.go", Line: 3},
+		{Path: "c.go", Line: 4},
+		{Path: "a.go", Line: 2},
+		{Path: "b.go", Line: 5},
+		{Path: "a.go", Line: 6},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("len(got)=%d len(want)=%d", len(got), len(want))
+	}
+	for i := range want {
+		if got[i].Path != want[i].Path || got[i].Line != want[i].Line {
+			t.Fatalf("entry %d mismatch: got=%+v want=%+v full=%+v", i, got[i], want[i], got)
+		}
+	}
+}
+
+func TestRenderQPagePrefersUniqueFilesOnEarlyPageThenShowsRemainders(t *testing.T) {
+	makeGrep := func(path string, line uint32) qEntry {
+		return qEntry{Path: path, Line: line, Text: `return "git failed"`}
+	}
+	grepEntries := []qEntry{
+		makeGrep("a.go", 1),
+		makeGrep("a.go", 2),
+		makeGrep("a.go", 3),
+		makeGrep("a.go", 4),
+		makeGrep("a.go", 5),
+		makeGrep("a.go", 6),
+		makeGrep("a.go", 7),
+		makeGrep("a.go", 8),
+		makeGrep("a.go", 9),
+		makeGrep("a.go", 10),
+		makeGrep("b.go", 1),
+		makeGrep("c.go", 1),
+		makeGrep("d.go", 1),
+		makeGrep("e.go", 1),
+		makeGrep("f.go", 1),
+		makeGrep("g.go", 1),
+	}
+	idxExts := map[string]struct{}{"go": {}}
+	lineCounter := func(string) (int, error) { return 0, nil }
+
+	out1, err := renderQPage("git failed", 1, nil, grepEntries, idxExts, nil, true, lineCounter, false, false, " ")
+	if err != nil {
+		t.Fatalf("renderQPage page1: %v", err)
+	}
+	// Page 1 grep quota is 10; breadth-first should include g.go before a.go line 4/5/6 spillover.
+	for _, p := range []string{"-a.go:0", "-b.go:0", "-c.go:0", "-d.go:0", "-e.go:0", "-f.go:0", "-g.go:0"} {
+		if !strings.Contains(out1, p) {
+			t.Fatalf("page1 expected unique file header %s:\n%s", p, out1)
+		}
+	}
+	if strings.Contains(out1, "10 return \"git failed\"") {
+		t.Fatalf("page1 should not include deepest a.go remainder hit before unique files:\n%s", out1)
+	}
+
+	out2, err := renderQPage("git failed", 2, nil, grepEntries, idxExts, nil, true, lineCounter, false, false, " ")
+	if err != nil {
+		t.Fatalf("renderQPage page2: %v", err)
+	}
+	// Remaining hits should appear on later page(s), including a.go follow-up lines.
+	for _, line := range []string{"9 return \"git failed\"", "10 return \"git failed\""} {
+		if !strings.Contains(out2, line) {
+			t.Fatalf("page2 expected remainder line %q:\n%s", line, out2)
+		}
 	}
 }

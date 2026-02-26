@@ -1,8 +1,11 @@
 package app
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/memkit/repodex/internal/store"
 )
 
 func TestRecordHotAccessCooldown(t *testing.T) {
@@ -185,5 +188,87 @@ func TestMaintainHotStorePrunesExpiredEntries(t *testing.T) {
 	}
 	if _, ok := pruned.Records["stale.go"]; ok {
 		t.Fatalf("expected stale.go to be pruned, got %#v", pruned.Records)
+	}
+}
+
+func TestMaintainHotStoreTimeGatedPrune(t *testing.T) {
+	root := t.TempDir()
+	oldNow := hotNowUnix
+	defer func() { hotNowUnix = oldNow }()
+	now := int64(1000)
+	hotNowUnix = func() int64 { return now }
+
+	recordHotAccess(root, "seed.go", hotEventRead)
+	meta, data, err := loadHot(root)
+	if err != nil {
+		t.Fatalf("loadHot: %v", err)
+	}
+	data.Records["stale.go"] = hotRecord{Score: 1, UpdatedAtUnix: 1, LastSeenUnix: 1}
+	if err := saveHot(root, meta, data); err != nil {
+		t.Fatalf("saveHot: %v", err)
+	}
+
+	now = 1 + hotHalfLifeSeconds*20
+	hotNowUnix = func() int64 { return now }
+	meta, data, err = loadHot(root)
+	if err != nil {
+		t.Fatalf("reload hot: %v", err)
+	}
+	meta.LastPruneUnix = now
+	if err := saveHot(root, meta, data); err != nil {
+		t.Fatalf("saveHot gated meta: %v", err)
+	}
+	maintainHotStore(root)
+	_, still, err := loadHot(root)
+	if err != nil {
+		t.Fatalf("loadHot after gated skip: %v", err)
+	}
+	if _, ok := still.Records["stale.go"]; !ok {
+		t.Fatalf("expected stale.go to remain when prune is time-gated")
+	}
+
+	now += hotPruneEveryS + 1
+	maintainHotStore(root)
+	_, pruned, err := loadHot(root)
+	if err != nil {
+		t.Fatalf("loadHot after gated prune: %v", err)
+	}
+	if _, ok := pruned.Records["stale.go"]; ok {
+		t.Fatalf("expected stale.go to be pruned after prune interval")
+	}
+}
+
+func TestLoadHotMigratesFromBlobKV(t *testing.T) {
+	root := t.TempDir()
+	meta := hotMeta{Version: hotSchemaVersion, LastPruneUnix: 5}
+	data := hotData{
+		Version: hotSchemaVersion,
+		Records: map[string]hotRecord{
+			"a.go": {Score: 1.25, UpdatedAtUnix: 10, LastSeenUnix: 11, LastReadUnix: 10},
+		},
+	}
+	metaRaw, _ := json.Marshal(meta)
+	dataRaw, _ := json.Marshal(data)
+	dbPath := store.SQLitePath(root)
+	if err := store.SQLitePut(dbPath, hotSQLiteBucket, hotMetaKey, metaRaw); err != nil {
+		t.Fatalf("seed hot meta blob: %v", err)
+	}
+	if err := store.SQLitePut(dbPath, hotSQLiteBucket, hotDataKey, dataRaw); err != nil {
+		t.Fatalf("seed hot data blob: %v", err)
+	}
+
+	gotMeta, gotData, err := loadHot(root)
+	if err != nil {
+		t.Fatalf("loadHot: %v", err)
+	}
+	if gotMeta.LastPruneUnix != 5 || gotData.Records["a.go"].Score != 1.25 {
+		t.Fatalf("unexpected migrated hot data: meta=%#v data=%#v", gotMeta, gotData)
+	}
+	gotMeta2, gotData2, err := loadHot(root)
+	if err != nil {
+		t.Fatalf("loadHot second: %v", err)
+	}
+	if gotMeta2.LastPruneUnix != 5 || gotData2.Records["a.go"].LastSeenUnix != 11 {
+		t.Fatalf("unexpected table-backed hot data: meta=%#v data=%#v", gotMeta2, gotData2)
 	}
 }

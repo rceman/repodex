@@ -22,12 +22,14 @@ const (
 	popularityDataKey      = "scores"
 	popularitySchema       = 1
 	popularityDefaultTopN  = 20
+	popularityPruneEveryS  = 300
 )
 
 type popularityMeta struct {
 	Version             int    `json:"version"`
 	LastProcessedCommit string `json:"last_processed_commit,omitempty"`
 	LastSyncUnix        int64  `json:"last_sync_unix,omitempty"`
+	LastPruneUnix       int64  `json:"last_prune_unix,omitempty"`
 }
 
 type popularityData struct {
@@ -120,13 +122,17 @@ func runPopularitySync(root string) (popularitySyncResult, error) {
 		return popularitySyncResult{}, err
 	}
 	if meta.LastProcessedCommit != "" && meta.LastProcessedCommit == head {
-		before := len(data.Scores)
-		pruneMissingFiles(root, data.Scores)
-		if len(data.Scores) != before {
-			meta.Version = popularitySchema
-			data.Version = popularitySchema
-			if err := savePopularity(root, meta, data); err != nil {
-				return popularitySyncResult{}, err
+		now := popularityNowUnix()
+		if shouldRunPrune(meta.LastPruneUnix, now, popularityPruneEveryS) {
+			before := len(data.Scores)
+			pruneMissingFiles(root, data.Scores)
+			meta.LastPruneUnix = now
+			if len(data.Scores) != before || meta.LastPruneUnix != 0 {
+				meta.Version = popularitySchema
+				data.Version = popularitySchema
+				if err := savePopularity(root, meta, data); err != nil {
+					return popularitySyncResult{}, err
+				}
 			}
 		}
 		return popularitySyncResult{
@@ -172,7 +178,9 @@ func runPopularitySync(root string) (popularitySyncResult, error) {
 	pruneMissingFiles(root, data.Scores)
 	meta.Version = popularitySchema
 	meta.LastProcessedCommit = head
-	meta.LastSyncUnix = time.Now().Unix()
+	now := popularityNowUnix()
+	meta.LastSyncUnix = now
+	meta.LastPruneUnix = now
 	data.Version = popularitySchema
 	if err := savePopularity(root, meta, data); err != nil {
 		return popularitySyncResult{}, err
@@ -187,6 +195,29 @@ func runPopularitySync(root string) (popularitySyncResult, error) {
 }
 
 func loadPopularity(root string) (popularityMeta, popularityData, error) {
+	meta, data, hasTable, err := loadPopularityFromTables(root)
+	if err == nil && hasTable {
+		return meta, data, nil
+	}
+	if err != nil {
+		// fall back to blob storage for compatibility/recovery
+	}
+	meta, data, err = loadPopularityBlob(root)
+	if err != nil {
+		return popularityMeta{}, popularityData{}, err
+	}
+	_ = savePopularityToTables(root, meta, data)
+	return meta, data, nil
+}
+
+func savePopularity(root string, meta popularityMeta, data popularityData) error {
+	if err := savePopularityToTables(root, meta, data); err != nil {
+		return err
+	}
+	return nil
+}
+
+func loadPopularityBlob(root string) (popularityMeta, popularityData, error) {
 	meta := popularityMeta{Version: popularitySchema}
 	data := popularityData{Version: popularitySchema, Scores: map[string]uint64{}}
 	dbPath := store.SQLitePath(root)
@@ -212,19 +243,116 @@ func loadPopularity(root string) (popularityMeta, popularityData, error) {
 	return meta, data, nil
 }
 
-func savePopularity(root string, meta popularityMeta, data popularityData) error {
-	metaRaw, err := json.Marshal(meta)
+func savePopularityToTables(root string, meta popularityMeta, data popularityData) error {
+	db, err := openStateDB(root)
 	if err != nil {
 		return err
 	}
-	dataRaw, err := json.Marshal(data)
+	defer func() { _ = db.Close() }()
+	if meta.Version == 0 {
+		meta.Version = popularitySchema
+	}
+	if data.Version == 0 {
+		data.Version = popularitySchema
+	}
+	tx, err := db.Begin()
 	if err != nil {
 		return err
 	}
-	if err := store.SQLitePut(store.SQLitePath(root), popularitySQLiteBucket, popularityMetaKey, metaRaw); err != nil {
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.Exec("DELETE FROM popularity_meta"); err != nil {
 		return err
 	}
-	return store.SQLitePut(store.SQLitePath(root), popularitySQLiteBucket, popularityDataKey, dataRaw)
+	if _, err := tx.Exec("DELETE FROM popularity_scores"); err != nil {
+		return err
+	}
+	metaRows := []struct {
+		k string
+		t string
+		i int64
+	}{
+		{"version", "", int64(meta.Version)},
+		{"last_processed_commit", meta.LastProcessedCommit, 0},
+		{"last_sync_unix", "", meta.LastSyncUnix},
+		{"last_prune_unix", "", meta.LastPruneUnix},
+	}
+	for _, r := range metaRows {
+		if _, err := tx.Exec("INSERT INTO popularity_meta(k, v_text, v_int) VALUES(?, ?, ?)", r.k, r.t, r.i); err != nil {
+			return err
+		}
+	}
+	for p, s := range data.Scores {
+		if p == "" || s == 0 {
+			continue
+		}
+		if _, err := tx.Exec("INSERT INTO popularity_scores(path, score) VALUES(?, ?)", p, int64(s)); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+func loadPopularityFromTables(root string) (popularityMeta, popularityData, bool, error) {
+	meta := popularityMeta{Version: popularitySchema}
+	data := popularityData{Version: popularitySchema, Scores: map[string]uint64{}}
+	db, err := openStateDB(root)
+	if err != nil {
+		return popularityMeta{}, popularityData{}, false, err
+	}
+	defer func() { _ = db.Close() }()
+	var count int
+	if err := db.QueryRow("SELECT COUNT(1) FROM popularity_meta").Scan(&count); err != nil {
+		return popularityMeta{}, popularityData{}, false, err
+	}
+	var scoreCount int
+	if err := db.QueryRow("SELECT COUNT(1) FROM popularity_scores").Scan(&scoreCount); err != nil {
+		return popularityMeta{}, popularityData{}, false, err
+	}
+	if count == 0 && scoreCount == 0 {
+		return meta, data, false, nil
+	}
+	rows, err := db.Query("SELECT k, v_text, v_int FROM popularity_meta")
+	if err != nil {
+		return popularityMeta{}, popularityData{}, false, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var k, vText string
+		var vInt int64
+		if err := rows.Scan(&k, &vText, &vInt); err != nil {
+			return popularityMeta{}, popularityData{}, false, err
+		}
+		switch k {
+		case "version":
+			meta.Version = int(vInt)
+		case "last_processed_commit":
+			meta.LastProcessedCommit = vText
+		case "last_sync_unix":
+			meta.LastSyncUnix = vInt
+		case "last_prune_unix":
+			meta.LastPruneUnix = vInt
+		}
+	}
+	scoreRows, err := db.Query("SELECT path, score FROM popularity_scores")
+	if err != nil {
+		return popularityMeta{}, popularityData{}, false, err
+	}
+	defer scoreRows.Close()
+	for scoreRows.Next() {
+		var p string
+		var s int64
+		if err := scoreRows.Scan(&p, &s); err != nil {
+			return popularityMeta{}, popularityData{}, false, err
+		}
+		if p != "" && s > 0 {
+			data.Scores[p] = uint64(s)
+		}
+	}
+	data.Version = popularitySchema
+	if meta.Version == 0 {
+		meta.Version = popularitySchema
+	}
+	return meta, data, true, nil
 }
 
 func popularityEntries(data popularityData) []popularityEntry {
@@ -259,7 +387,7 @@ func pruneMissingFiles(root string, scores map[string]uint64) {
 }
 
 func scanGitHistoryTouches(root string, revRange string) (map[string]uint64, int, error) {
-	args := []string{"log", "--name-only", "--pretty=format:__COMMIT__:%H:%ct"}
+	args := []string{"log", "--name-status", "--find-renames", "--pretty=format:__COMMIT__:%H:%ct"}
 	if revRange != "" {
 		args = append(args, revRange)
 	}
@@ -267,7 +395,7 @@ func scanGitHistoryTouches(root string, revRange string) (map[string]uint64, int
 	if err != nil {
 		return nil, 0, err
 	}
-	return parseGitHistoryTouches(string(out), time.Now().Unix()), countGitHistoryCommits(string(out)), nil
+	return parseGitHistoryTouches(string(out), popularityNowUnix()), countGitHistoryCommits(string(out)), nil
 }
 
 func countGitHistoryCommits(raw string) int {
@@ -318,17 +446,56 @@ func parseGitHistoryTouches(raw string, nowUnix int64) map[string]uint64 {
 			}
 			continue
 		}
-		if strings.HasPrefix(line, ".repodex/") {
+		path := popularityTouchedPathFromLogLine(line)
+		if path == "" {
 			continue
 		}
-		if _, ok := seen[line]; ok {
+		if strings.HasPrefix(path, ".repodex/") {
 			continue
 		}
-		seen[line] = struct{}{}
-		files = append(files, line)
+		if _, ok := seen[path]; ok {
+			continue
+		}
+		seen[path] = struct{}{}
+		files = append(files, path)
 	}
 	flush()
 	return scores
+}
+
+func popularityTouchedPathFromLogLine(line string) string {
+	if line == "" {
+		return ""
+	}
+	// Legacy/portable fallback: plain path line from --name-only.
+	if !strings.ContainsRune(line, '\t') {
+		if strings.HasPrefix(line, "__COMMIT__:") {
+			return ""
+		}
+		return line
+	}
+	parts := strings.Split(line, "\t")
+	if len(parts) < 2 {
+		return ""
+	}
+	status := parts[0]
+	if status == "" {
+		return ""
+	}
+	switch status[0] {
+	case 'R', 'C':
+		// Rename/copy lines are "R100\told\tnew"; score the destination path.
+		if len(parts) >= 3 {
+			return parts[len(parts)-1]
+		}
+		return ""
+	case 'D':
+		// Deletions should not keep contributing to active popularity.
+		return ""
+	default:
+		// A/M/T/etc. use the first path column.
+		return parts[1]
+	}
 }
 
 func popularityCommitFileWeight(nowUnix, commitUnix int64, filesInCommit int) uint64 {
@@ -371,10 +538,24 @@ func popularityChurnDamp(filesInCommit int) float64 {
 		return 2.5
 	case filesInCommit <= 25:
 		return 4.0
+	case filesInCommit <= 100:
+		return 8.0
 	default:
-		return 6.0
+		return 12.0
 	}
 }
+
+func shouldRunPrune(lastRun, now int64, intervalSeconds int64) bool {
+	if intervalSeconds <= 0 {
+		return true
+	}
+	if lastRun <= 0 || now <= 0 || now < lastRun {
+		return true
+	}
+	return now-lastRun >= intervalSeconds
+}
+
+var popularityNowUnix = func() int64 { return time.Now().Unix() }
 
 func gitIsAncestor(root, older, newer string) (bool, error) {
 	cmd := exec.Command("git", "-C", root, "merge-base", "--is-ancestor", older, newer)

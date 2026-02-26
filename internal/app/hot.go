@@ -26,6 +26,7 @@ const (
 	hotMaxRecords      = 512
 	hotCooldownSeconds = 30
 	hotSearchCooldown  = 60
+	hotPruneEveryS     = 300
 )
 
 const (
@@ -35,7 +36,8 @@ const (
 )
 
 type hotMeta struct {
-	Version int `json:"version"`
+	Version       int   `json:"version"`
+	LastPruneUnix int64 `json:"last_prune_unix,omitempty"`
 }
 
 type hotRecord struct {
@@ -181,15 +183,41 @@ func maintainHotStore(root string) {
 	if err != nil {
 		return
 	}
+	now := nowUnix()
+	if !shouldRunPrune(meta.LastPruneUnix, now, hotPruneEveryS) {
+		return
+	}
 	before := len(data.Records)
-	pruneHotData(&data, nowUnix())
+	pruneHotData(&data, now)
+	meta.LastPruneUnix = now
 	if len(data.Records) == before {
+		_ = saveHot(root, meta, data)
 		return
 	}
 	_ = saveHot(root, meta, data)
 }
 
 func loadHot(root string) (hotMeta, hotData, error) {
+	meta, data, hasTable, err := loadHotFromTables(root)
+	if err == nil && hasTable {
+		return meta, data, nil
+	}
+	meta, data, err = loadHotBlob(root)
+	if err != nil {
+		return hotMeta{}, hotData{}, err
+	}
+	_ = saveHotToTables(root, meta, data)
+	return meta, data, nil
+}
+
+func saveHot(root string, meta hotMeta, data hotData) error {
+	if err := saveHotToTables(root, meta, data); err != nil {
+		return err
+	}
+	return nil
+}
+
+func loadHotBlob(root string) (hotMeta, hotData, error) {
 	meta := hotMeta{Version: hotSchemaVersion}
 	data := hotData{Version: hotSchemaVersion, Records: map[string]hotRecord{}}
 	dbPath := store.SQLitePath(root)
@@ -215,19 +243,111 @@ func loadHot(root string) (hotMeta, hotData, error) {
 	return meta, data, nil
 }
 
-func saveHot(root string, meta hotMeta, data hotData) error {
-	metaRaw, err := json.Marshal(meta)
+func saveHotToTables(root string, meta hotMeta, data hotData) error {
+	db, err := openStateDB(root)
 	if err != nil {
 		return err
 	}
-	dataRaw, err := json.Marshal(data)
+	defer func() { _ = db.Close() }()
+	if meta.Version == 0 {
+		meta.Version = hotSchemaVersion
+	}
+	if data.Version == 0 {
+		data.Version = hotSchemaVersion
+	}
+	tx, err := db.Begin()
 	if err != nil {
 		return err
 	}
-	if err := store.SQLitePut(store.SQLitePath(root), hotSQLiteBucket, hotMetaKey, metaRaw); err != nil {
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.Exec("DELETE FROM hot_meta"); err != nil {
 		return err
 	}
-	return store.SQLitePut(store.SQLitePath(root), hotSQLiteBucket, hotDataKey, dataRaw)
+	if _, err := tx.Exec("DELETE FROM hot_records"); err != nil {
+		return err
+	}
+	metaRows := []struct {
+		k string
+		v int64
+	}{
+		{"version", int64(meta.Version)},
+		{"last_prune_unix", meta.LastPruneUnix},
+	}
+	for _, r := range metaRows {
+		if _, err := tx.Exec("INSERT INTO hot_meta(k, v_int) VALUES(?, ?)", r.k, r.v); err != nil {
+			return err
+		}
+	}
+	for p, rec := range data.Records {
+		if p == "" {
+			continue
+		}
+		if _, err := tx.Exec(
+			"INSERT INTO hot_records(path, score, updated_at_unix, last_seen_unix, last_read_unix, last_symbol_unix, last_search_unix) VALUES(?, ?, ?, ?, ?, ?, ?)",
+			p, rec.Score, rec.UpdatedAtUnix, rec.LastSeenUnix, rec.LastReadUnix, rec.LastSymbolUnix, rec.LastSearchUnix,
+		); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+func loadHotFromTables(root string) (hotMeta, hotData, bool, error) {
+	meta := hotMeta{Version: hotSchemaVersion}
+	data := hotData{Version: hotSchemaVersion, Records: map[string]hotRecord{}}
+	db, err := openStateDB(root)
+	if err != nil {
+		return hotMeta{}, hotData{}, false, err
+	}
+	defer func() { _ = db.Close() }()
+	var metaCount, recCount int
+	if err := db.QueryRow("SELECT COUNT(1) FROM hot_meta").Scan(&metaCount); err != nil {
+		return hotMeta{}, hotData{}, false, err
+	}
+	if err := db.QueryRow("SELECT COUNT(1) FROM hot_records").Scan(&recCount); err != nil {
+		return hotMeta{}, hotData{}, false, err
+	}
+	if metaCount == 0 && recCount == 0 {
+		return meta, data, false, nil
+	}
+	rows, err := db.Query("SELECT k, v_int FROM hot_meta")
+	if err != nil {
+		return hotMeta{}, hotData{}, false, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var k string
+		var v int64
+		if err := rows.Scan(&k, &v); err != nil {
+			return hotMeta{}, hotData{}, false, err
+		}
+		switch k {
+		case "version":
+			meta.Version = int(v)
+		case "last_prune_unix":
+			meta.LastPruneUnix = v
+		}
+	}
+	recRows, err := db.Query("SELECT path, score, updated_at_unix, last_seen_unix, last_read_unix, last_symbol_unix, last_search_unix FROM hot_records")
+	if err != nil {
+		return hotMeta{}, hotData{}, false, err
+	}
+	defer recRows.Close()
+	for recRows.Next() {
+		var p string
+		var rec hotRecord
+		if err := recRows.Scan(&p, &rec.Score, &rec.UpdatedAtUnix, &rec.LastSeenUnix, &rec.LastReadUnix, &rec.LastSymbolUnix, &rec.LastSearchUnix); err != nil {
+			return hotMeta{}, hotData{}, false, err
+		}
+		if p != "" {
+			data.Records[p] = rec
+		}
+	}
+	if meta.Version == 0 {
+		meta.Version = hotSchemaVersion
+	}
+	data.Version = hotSchemaVersion
+	return meta, data, true, nil
 }
 
 func buildHotEntries(hd hotData, pd popularityData, now int64) []hotEntry {

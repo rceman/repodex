@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -191,6 +192,121 @@ func TestParseGitHistoryTouchesRecencyAndChurnDampening(t *testing.T) {
 	}
 	if _, ok := scores[".repodex/cache.bin"]; ok {
 		t.Fatalf("did not expect .repodex path in scores: %#v", scores)
+	}
+}
+
+func TestParseGitHistoryTouchesNameStatusRenameAware(t *testing.T) {
+	now := int64(1_700_000_000)
+	raw := strings.Join([]string{
+		"__COMMIT__:aaa:" + fmt.Sprint(now-100),
+		"M\tinternal/app/app.go",
+		"R100\told/name.go\tnew/name.go",
+		"C100\tsrc/a.go\tsrc/b.go",
+		"D\tdeleted.go",
+		".repodex/cache.bin", // legacy-style fallback path line should still be ignored
+		"",
+	}, "\n")
+
+	scores := parseGitHistoryTouches(raw, now)
+	if scores["internal/app/app.go"] == 0 {
+		t.Fatalf("expected M path to be counted: %#v", scores)
+	}
+	if scores["new/name.go"] == 0 {
+		t.Fatalf("expected rename destination to be counted: %#v", scores)
+	}
+	if scores["src/b.go"] == 0 {
+		t.Fatalf("expected copy destination to be counted: %#v", scores)
+	}
+	if _, ok := scores["old/name.go"]; ok {
+		t.Fatalf("did not expect rename source path score: %#v", scores)
+	}
+	if _, ok := scores["deleted.go"]; ok {
+		t.Fatalf("did not expect deleted path score: %#v", scores)
+	}
+}
+
+func TestRunPopularitySyncNoopPruneIsTimeGated(t *testing.T) {
+	root := initPopularityGitRepo(t)
+	writeAndCommit(t, root, "a.txt", "a1\n", "commit a")
+
+	oldNow := popularityNowUnix
+	defer func() { popularityNowUnix = oldNow }()
+	now := int64(10_000)
+	popularityNowUnix = func() int64 { return now }
+
+	if _, err := runPopularitySync(root); err != nil {
+		t.Fatalf("sync full: %v", err)
+	}
+	meta, data, err := loadPopularity(root)
+	if err != nil {
+		t.Fatalf("loadPopularity: %v", err)
+	}
+	data.Scores["missing.txt"] = 123
+	meta.LastPruneUnix = now
+	if err := savePopularity(root, meta, data); err != nil {
+		t.Fatalf("savePopularity: %v", err)
+	}
+
+	if _, err := runPopularitySync(root); err != nil {
+		t.Fatalf("sync noop gated: %v", err)
+	}
+	_, gated, err := loadPopularity(root)
+	if err != nil {
+		t.Fatalf("loadPopularity gated: %v", err)
+	}
+	if _, ok := gated.Scores["missing.txt"]; !ok {
+		t.Fatalf("expected missing.txt to remain within prune gate")
+	}
+
+	now += popularityPruneEveryS + 1
+	if _, err := runPopularitySync(root); err != nil {
+		t.Fatalf("sync noop prune: %v", err)
+	}
+	_, pruned, err := loadPopularity(root)
+	if err != nil {
+		t.Fatalf("loadPopularity pruned: %v", err)
+	}
+	if _, ok := pruned.Scores["missing.txt"]; ok {
+		t.Fatalf("expected missing.txt pruned after gate interval")
+	}
+}
+
+func TestLoadPopularityMigratesFromBlobKV(t *testing.T) {
+	root := t.TempDir()
+	meta := popularityMeta{
+		Version:             popularitySchema,
+		LastProcessedCommit: "abc123",
+		LastSyncUnix:        10,
+		LastPruneUnix:       9,
+	}
+	data := popularityData{
+		Version: popularitySchema,
+		Scores:  map[string]uint64{"a.go": 7, "b.go": 2},
+	}
+	metaRaw, _ := json.Marshal(meta)
+	dataRaw, _ := json.Marshal(data)
+	dbPath := store.SQLitePath(root)
+	if err := store.SQLitePut(dbPath, popularitySQLiteBucket, popularityMetaKey, metaRaw); err != nil {
+		t.Fatalf("seed meta blob: %v", err)
+	}
+	if err := store.SQLitePut(dbPath, popularitySQLiteBucket, popularityDataKey, dataRaw); err != nil {
+		t.Fatalf("seed data blob: %v", err)
+	}
+
+	gotMeta, gotData, err := loadPopularity(root)
+	if err != nil {
+		t.Fatalf("loadPopularity: %v", err)
+	}
+	if gotMeta.LastProcessedCommit != meta.LastProcessedCommit || gotData.Scores["a.go"] != 7 {
+		t.Fatalf("unexpected migrated popularity data: meta=%#v data=%#v", gotMeta, gotData)
+	}
+	// Second load should come from tables and still match.
+	gotMeta2, gotData2, err := loadPopularity(root)
+	if err != nil {
+		t.Fatalf("loadPopularity second: %v", err)
+	}
+	if gotMeta2.LastProcessedCommit != meta.LastProcessedCommit || gotData2.Scores["b.go"] != 2 {
+		t.Fatalf("unexpected table-backed popularity data: meta=%#v data=%#v", gotMeta2, gotData2)
 	}
 }
 

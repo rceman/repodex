@@ -2,3 +2,7 @@ task_001 | repodex popularity (sqlite storage + popularity sync + popularity/pop
 task_002 | repodex hot (local recency scoring + hot command, using popularity as baseline)
 task_003 | integrate popularity + hot into repodex search/q ordering
 task_004 | improve hot/pop relevance quality and search-driven maintenance (lazy prune + search hot updates)
+task_005 | q/search early-page breadth mode: prefer one hit per file first when many files match
+task_006 | q/search search-driven maintenance polish: time-gate lazy hot/pop prune on frequent queries
+task_007 | popularity scoring refinement v2 (rename/mass-churn dampening improvements)
+task_008 | migrate hot/pop storage from KV JSON blobs to structured SQLite tables
