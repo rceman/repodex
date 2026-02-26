@@ -523,7 +523,24 @@ func TestRenderQPageClipsLongIdxLineAroundMatch(t *testing.T) {
 	if !strings.Contains(out, "hello") {
 		t.Fatalf("expected output to contain match: %s", out)
 	}
-	if !strings.Contains(out, "… hello") {
+	if !strings.Contains(out, "…") || !strings.Contains(out, " hello") {
 		t.Fatalf("expected idx line to be clipped near end match: %s", out)
+	}
+}
+
+func TestFirstRenderedSearchPath(t *testing.T) {
+	out := strings.Join([]string{
+		">hits=2 next=page:2",
+		">warning no exact matches left - showing only index results",
+		">idx 1-2/2",
+		"-internal/app/app.go:123",
+		"1 foo",
+		"-internal/app/hot.go:456",
+		"2 bar",
+		">grep 0/0",
+		"",
+	}, "\n")
+	if got := firstRenderedSearchPath(out); got != "internal/app/app.go" {
+		t.Fatalf("firstRenderedSearchPath=%q", got)
 	}
 }

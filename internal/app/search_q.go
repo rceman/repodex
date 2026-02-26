@@ -52,6 +52,7 @@ func runSearch(root string, q string, wordsOnly bool, grepOnly bool, matchCase b
 	if _, err := runPopularitySync(root); err != nil {
 		return err
 	}
+	maintainHotStore(root)
 
 	if !grepOnly {
 		if err := runIndexSync(root); err != nil {
@@ -115,12 +116,19 @@ func runSearch(root string, q string, wordsOnly bool, grepOnly bool, matchCase b
 	if err != nil {
 		return err
 	}
+	searchHotPath := ""
+	if page == 1 {
+		searchHotPath = firstRenderedSearchPath(out)
+	}
 	out, err = withTokensHeader(out)
 	if err != nil {
 		return err
 	}
 	if _, err := fmt.Fprint(os.Stdout, out); err != nil {
 		return err
+	}
+	if searchHotPath != "" {
+		recordHotAccess(root, searchHotPath, hotEventSearch)
 	}
 	return nil
 }
@@ -362,6 +370,24 @@ func collapseSearchDisplaySpaces(value string) string {
 		i = j
 	}
 	return b.String()
+}
+
+func firstRenderedSearchPath(out string) string {
+	for _, line := range strings.Split(out, "\n") {
+		if !strings.HasPrefix(line, "-") {
+			continue
+		}
+		body := strings.TrimPrefix(line, "-")
+		if body == "" {
+			continue
+		}
+		// Search file headers are rendered as "-<path>:<line_count>".
+		if i := strings.LastIndexByte(body, ':'); i > 0 {
+			return body[:i]
+		}
+		return body
+	}
+	return ""
 }
 
 func pageStreams(idx []qEntry, grep []qEntry, page int) ([]qEntry, []qEntry, int, int, int, int, bool) {

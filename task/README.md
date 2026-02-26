@@ -1,5 +1,5 @@
-source_task=
+# Active Task (`task`)
 
-Current active task: none
-
-Backlog is currently empty (`todo_tasks/tasks.txt`).
+- Status: idle
+- Source task: none
+- Pick the next task from `todo_tasks/tasks.txt` and update this file.

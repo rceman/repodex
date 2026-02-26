@@ -154,6 +154,46 @@ func TestRunPopularityOutputPaging(t *testing.T) {
 	}
 }
 
+func TestParseGitHistoryTouchesRecencyAndChurnDampening(t *testing.T) {
+	now := int64(1_700_000_000)
+	raw := strings.Join([]string{
+		"__COMMIT__:aaa:" + fmt.Sprint(now-3600), // recent, single-file
+		"a.txt",
+		"",
+		"__COMMIT__:bbb:" + fmt.Sprint(now-3600), // recent, churny commit
+		"b1.txt",
+		"b2.txt",
+		"b3.txt",
+		"b4.txt",
+		"b5.txt",
+		"b6.txt",
+		"b7.txt",
+		"b8.txt",
+		"b9.txt",
+		"b10.txt",
+		"",
+		"__COMMIT__:ccc:" + fmt.Sprint(now-86400*400), // old, single-file
+		"old.txt",
+		".repodex/cache.bin",
+		"old.txt", // duplicate in same commit should not double count
+		"",
+	}, "\n")
+
+	scores := parseGitHistoryTouches(raw, now)
+	if scores["a.txt"] == 0 || scores["old.txt"] == 0 {
+		t.Fatalf("expected scores for recent and old files: %#v", scores)
+	}
+	if scores["a.txt"] <= scores["old.txt"] {
+		t.Fatalf("expected recent commit score > old commit score: recent=%d old=%d", scores["a.txt"], scores["old.txt"])
+	}
+	if scores["b1.txt"] >= scores["a.txt"] {
+		t.Fatalf("expected churn-dampened per-file score < single-file recent score: b1=%d a=%d", scores["b1.txt"], scores["a.txt"])
+	}
+	if _, ok := scores[".repodex/cache.bin"]; ok {
+		t.Fatalf("did not expect .repodex path in scores: %#v", scores)
+	}
+}
+
 func initPopularityGitRepo(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()

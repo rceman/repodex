@@ -3,6 +3,10 @@
 This repo uses repodex as the primary navigation tool for agents.
 Read `repodex.md` for mandatory steps, output formats, and command details (including the `repodex q` file headers which now include `:<lines>`).
 
+Repodex is agent-first (not human-first).
+Top priority for repodex design is token efficiency.
+Prefer simpler commands and defaults over adding flags/params, and minimize CLI surface area to reduce agent confusion and misuse.
+
 ## Project-local executables (mandatory)
 
 All executables/binaries produced or unpacked by repodex must be written to and executed from the project-local `.repodex` folder to avoid permission issues.

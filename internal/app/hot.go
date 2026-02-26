@@ -25,11 +25,13 @@ const (
 	hotPopWeight       = 0.35
 	hotMaxRecords      = 512
 	hotCooldownSeconds = 30
+	hotSearchCooldown  = 60
 )
 
 const (
 	hotEventRead   = "read"
 	hotEventSymbol = "symbol"
+	hotEventSearch = "search"
 )
 
 type hotMeta struct {
@@ -42,6 +44,7 @@ type hotRecord struct {
 	LastSeenUnix   int64   `json:"last_seen_unix"`
 	LastReadUnix   int64   `json:"last_read_unix,omitempty"`
 	LastSymbolUnix int64   `json:"last_symbol_unix,omitempty"`
+	LastSearchUnix int64   `json:"last_search_unix,omitempty"`
 }
 
 type hotData struct {
@@ -142,6 +145,13 @@ func recordHotAccess(root, path, event string) {
 			addWeight = 0.6
 		}
 		rec.LastSymbolUnix = now
+	case hotEventSearch:
+		recentExplicit := (rec.LastReadUnix > 0 && now-rec.LastReadUnix < hotCooldownSeconds) ||
+			(rec.LastSymbolUnix > 0 && now-rec.LastSymbolUnix < hotCooldownSeconds)
+		if !recentExplicit && now-rec.LastSearchUnix >= hotSearchCooldown {
+			addWeight = 0.15
+		}
+		rec.LastSearchUnix = now
 	default:
 		return
 	}
@@ -161,6 +171,22 @@ func recordHotAccess(root, path, event string) {
 	}
 	pruneHotData(&data, now)
 	_ = saveHot(root, hotMeta{Version: hotSchemaVersion}, data)
+}
+
+func maintainHotStore(root string) {
+	if err := os.MkdirAll(store.Dir(root), 0o755); err != nil {
+		return
+	}
+	meta, data, err := loadHot(root)
+	if err != nil {
+		return
+	}
+	before := len(data.Records)
+	pruneHotData(&data, nowUnix())
+	if len(data.Records) == before {
+		return
+	}
+	_ = saveHot(root, meta, data)
 }
 
 func loadHot(root string) (hotMeta, hotData, error) {

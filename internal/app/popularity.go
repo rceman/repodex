@@ -4,10 +4,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -118,6 +120,15 @@ func runPopularitySync(root string) (popularitySyncResult, error) {
 		return popularitySyncResult{}, err
 	}
 	if meta.LastProcessedCommit != "" && meta.LastProcessedCommit == head {
+		before := len(data.Scores)
+		pruneMissingFiles(root, data.Scores)
+		if len(data.Scores) != before {
+			meta.Version = popularitySchema
+			data.Version = popularitySchema
+			if err := savePopularity(root, meta, data); err != nil {
+				return popularitySyncResult{}, err
+			}
+		}
 		return popularitySyncResult{
 			Mode:       "noop",
 			Head:       head,
@@ -248,7 +259,7 @@ func pruneMissingFiles(root string, scores map[string]uint64) {
 }
 
 func scanGitHistoryTouches(root string, revRange string) (map[string]uint64, int, error) {
-	args := []string{"log", "--name-only", "--pretty=format:__COMMIT__:%H"}
+	args := []string{"log", "--name-only", "--pretty=format:__COMMIT__:%H:%ct"}
 	if revRange != "" {
 		args = append(args, revRange)
 	}
@@ -256,30 +267,113 @@ func scanGitHistoryTouches(root string, revRange string) (map[string]uint64, int
 	if err != nil {
 		return nil, 0, err
 	}
-	lines := strings.Split(strings.ReplaceAll(string(out), "\r\n", "\n"), "\n")
+	return parseGitHistoryTouches(string(out), time.Now().Unix()), countGitHistoryCommits(string(out)), nil
+}
+
+func countGitHistoryCommits(raw string) int {
+	if raw == "" {
+		return 0
+	}
+	count := 0
+	for _, line := range strings.Split(strings.ReplaceAll(raw, "\r\n", "\n"), "\n") {
+		if strings.HasPrefix(strings.TrimSpace(line), "__COMMIT__:") {
+			count++
+		}
+	}
+	return count
+}
+
+func parseGitHistoryTouches(raw string, nowUnix int64) map[string]uint64 {
+	lines := strings.Split(strings.ReplaceAll(raw, "\r\n", "\n"), "\n")
 	scores := make(map[string]uint64)
-	seenInCommit := make(map[string]struct{})
-	commitCount := 0
+	var (
+		commitUnix int64
+		files      []string
+		seen       = map[string]struct{}{}
+	)
+	flush := func() {
+		if len(files) == 0 {
+			return
+		}
+		add := popularityCommitFileWeight(nowUnix, commitUnix, len(files))
+		for _, p := range files {
+			scores[p] += add
+		}
+		files = files[:0]
+		clear(seen)
+		commitUnix = 0
+	}
 	for _, line := range lines {
 		line = strings.TrimSpace(line)
 		if line == "" {
 			continue
 		}
 		if strings.HasPrefix(line, "__COMMIT__:") {
-			commitCount++
-			clear(seenInCommit)
+			flush()
+			parts := strings.Split(line, ":")
+			if len(parts) >= 3 {
+				if ts, err := strconv.ParseInt(parts[len(parts)-1], 10, 64); err == nil && ts > 0 {
+					commitUnix = ts
+				}
+			}
 			continue
 		}
 		if strings.HasPrefix(line, ".repodex/") {
 			continue
 		}
-		if _, ok := seenInCommit[line]; ok {
+		if _, ok := seen[line]; ok {
 			continue
 		}
-		seenInCommit[line] = struct{}{}
-		scores[line]++
+		seen[line] = struct{}{}
+		files = append(files, line)
 	}
-	return scores, commitCount, nil
+	flush()
+	return scores
+}
+
+func popularityCommitFileWeight(nowUnix, commitUnix int64, filesInCommit int) uint64 {
+	if filesInCommit <= 0 {
+		return 0
+	}
+	recency := popularityRecencyFactor(nowUnix, commitUnix)
+	churn := popularityChurnDamp(filesInCommit)
+	weight := (100.0 * recency) / churn
+	if weight < 1 {
+		weight = 1
+	}
+	return uint64(math.Round(weight))
+}
+
+func popularityRecencyFactor(nowUnix, commitUnix int64) float64 {
+	if nowUnix <= 0 || commitUnix <= 0 || commitUnix > nowUnix {
+		return 1.0
+	}
+	ageDays := float64(nowUnix-commitUnix) / 86400.0
+	switch {
+	case ageDays <= 7:
+		return 4.0
+	case ageDays <= 30:
+		return 2.5
+	case ageDays <= 180:
+		return 1.5
+	default:
+		return 1.0
+	}
+}
+
+func popularityChurnDamp(filesInCommit int) float64 {
+	switch {
+	case filesInCommit <= 1:
+		return 1.0
+	case filesInCommit <= 3:
+		return 1.5
+	case filesInCommit <= 10:
+		return 2.5
+	case filesInCommit <= 25:
+		return 4.0
+	default:
+		return 6.0
+	}
 }
 
 func gitIsAncestor(root, older, newer string) (bool, error) {
