@@ -310,6 +310,28 @@ func TestLoadPopularityMigratesFromBlobKV(t *testing.T) {
 	}
 }
 
+func TestLoadPopularityIgnoresCorruptBlobFallback(t *testing.T) {
+	root := t.TempDir()
+	dbPath := store.SQLitePath(root)
+	if err := store.SQLitePut(dbPath, popularitySQLiteBucket, popularityMetaKey, []byte("{")); err != nil {
+		t.Fatalf("seed corrupt meta blob: %v", err)
+	}
+	if err := store.SQLitePut(dbPath, popularitySQLiteBucket, popularityDataKey, []byte("{")); err != nil {
+		t.Fatalf("seed corrupt data blob: %v", err)
+	}
+
+	meta, data, err := loadPopularity(root)
+	if err != nil {
+		t.Fatalf("loadPopularity with corrupt blob: %v", err)
+	}
+	if meta.Version != popularitySchema {
+		t.Fatalf("expected default meta version, got %#v", meta)
+	}
+	if len(data.Scores) != 0 {
+		t.Fatalf("expected empty scores from corrupt blob fallback, got %#v", data.Scores)
+	}
+}
+
 func initPopularityGitRepo(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()

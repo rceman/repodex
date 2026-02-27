@@ -223,12 +223,12 @@ func loadPopularityBlob(root string) (popularityMeta, popularityData, error) {
 	dbPath := store.SQLitePath(root)
 	if raw, ok, err := store.SQLiteGet(dbPath, popularitySQLiteBucket, popularityMetaKey); err == nil && ok {
 		if err := json.Unmarshal(raw, &meta); err != nil {
-			return popularityMeta{}, popularityData{}, err
+			meta = popularityMeta{Version: popularitySchema}
 		}
 	}
 	if raw, ok, err := store.SQLiteGet(dbPath, popularitySQLiteBucket, popularityDataKey); err == nil && ok {
 		if err := json.Unmarshal(raw, &data); err != nil {
-			return popularityMeta{}, popularityData{}, err
+			data = popularityData{Version: popularitySchema, Scores: map[string]uint64{}}
 		}
 	}
 	if data.Scores == nil {

@@ -272,3 +272,25 @@ func TestLoadHotMigratesFromBlobKV(t *testing.T) {
 		t.Fatalf("unexpected table-backed hot data: meta=%#v data=%#v", gotMeta2, gotData2)
 	}
 }
+
+func TestLoadHotIgnoresCorruptBlobFallback(t *testing.T) {
+	root := t.TempDir()
+	dbPath := store.SQLitePath(root)
+	if err := store.SQLitePut(dbPath, hotSQLiteBucket, hotMetaKey, []byte("{")); err != nil {
+		t.Fatalf("seed corrupt hot meta blob: %v", err)
+	}
+	if err := store.SQLitePut(dbPath, hotSQLiteBucket, hotDataKey, []byte("{")); err != nil {
+		t.Fatalf("seed corrupt hot data blob: %v", err)
+	}
+
+	meta, data, err := loadHot(root)
+	if err != nil {
+		t.Fatalf("loadHot with corrupt blob: %v", err)
+	}
+	if meta.Version != hotSchemaVersion {
+		t.Fatalf("expected default hot meta version, got %#v", meta)
+	}
+	if len(data.Records) != 0 {
+		t.Fatalf("expected empty records from corrupt blob fallback, got %#v", data.Records)
+	}
+}

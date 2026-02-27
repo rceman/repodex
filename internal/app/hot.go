@@ -223,12 +223,12 @@ func loadHotBlob(root string) (hotMeta, hotData, error) {
 	dbPath := store.SQLitePath(root)
 	if raw, ok, err := store.SQLiteGet(dbPath, hotSQLiteBucket, hotMetaKey); err == nil && ok {
 		if err := json.Unmarshal(raw, &meta); err != nil {
-			return hotMeta{}, hotData{}, err
+			meta = hotMeta{Version: hotSchemaVersion}
 		}
 	}
 	if raw, ok, err := store.SQLiteGet(dbPath, hotSQLiteBucket, hotDataKey); err == nil && ok {
 		if err := json.Unmarshal(raw, &data); err != nil {
-			return hotMeta{}, hotData{}, err
+			data = hotData{Version: hotSchemaVersion, Records: map[string]hotRecord{}}
 		}
 	}
 	if data.Records == nil {
