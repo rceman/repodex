@@ -166,19 +166,18 @@ func openSQLite(dbPath string) (*sql.DB, *sql.Stmt, *sql.Stmt, error) {
 	db.SetMaxOpenConns(8)
 	db.SetMaxIdleConns(8)
 	db.SetConnMaxLifetime(0)
-	if _, err := db.Exec("PRAGMA journal_mode=WAL"); err != nil {
-		_ = db.Close()
-		return nil, nil, nil, err
-	}
-	if _, err := db.Exec("PRAGMA synchronous=NORMAL"); err != nil {
-		_ = db.Close()
-		return nil, nil, nil, err
-	}
-	if _, err := db.Exec("PRAGMA busy_timeout=" + strconv.Itoa(sqliteBusyTimeoutMS)); err != nil {
-		_ = db.Close()
-		return nil, nil, nil, err
-	}
-	if err := ensureKVSchema(db); err != nil {
+	if err := withRetry(func() error {
+		if _, err := db.Exec("PRAGMA busy_timeout=" + strconv.Itoa(sqliteBusyTimeoutMS)); err != nil {
+			return err
+		}
+		if _, err := db.Exec("PRAGMA journal_mode=WAL"); err != nil {
+			return err
+		}
+		if _, err := db.Exec("PRAGMA synchronous=NORMAL"); err != nil {
+			return err
+		}
+		return ensureKVSchema(db)
+	}); err != nil {
 		_ = db.Close()
 		return nil, nil, nil, err
 	}

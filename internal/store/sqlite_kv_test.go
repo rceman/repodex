@@ -1,13 +1,17 @@
 package store
 
 import (
+	"database/sql"
 	"fmt"
+	"os"
 	"path/filepath"
 	"sort"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	_ "modernc.org/sqlite"
 )
 
 func TestSQLiteKVConcurrentAccess(t *testing.T) {
@@ -54,6 +58,55 @@ func TestSQLiteKVConcurrentAccess(t *testing.T) {
 	close(errCh)
 	for err := range errCh {
 		t.Fatalf("concurrent sqlite kv access failed: %v", err)
+	}
+}
+
+func TestOpenSQLiteBusyTimeoutBeforeJournalMode(t *testing.T) {
+	CloseAllSQLiteHandlesForTest()
+	t.Cleanup(CloseAllSQLiteHandlesForTest)
+
+	dbPath := filepath.Join(t.TempDir(), ".repodex", "state.db")
+	if err := os.MkdirAll(filepath.Dir(dbPath), 0o755); err != nil {
+		t.Fatalf("create sqlite dir: %v", err)
+	}
+	locker, err := sql.Open("sqlite", dbPath)
+	if err != nil {
+		t.Fatalf("open locker db: %v", err)
+	}
+	defer locker.Close()
+	if _, err := locker.Exec("PRAGMA busy_timeout=1000"); err != nil {
+		t.Fatalf("set locker busy_timeout: %v", err)
+	}
+	if _, err := locker.Exec("CREATE TABLE IF NOT EXISTS hold(id INTEGER PRIMARY KEY, v TEXT)"); err != nil {
+		t.Fatalf("create hold table: %v", err)
+	}
+	tx, err := locker.Begin()
+	if err != nil {
+		t.Fatalf("begin locker tx: %v", err)
+	}
+	if _, err := tx.Exec("INSERT INTO hold(v) VALUES('x')"); err != nil {
+		_ = tx.Rollback()
+		t.Fatalf("insert hold row: %v", err)
+	}
+
+	release := make(chan struct{})
+	go func() {
+		time.Sleep(150 * time.Millisecond)
+		_ = tx.Rollback()
+		close(release)
+	}()
+
+	start := time.Now()
+	db, putStmt, getStmt, err := openSQLite(dbPath)
+	<-release
+	if err != nil {
+		t.Fatalf("openSQLite returned busy error before timeout could apply: %v", err)
+	}
+	defer db.Close()
+	defer putStmt.Close()
+	defer getStmt.Close()
+	if elapsed := time.Since(start); elapsed < 100*time.Millisecond {
+		t.Fatalf("openSQLite returned too early, busy_timeout likely did not apply: %v", elapsed)
 	}
 }
 
