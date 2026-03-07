@@ -1,0 +1,4 @@
+task_dex_002 | Align repodex docs and help to reposuite dex migration
+task_dex_003 | Rename repodex component identity from search to dex
+task_dex_004 | Reduce max line-range read from 200 to 150
+task_dex_005 | Fix format_and_validate failure from invalid golangci-lint config

@@ -102,7 +102,7 @@ func TestRecordHotAccessSearchSuppressedAfterExplicitRead(t *testing.T) {
 	}
 	afterRead := data1.Records["a.go"].Score
 
-	now += 1
+	now++
 	recordHotAccess(root, "a.go", hotEventSearch)
 	_, data2, err := loadHot(root)
 	if err != nil {

@@ -8,6 +8,7 @@ import (
 	"strconv"
 
 	"github.com/memkit/repodex/internal/store"
+	// Register the sqlite driver used by state table helpers.
 	_ "modernc.org/sqlite"
 )
 

@@ -1,3 +1,4 @@
+// Package app implements repodex CLI command execution.
 package app
 
 import (

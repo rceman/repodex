@@ -28,6 +28,8 @@ type fileRangeResult struct {
 	Lines        []string `json:"lines"`
 }
 
+const maxFetchRangeLines = 150
+
 func parseImplicitFetchArgs(args []string) (implicitFetchRequest, bool, error) {
 	if len(args) == 0 {
 		return implicitFetchRequest{}, false, nil
@@ -119,7 +121,7 @@ func runFetchRange(root string, req implicitFetchRequest) error {
 	if err != nil {
 		return err
 	}
-	if req.End-req.Start+1 > 200 {
+	if req.End-req.Start+1 > maxFetchRangeLines {
 		return runFetchRangeCapped(root, req, lines)
 	}
 	if err := validateRange(lines, req.Start, req.End); err != nil {
@@ -174,7 +176,7 @@ func runFetchRangeCapped(root string, req implicitFetchRequest, lines []string) 
 		start = 1
 	}
 	desiredEnd := req.End
-	cappedEnd := start + 199
+	cappedEnd := start + maxFetchRangeLines - 1
 	if cappedEnd > desiredEnd {
 		cappedEnd = desiredEnd
 	}
@@ -184,7 +186,7 @@ func runFetchRangeCapped(root string, req implicitFetchRequest, lines []string) 
 	capped := req
 	capped.Start = start
 	capped.End = cappedEnd
-	if _, err := fmt.Fprintln(os.Stdout, "range capped to 200"); err != nil {
+	if _, err := fmt.Fprintf(os.Stdout, "range capped to %d\n", maxFetchRangeLines); err != nil {
 		return err
 	}
 	return runFetchRange(root, capped)
@@ -202,7 +204,7 @@ func handleRangeOutOfBounds(root string, req implicitFetchRequest, lines []strin
 		return fmt.Errorf("range out of bounds %d-%d", req.Start, req.End)
 	}
 	effectiveSpan := len(lines) - start + 1
-	if effectiveSpan <= 200 {
+	if effectiveSpan <= maxFetchRangeLines {
 		cfg, err := loadRuntimeConfig(root)
 		if err != nil {
 			return err
@@ -241,7 +243,7 @@ func handleRangeOutOfBounds(root string, req implicitFetchRequest, lines []strin
 		}
 		return nil
 	}
-	_, err := fmt.Fprintln(os.Stdout, "run `repodex <path>`; range>200")
+	_, err := fmt.Fprintf(os.Stdout, "run `reposuite dex <path>`; range>%d\n", maxFetchRangeLines)
 	return err
 }
 

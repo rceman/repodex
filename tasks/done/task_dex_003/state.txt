@@ -1,0 +1,157 @@
+===== METADATA =====
+json: {"summary":"task done #3 - renamed reposuite component identity from search to dex"}
+
+===== UNSTAGED DIFF =====
+diff --git a/internal/cli/parse.go b/internal/cli/parse.go
+index e8180fb..70cba5e 100644
+--- a/internal/cli/parse.go
++++ b/internal/cli/parse.go
+@@ -6,6 +6,10 @@ import (
+ 	"strings"
+ )
+ 
++func usagePrefix() string {
++	return "reposuite dex (compat: repodex)"
++}
++
+ // Command represents parsed CLI input.
+ type Command struct {
+ 	Action            string
+@@ -83,17 +87,17 @@ func Parse(args []string) (Command, error) {
+ 		return parseSearchArgs(args, true)
+ 	case "list":
+ 		if len(args) != 2 {
+-			return Command{}, fmt.Errorf("usage: repodex list <path>")
++			return Command{}, fmt.Errorf("usage: %s list <path>", usagePrefix())
+ 		}
+ 		return Command{Action: "list", Path: args[1]}, nil
+ 	case "etag":
+ 		if len(args) != 3 {
+-			return Command{}, fmt.Errorf("usage: repodex etag <path> <line_or_range>")
++			return Command{}, fmt.Errorf("usage: %s etag <path> <line_or_range>", usagePrefix())
+ 		}
+ 		return Command{Action: "etag", Path: args[1], Range: args[2]}, nil
+ 	case "hash":
+ 		if len(args) != 2 {
+-			return Command{}, fmt.Errorf("usage: repodex hash <path>")
++			return Command{}, fmt.Errorf("usage: %s hash <path>", usagePrefix())
+ 		}
+ 		return Command{Action: "hash", Path: args[1]}, nil
+ 	case "map":
+@@ -104,12 +108,12 @@ func Parse(args []string) (Command, error) {
+ 			switch {
+ 			case lower == "snapshot":
+ 				if parsed.MapMode != "" {
+-					return Command{}, fmt.Errorf("usage: repodex map [snapshot [sync]] [--full] [format:original|format:compact] [<path>]")
++					return Command{}, fmt.Errorf("usage: %s map [snapshot [sync]] [--full] [format:original|format:compact] [<path>]", usagePrefix())
+ 				}
+ 				parsed.MapMode = "snapshot"
+ 			case lower == "sync":
+ 				if parsed.MapMode != "snapshot" {
+-					return Command{}, fmt.Errorf("usage: repodex map [snapshot [sync]] [--full] [format:original|format:compact] [<path>]")
++					return Command{}, fmt.Errorf("usage: %s map [snapshot [sync]] [--full] [format:original|format:compact] [<path>]", usagePrefix())
+ 				}
+ 				parsed.MapMode = "snapshot_sync"
+ 			case lower == "--full":
+@@ -127,13 +131,13 @@ func Parse(args []string) (Command, error) {
+ 				}
+ 			default:
+ 				if parsed.MapPath != "" {
+-					return Command{}, fmt.Errorf("usage: repodex map [snapshot [sync]] [--full] [format:original|format:compact] [<path>]")
++					return Command{}, fmt.Errorf("usage: %s map [snapshot [sync]] [--full] [format:original|format:compact] [<path>]", usagePrefix())
+ 				}
+ 				parsed.MapPath = token
+ 			}
+ 		}
+ 		if parsed.MapDiffFull && parsed.MapMode != "snapshot_sync" {
+-			return Command{}, fmt.Errorf("usage: repodex map snapshot sync [--full] [format:original|format:compact] [<path>]")
++			return Command{}, fmt.Errorf("usage: %s map snapshot sync [--full] [format:original|format:compact] [<path>]", usagePrefix())
+ 		}
+ 		return parsed, nil
+ 	case "files":
+@@ -189,7 +193,7 @@ func Parse(args []string) (Command, error) {
+ 				continue
+ 			}
+ 			if c.Path != "" {
+-				return Command{}, fmt.Errorf("usage: repodex tokens [path] [--time]")
++				return Command{}, fmt.Errorf("usage: %s tokens [path] [--time]", usagePrefix())
+ 			}
+ 			if strings.HasPrefix(arg, "-") {
+ 				return Command{}, fmt.Errorf("unknown flag %s", arg)
+@@ -204,7 +208,7 @@ func Parse(args []string) (Command, error) {
+ 		return Command{Action: "rules"}, nil
+ 	case "symbol":
+ 		if len(args) != 3 {
+-			return Command{}, fmt.Errorf("usage: repodex symbol <path> <line>")
++			return Command{}, fmt.Errorf("usage: %s symbol <path> <line>", usagePrefix())
+ 		}
+ 		line, err := strconv.Atoi(args[2])
+ 		if err != nil || line < 1 {
+@@ -261,7 +265,7 @@ func Parse(args []string) (Command, error) {
+ 				return Command{}, fmt.Errorf("unknown flag %s", args[1])
+ 			}
+ 		}
+-		return Command{}, fmt.Errorf("usage: repodex %s [sync|page:<n>|p:<n>]", cmd)
++		return Command{}, fmt.Errorf("usage: %s %s [sync|page:<n>|p:<n>]", usagePrefix(), cmd)
+ 	case "hot":
+ 		parsed := Command{Action: "hot", Page: 1}
+ 		if len(args) == 1 {
+@@ -316,7 +320,7 @@ func Parse(args []string) (Command, error) {
+ 				}
+ 			}
+ 		}
+-		return Command{}, fmt.Errorf("usage: repodex hot [--by=rank|hot|pop|recent] [page:<n>|p:<n>]")
++		return Command{}, fmt.Errorf("usage: %s hot [--by=rank|hot|pop|recent] [page:<n>|p:<n>]", usagePrefix())
+ 	case "version":
+ 		if len(args) > 1 {
+ 			return Command{}, fmt.Errorf("unknown flag %s", args[1])
+
+diff --git a/internal/cli/parse_test.go b/internal/cli/parse_test.go
+index 762e98b..16bf9fe 100644
+--- a/internal/cli/parse_test.go
++++ b/internal/cli/parse_test.go
+@@ -1,6 +1,9 @@
+ package cli
+ 
+-import "testing"
++import (
++	"strings"
++	"testing"
++)
+ 
+ func TestParseQSingleWord(t *testing.T) {
+ 	cmd, err := Parse([]string{"q", "RunSearch"})
+@@ -267,6 +270,8 @@ func TestParseList(t *testing.T) {
+ func TestParseListUsage(t *testing.T) {
+ 	if _, err := Parse([]string{"list"}); err == nil {
+ 		t.Fatalf("expected error")
++	} else if !strings.Contains(err.Error(), "reposuite dex (compat: repodex) list <path>") {
++		t.Fatalf("unexpected usage %q", err.Error())
+ 	}
+ 	if _, err := Parse([]string{"list", "a.go", "extra"}); err == nil {
+ 		t.Fatalf("expected error")
+@@ -292,6 +297,8 @@ func TestParseSymbol(t *testing.T) {
+ func TestParseSymbolUsage(t *testing.T) {
+ 	if _, err := Parse([]string{"symbol"}); err == nil {
+ 		t.Fatalf("expected error")
++	} else if !strings.Contains(err.Error(), "reposuite dex (compat: repodex) symbol <path> <line>") {
++		t.Fatalf("unexpected usage %q", err.Error())
+ 	}
+ 	if _, err := Parse([]string{"symbol", "a.go"}); err == nil {
+ 		t.Fatalf("expected error")
+@@ -485,6 +492,8 @@ func TestParseTokensPathAndTime(t *testing.T) {
+ func TestParseTokensUsage(t *testing.T) {
+ 	if _, err := Parse([]string{"tokens", "a", "extra"}); err == nil {
+ 		t.Fatalf("expected error")
++	} else if !strings.Contains(err.Error(), "reposuite dex (compat: repodex) tokens [path] [--time]") {
++		t.Fatalf("unexpected usage %q", err.Error())
+ 	}
+ }
+ 
+
+
+===== UNTRACKED FILE: .repoproject.json =====
+{
+  "project_id": "reposuite",
+  "module_id": "dex"
+}

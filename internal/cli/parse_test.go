@@ -1,6 +1,9 @@
 package cli
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestParseQSingleWord(t *testing.T) {
 	cmd, err := Parse([]string{"q", "RunSearch"})
@@ -267,6 +270,8 @@ func TestParseList(t *testing.T) {
 func TestParseListUsage(t *testing.T) {
 	if _, err := Parse([]string{"list"}); err == nil {
 		t.Fatalf("expected error")
+	} else if !strings.Contains(err.Error(), "reposuite dex (compat: repodex) list <path>") {
+		t.Fatalf("unexpected usage %q", err.Error())
 	}
 	if _, err := Parse([]string{"list", "a.go", "extra"}); err == nil {
 		t.Fatalf("expected error")
@@ -292,6 +297,8 @@ func TestParseSymbol(t *testing.T) {
 func TestParseSymbolUsage(t *testing.T) {
 	if _, err := Parse([]string{"symbol"}); err == nil {
 		t.Fatalf("expected error")
+	} else if !strings.Contains(err.Error(), "reposuite dex (compat: repodex) symbol <path> <line>") {
+		t.Fatalf("unexpected usage %q", err.Error())
 	}
 	if _, err := Parse([]string{"symbol", "a.go"}); err == nil {
 		t.Fatalf("expected error")
@@ -485,6 +492,8 @@ func TestParseTokensPathAndTime(t *testing.T) {
 func TestParseTokensUsage(t *testing.T) {
 	if _, err := Parse([]string{"tokens", "a", "extra"}); err == nil {
 		t.Fatalf("expected error")
+	} else if !strings.Contains(err.Error(), "reposuite dex (compat: repodex) tokens [path] [--time]") {
+		t.Fatalf("unexpected usage %q", err.Error())
 	}
 }
 

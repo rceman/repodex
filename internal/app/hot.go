@@ -314,7 +314,7 @@ func loadHotFromTables(root string) (hotMeta, hotData, bool, error) {
 	if err != nil {
 		return hotMeta{}, hotData{}, false, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var k string
 		var v int64
@@ -332,7 +332,7 @@ func loadHotFromTables(root string) (hotMeta, hotData, bool, error) {
 	if err != nil {
 		return hotMeta{}, hotData{}, false, err
 	}
-	defer recRows.Close()
+	defer func() { _ = recRows.Close() }()
 	for recRows.Next() {
 		var p string
 		var rec hotRecord

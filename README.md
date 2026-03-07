@@ -2,26 +2,35 @@
 
 Small CLI for indexing TypeScript/TSX or Go codebases and serving simple search/fetch operations.
 
+Canonical user-facing namespace during migration: `reposuite dex ...`.
+Compatibility alias during migration: `repodex ...`.
+
+Command mapping examples:
+- `reposuite dex search ...` -> `repodex search ...`
+- `reposuite dex files ...` -> `repodex files ...`
+- `reposuite dex tokens ...` -> `repodex tokens ...`
+- `reposuite dex map ...` -> `repodex map ...`
+
 ## CLI
 
-- `repodex init [--force]` - create `.repodex/` with default config and ignore (auto-detects profiles when possible).
-- `repodex rules` - print the bundled rules/help text.
-- `repodex update` - reinstall the repodex binary from its build source (if known).
-- `repodex search <query...> [<path>] [--exact] [--case] [ext:<spec>] [page:<k>]` - run ranked keyword search (alias: `repodex q`).
-- `repodex grep <query...> [<path>] [--exact] [--case] [ext:<spec>] [page:<k>]` - grep-only search (no index).
+- `reposuite dex init [--force]` - create `.repodex/` with default config and ignore (compat: `repodex init`; auto-detects profiles when possible).
+- `reposuite dex rules` - print the bundled rules/help text (compat: `repodex rules`).
+- `reposuite dex update` - reinstall the repodex binary from its build source (if known; compat: `repodex update`).
+- `reposuite dex search <query...> [<path>] [--exact] [--case] [ext:<spec>] [page:<k>]` - run ranked keyword search (alias: `reposuite dex q`; compat: `repodex search`, `repodex q`).
+- `reposuite dex grep <query...> [<path>] [--exact] [--case] [ext:<spec>] [page:<k>]` - grep-only search (no index; compat: `repodex grep`).
 - `--exact` matches whole identifiers only, `--case` matches case (default is case-insensitive substring).
-  - Example: `repodex search Parse --exact --case ext:go internal/app`
-- `repodex files [glob] [ext:go,md] [--lines]` - list files grouped by INDEX/OTHER with optional filtering (direct path or fallback name matches can include out-of-scope files; OTHER respects `.gitignore`). Lines are hidden by default; pass `--lines` to include counts.
-- `repodex tokens [path] [--time]` - list token counts for indexed files (direct file path prints a single count even if out-of-scope; directory path filters by prefix). Uses `o200k_base`; list output approximates files under 256 bytes as `bytes/3.25`, binary/non-UTF8 files are skipped. `--time` appends `> exec time : <secs>s` as the last line.
-- `repodex <line_or_range> <path> [--json]` - fetch file lines for a single range (plain output prepends `>etag=<hex> lines<total>` when enabled, otherwise `>lines<total>`). Line numbering uses `lines_separator` (default space). If the range exceeds file length and the span is <= 200, it returns `1-<max_line>`. For spans > 200, it prints `run `repodex <path>`; range>200`.
-- `repodex <path> [info|p:<k>|N|-N]` - read a known file path directly with header-only info, preview, paging, head-only, or tail-only output (default header shows `out` ranges and optional `next=p:<k>`; `info` outputs `lines<num> pages<num>` or `lines<num> <hash> pages<num>` when enabled, followed by compact structure lines when available).
-- `repodex symbol <path> <line>` - print the full enclosing symbol for a line (minimal numbered lines only, or `line no symbol`).
-- `repodex etag <path> <line_or_range>` - print a short ETag for the resolved range (single line, 16-hex).
-- `repodex hash <path>` - print a stable hash for a file (single line, hex).
+  - Example: `reposuite dex search Parse --exact --case ext:go internal/app`
+- `reposuite dex files [glob] [ext:go,md] [--lines]` - list files grouped by INDEX/OTHER with optional filtering (compat: `repodex files`; direct path or fallback name matches can include out-of-scope files; OTHER respects `.gitignore`). Lines are hidden by default; pass `--lines` to include counts.
+- `reposuite dex tokens [path] [--time]` - list token counts for indexed files (compat: `repodex tokens`; direct file path prints a single count even if out-of-scope; directory path filters by prefix). Uses `o200k_base`; list output approximates files under 256 bytes as `bytes/3.25`, binary/non-UTF8 files are skipped. `--time` appends `> exec time : <secs>s` as the last line.
+- `reposuite dex <line_or_range> <path> [--json]` - fetch file lines for a single range (compat: `repodex <line_or_range> <path>`; plain output prepends `>etag=<hex> lines<total>` when enabled, otherwise `>lines<total>`). Line numbering uses `lines_separator` (default space). If the range exceeds file length and the span is <= 150, it returns `1-<max_line>`. For spans > 150, it prints `run `reposuite dex <path>`; range>150`.
+- `reposuite dex <path> [info|p:<k>|N|-N]` - read a known file path directly with header-only info, preview, paging, head-only, or tail-only output (compat: `repodex <path> ...`; default header shows `out` ranges and optional `next=p:<k>`; `info` outputs `lines<num> pages<num>` or `lines<num> <hash> pages<num>` when enabled, followed by compact structure lines when available).
+- `reposuite dex symbol <path> <line>` - print the full enclosing symbol for a line (compat: `repodex symbol`; minimal numbered lines only, or `line no symbol`).
+- `reposuite dex etag <path> <line_or_range>` - print a short ETag for the resolved range (compat: `repodex etag`; single line, 16-hex).
+- `reposuite dex hash <path>` - print a stable hash for a file (compat: `repodex hash`; single line, hex).
 
 ## Profiles
 
-Supported profiles: `typescript`, `ts_js`, `svelte`, `go`, `php`, `python`, `rust`, `node`. `repodex init` auto-detects profiles based on repo contents when possible.
+Supported profiles: `typescript`, `ts_js`, `svelte`, `go`, `php`, `python`, `rust`, `node`. `reposuite dex init` auto-detects profiles based on repo contents when possible; `repodex init` remains supported during migration.
 
 ## Troubleshooting
 

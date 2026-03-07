@@ -35,10 +35,8 @@ fi
 packages=()
 mapfile -t dirs < <(printf '%s\n' "${changed_files[@]}" | xargs -n1 dirname | sort -u)
 for dir in "${dirs[@]}"; do
-  if pkg="$(go list "./${dir}" 2>/dev/null)"; then
-    if [[ -n "${pkg}" ]]; then
-      packages+=("${pkg}")
-    fi
+  if go list "./${dir}" >/dev/null 2>&1; then
+    packages+=("./${dir}")
   fi
 done
 mapfile -t packages < <(printf '%s\n' "${packages[@]}" | sort -u)

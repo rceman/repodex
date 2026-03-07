@@ -304,13 +304,13 @@ func TestRunFetchRangeOutOfBoundsLarge(t *testing.T) {
 	lines := []string{"first", "second"}
 	formatted := formatRangeLines(lines, 1, 2, " ", false)
 	tokens := rangeTokenCountTest(t, root, path, 1, 2)
-	want := fmt.Sprintf("range capped to 200\nlines2 token%d\n", tokens) + formatFragment(formatted)
+	want := fmt.Sprintf("range capped to %d\nlines2 token%d\n", maxFetchRangeLines, tokens) + formatFragment(formatted)
 	if out != want {
 		t.Fatalf("unexpected output: %q", out)
 	}
 }
 
-func TestRunFetchRangeOutOfBoundsLargeStaysRange200ForBigFile(t *testing.T) {
+func TestRunFetchRangeOutOfBoundsLargeStaysRange150ForBigFile(t *testing.T) {
 	root := t.TempDir()
 	path := "sample.txt"
 	lines := make([]string, 0, 500)
@@ -328,7 +328,7 @@ func TestRunFetchRangeOutOfBoundsLargeStaysRange200ForBigFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("run fetch: %v", err)
 	}
-	if !strings.HasPrefix(out, "range capped to 200\n") {
+	if !strings.HasPrefix(out, fmt.Sprintf("range capped to %d\n", maxFetchRangeLines)) {
 		t.Fatalf("unexpected cap header: %q", out)
 	}
 	if !strings.Contains(out, "\n1 line1\n") {
@@ -336,7 +336,7 @@ func TestRunFetchRangeOutOfBoundsLargeStaysRange200ForBigFile(t *testing.T) {
 	}
 }
 
-func TestRunFetchRangeCapsRangeOver200(t *testing.T) {
+func TestRunFetchRangeCapsRangeOver150(t *testing.T) {
 	root := t.TempDir()
 	path := "sample.txt"
 	lines := make([]string, 0, 244)
@@ -354,14 +354,14 @@ func TestRunFetchRangeCapsRangeOver200(t *testing.T) {
 	if err != nil {
 		t.Fatalf("run fetch: %v", err)
 	}
-	if !strings.HasPrefix(out, "range capped to 200\n") {
+	if !strings.HasPrefix(out, fmt.Sprintf("range capped to %d\n", maxFetchRangeLines)) {
 		t.Fatalf("unexpected cap header: %q", out)
 	}
-	if !strings.Contains(out, "200 line200\n") {
-		t.Fatalf("expected capped output through line 200, got: %q", out)
+	if !strings.Contains(out, "150 line150\n") {
+		t.Fatalf("expected capped output through line 150, got: %q", out)
 	}
-	if strings.Contains(out, "201 line201\n") {
-		t.Fatalf("expected line 201 to be omitted in capped output")
+	if strings.Contains(out, "151 line151\n") {
+		t.Fatalf("expected line 151 to be omitted in capped output")
 	}
 }
 

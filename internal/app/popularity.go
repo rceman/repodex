@@ -199,9 +199,7 @@ func loadPopularity(root string) (popularityMeta, popularityData, error) {
 	if err == nil && hasTable {
 		return meta, data, nil
 	}
-	if err != nil {
-		// fall back to blob storage for compatibility/recovery
-	}
+	// Fall back to blob storage for compatibility/recovery when table-backed load fails.
 	meta, data, err = loadPopularityBlob(root)
 	if err != nil {
 		return popularityMeta{}, popularityData{}, err
@@ -315,7 +313,7 @@ func loadPopularityFromTables(root string) (popularityMeta, popularityData, bool
 	if err != nil {
 		return popularityMeta{}, popularityData{}, false, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var k, vText string
 		var vInt int64
@@ -337,7 +335,7 @@ func loadPopularityFromTables(root string) (popularityMeta, popularityData, bool
 	if err != nil {
 		return popularityMeta{}, popularityData{}, false, err
 	}
-	defer scoreRows.Close()
+	defer func() { _ = scoreRows.Close() }()
 	for scoreRows.Next() {
 		var p string
 		var s int64

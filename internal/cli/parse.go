@@ -1,3 +1,4 @@
+// Package cli parses repodex command-line input.
 package cli
 
 import (
@@ -5,6 +6,10 @@ import (
 	"strconv"
 	"strings"
 )
+
+func usagePrefix() string {
+	return "reposuite dex (compat: repodex)"
+}
 
 // Command represents parsed CLI input.
 type Command struct {
@@ -83,17 +88,17 @@ func Parse(args []string) (Command, error) {
 		return parseSearchArgs(args, true)
 	case "list":
 		if len(args) != 2 {
-			return Command{}, fmt.Errorf("usage: repodex list <path>")
+			return Command{}, fmt.Errorf("usage: %s list <path>", usagePrefix())
 		}
 		return Command{Action: "list", Path: args[1]}, nil
 	case "etag":
 		if len(args) != 3 {
-			return Command{}, fmt.Errorf("usage: repodex etag <path> <line_or_range>")
+			return Command{}, fmt.Errorf("usage: %s etag <path> <line_or_range>", usagePrefix())
 		}
 		return Command{Action: "etag", Path: args[1], Range: args[2]}, nil
 	case "hash":
 		if len(args) != 2 {
-			return Command{}, fmt.Errorf("usage: repodex hash <path>")
+			return Command{}, fmt.Errorf("usage: %s hash <path>", usagePrefix())
 		}
 		return Command{Action: "hash", Path: args[1]}, nil
 	case "map":
@@ -104,12 +109,12 @@ func Parse(args []string) (Command, error) {
 			switch {
 			case lower == "snapshot":
 				if parsed.MapMode != "" {
-					return Command{}, fmt.Errorf("usage: repodex map [snapshot [sync]] [--full] [format:original|format:compact] [<path>]")
+					return Command{}, fmt.Errorf("usage: %s map [snapshot [sync]] [--full] [format:original|format:compact] [<path>]", usagePrefix())
 				}
 				parsed.MapMode = "snapshot"
 			case lower == "sync":
 				if parsed.MapMode != "snapshot" {
-					return Command{}, fmt.Errorf("usage: repodex map [snapshot [sync]] [--full] [format:original|format:compact] [<path>]")
+					return Command{}, fmt.Errorf("usage: %s map [snapshot [sync]] [--full] [format:original|format:compact] [<path>]", usagePrefix())
 				}
 				parsed.MapMode = "snapshot_sync"
 			case lower == "--full":
@@ -127,13 +132,13 @@ func Parse(args []string) (Command, error) {
 				}
 			default:
 				if parsed.MapPath != "" {
-					return Command{}, fmt.Errorf("usage: repodex map [snapshot [sync]] [--full] [format:original|format:compact] [<path>]")
+					return Command{}, fmt.Errorf("usage: %s map [snapshot [sync]] [--full] [format:original|format:compact] [<path>]", usagePrefix())
 				}
 				parsed.MapPath = token
 			}
 		}
 		if parsed.MapDiffFull && parsed.MapMode != "snapshot_sync" {
-			return Command{}, fmt.Errorf("usage: repodex map snapshot sync [--full] [format:original|format:compact] [<path>]")
+			return Command{}, fmt.Errorf("usage: %s map snapshot sync [--full] [format:original|format:compact] [<path>]", usagePrefix())
 		}
 		return parsed, nil
 	case "files":
@@ -189,7 +194,7 @@ func Parse(args []string) (Command, error) {
 				continue
 			}
 			if c.Path != "" {
-				return Command{}, fmt.Errorf("usage: repodex tokens [path] [--time]")
+				return Command{}, fmt.Errorf("usage: %s tokens [path] [--time]", usagePrefix())
 			}
 			if strings.HasPrefix(arg, "-") {
 				return Command{}, fmt.Errorf("unknown flag %s", arg)
@@ -204,7 +209,7 @@ func Parse(args []string) (Command, error) {
 		return Command{Action: "rules"}, nil
 	case "symbol":
 		if len(args) != 3 {
-			return Command{}, fmt.Errorf("usage: repodex symbol <path> <line>")
+			return Command{}, fmt.Errorf("usage: %s symbol <path> <line>", usagePrefix())
 		}
 		line, err := strconv.Atoi(args[2])
 		if err != nil || line < 1 {
@@ -261,7 +266,7 @@ func Parse(args []string) (Command, error) {
 				return Command{}, fmt.Errorf("unknown flag %s", args[1])
 			}
 		}
-		return Command{}, fmt.Errorf("usage: repodex %s [sync|page:<n>|p:<n>]", cmd)
+		return Command{}, fmt.Errorf("usage: %s %s [sync|page:<n>|p:<n>]", usagePrefix(), cmd)
 	case "hot":
 		parsed := Command{Action: "hot", Page: 1}
 		if len(args) == 1 {
@@ -316,7 +321,7 @@ func Parse(args []string) (Command, error) {
 				}
 			}
 		}
-		return Command{}, fmt.Errorf("usage: repodex hot [--by=rank|hot|pop|recent] [page:<n>|p:<n>]")
+		return Command{}, fmt.Errorf("usage: %s hot [--by=rank|hot|pop|recent] [page:<n>|p:<n>]", usagePrefix())
 	case "version":
 		if len(args) > 1 {
 			return Command{}, fmt.Errorf("unknown flag %s", args[1])
