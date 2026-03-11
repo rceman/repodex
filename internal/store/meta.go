@@ -1,3 +1,4 @@
+// Package store persists Repodex runtime state and index artifacts.
 package store
 
 import (
@@ -29,8 +30,10 @@ type Meta struct {
 	Cache          *CacheMeta `json:"Cache,omitempty"`
 }
 
+// SchemaVersion tracks the on-disk metadata schema version.
 const SchemaVersion = 3
 
+// RepodexVersion records the build/version string written into metadata.
 var RepodexVersion = "dev"
 
 const (
@@ -119,12 +122,12 @@ func writeFileAtomic(path string, data []byte, perm os.FileMode) error {
 	if err := os.Rename(tmp, path); err != nil {
 		if _, statErr := os.Stat(path); statErr == nil {
 			if removeErr := os.Remove(path); removeErr == nil {
-				if retryErr := os.Rename(tmp, path); retryErr == nil {
+				retryErr := os.Rename(tmp, path)
+				if retryErr == nil {
 					return nil
-				} else {
-					_ = os.Remove(tmp)
-					return retryErr
 				}
+				_ = os.Remove(tmp)
+				return retryErr
 			}
 		}
 		_ = os.Remove(tmp)

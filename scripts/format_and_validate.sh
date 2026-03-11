@@ -39,7 +39,9 @@ for dir in "${dirs[@]}"; do
     packages+=("./${dir}")
   fi
 done
-mapfile -t packages < <(printf '%s\n' "${packages[@]}" | sort -u)
+if [[ "${#packages[@]}" -gt 0 ]]; then
+  mapfile -t packages < <(printf '%s\n' "${packages[@]}" | sort -u)
+fi
 
 if [[ "${#packages[@]}" -eq 0 ]]; then
   echo "OK"

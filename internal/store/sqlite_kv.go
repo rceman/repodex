@@ -3,6 +3,7 @@ package store
 import (
 	"database/sql"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -10,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	// Register the pure-Go SQLite driver used by SQL open calls in this package.
 	_ "modernc.org/sqlite"
 )
 
@@ -40,6 +42,7 @@ var (
 	sqlitePathLocks  sync.Map
 )
 
+// SQLitePut upserts a value into the bucket/key tuple in the SQLite KV store.
 func SQLitePut(dbPath string, bucket string, key string, value []byte) error {
 	if shouldDisablePooling(dbPath) {
 		return sqlitePutOneShot(dbPath, bucket, key, value)
@@ -60,6 +63,7 @@ func SQLitePut(dbPath string, bucket string, key string, value []byte) error {
 	})
 }
 
+// SQLiteGet fetches a value by bucket/key from the SQLite KV store.
 func SQLiteGet(dbPath string, bucket string, key string) ([]byte, bool, error) {
 	if shouldDisablePooling(dbPath) {
 		return sqliteGetOneShot(dbPath, bucket, key)
@@ -146,13 +150,28 @@ func withRetry(fn func() error) error {
 		if runErr == nil {
 			return nil
 		}
-		if isSQLiteBusy(runErr) {
+		if isSQLiteRetriable(runErr) {
 			time.Sleep(time.Duration(attempt+1) * 4 * time.Millisecond)
 			continue
 		}
 		return runErr
 	}
 	return errors.New("sqlite busy timeout exceeded")
+}
+
+func isSQLiteRetriable(err error) bool {
+	return isSQLiteBusy(err) || isSQLiteTransientEOF(err)
+}
+
+func isSQLiteTransientEOF(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+		return true
+	}
+	msg := strings.ToUpper(err.Error())
+	return strings.Contains(msg, "UNEXPECTED EOF")
 }
 
 func openSQLite(dbPath string) (*sql.DB, *sql.Stmt, *sql.Stmt, error) {
@@ -283,6 +302,7 @@ func (h *sqliteHandle) close() error {
 	return nil
 }
 
+// CloseAllSQLiteHandlesForTest force closes pooled SQLite handles for tests.
 func CloseAllSQLiteHandlesForTest() {
 	globalSQLitePool.mu.Lock()
 	defer globalSQLitePool.mu.Unlock()

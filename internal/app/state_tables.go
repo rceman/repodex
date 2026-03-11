@@ -2,14 +2,23 @@ package app
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
+	"time"
 
 	"github.com/memkit/repodex/internal/store"
 	// Register the sqlite driver used by state table helpers.
 	_ "modernc.org/sqlite"
+)
+
+const (
+	stateSQLiteBusyTimeoutMS = 5000
+	stateSQLiteMaxRetries    = 20
 )
 
 func openStateDB(root string) (*sql.DB, error) {
@@ -23,23 +32,60 @@ func openStateDB(root string) (*sql.DB, error) {
 	}
 	db.SetMaxOpenConns(1)
 	db.SetMaxIdleConns(1)
-	if _, err := db.Exec("PRAGMA journal_mode=WAL"); err != nil {
-		_ = db.Close()
-		return nil, err
-	}
-	if _, err := db.Exec("PRAGMA synchronous=NORMAL"); err != nil {
-		_ = db.Close()
-		return nil, err
-	}
-	if _, err := db.Exec("PRAGMA busy_timeout=" + strconv.Itoa(5000)); err != nil {
-		_ = db.Close()
-		return nil, err
-	}
-	if err := ensureStateTables(db); err != nil {
+	if err := withStateSQLiteRetry(func() error {
+		if _, err := db.Exec("PRAGMA busy_timeout=" + strconv.Itoa(stateSQLiteBusyTimeoutMS)); err != nil {
+			return err
+		}
+		if _, err := db.Exec("PRAGMA journal_mode=WAL"); err != nil {
+			return err
+		}
+		if _, err := db.Exec("PRAGMA synchronous=NORMAL"); err != nil {
+			return err
+		}
+		return ensureStateTables(db)
+	}); err != nil {
 		_ = db.Close()
 		return nil, err
 	}
 	return db, nil
+}
+
+func withStateSQLiteRetry(fn func() error) error {
+	for attempt := 0; attempt < stateSQLiteMaxRetries; attempt++ {
+		err := fn()
+		if err == nil {
+			return nil
+		}
+		if isStateSQLiteRetriable(err) {
+			time.Sleep(time.Duration(attempt+1) * 4 * time.Millisecond)
+			continue
+		}
+		return err
+	}
+	return errors.New("sqlite busy timeout exceeded")
+}
+
+func isStateSQLiteRetriable(err error) bool {
+	return isStateSQLiteBusy(err) || isStateSQLiteTransientEOF(err)
+}
+
+func isStateSQLiteBusy(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := strings.ToUpper(err.Error())
+	return strings.Contains(msg, "SQLITE_BUSY") || strings.Contains(msg, "DATABASE IS LOCKED")
+}
+
+func isStateSQLiteTransientEOF(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+		return true
+	}
+	msg := strings.ToUpper(err.Error())
+	return strings.Contains(msg, "UNEXPECTED EOF")
 }
 
 func ensureStateTables(db *sql.DB) error {

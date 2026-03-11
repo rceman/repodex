@@ -2,7 +2,9 @@ package store
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -73,7 +75,11 @@ func TestOpenSQLiteBusyTimeoutBeforeJournalMode(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open locker db: %v", err)
 	}
-	defer locker.Close()
+	defer func() {
+		if closeErr := locker.Close(); closeErr != nil {
+			t.Fatalf("close locker db: %v", closeErr)
+		}
+	}()
 	if _, err := locker.Exec("PRAGMA busy_timeout=1000"); err != nil {
 		t.Fatalf("set locker busy_timeout: %v", err)
 	}
@@ -102,11 +108,44 @@ func TestOpenSQLiteBusyTimeoutBeforeJournalMode(t *testing.T) {
 	if err != nil {
 		t.Fatalf("openSQLite returned busy error before timeout could apply: %v", err)
 	}
-	defer db.Close()
-	defer putStmt.Close()
-	defer getStmt.Close()
+	defer func() {
+		if closeErr := db.Close(); closeErr != nil {
+			t.Fatalf("close db: %v", closeErr)
+		}
+	}()
+	defer func() {
+		if closeErr := putStmt.Close(); closeErr != nil {
+			t.Fatalf("close put stmt: %v", closeErr)
+		}
+	}()
+	defer func() {
+		if closeErr := getStmt.Close(); closeErr != nil {
+			t.Fatalf("close get stmt: %v", closeErr)
+		}
+	}()
 	if elapsed := time.Since(start); elapsed < 100*time.Millisecond {
 		t.Fatalf("openSQLite returned too early, busy_timeout likely did not apply: %v", elapsed)
+	}
+}
+
+func TestIsSQLiteRetriable(t *testing.T) {
+	cases := []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{name: "nil", err: nil, want: false},
+		{name: "busy", err: errors.New("SQLITE_BUSY: database is locked"), want: true},
+		{name: "eof", err: io.EOF, want: true},
+		{name: "unexpected eof", err: io.ErrUnexpectedEOF, want: true},
+		{name: "wrapped unexpected eof", err: fmt.Errorf("query failed: %w", io.ErrUnexpectedEOF), want: true},
+		{name: "message unexpected eof", err: errors.New("unexpected EOF"), want: true},
+		{name: "other", err: errors.New("disk I/O error"), want: false},
+	}
+	for _, tc := range cases {
+		if got := isSQLiteRetriable(tc.err); got != tc.want {
+			t.Fatalf("%s: got %v want %v", tc.name, got, tc.want)
+		}
 	}
 }
 
