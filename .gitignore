@@ -4,3 +4,5 @@
 .gotelemetry
 internal/lang/svelte/treesitter/bin
 tools/tree_sitter/target
+
+.reposuite/
