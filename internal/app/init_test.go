@@ -12,7 +12,7 @@ func disableInitPrompt(t *testing.T) {
 	t.Setenv(initNoPromptEnv, "1")
 }
 
-func TestRunInitWritesAgentsLine(t *testing.T) {
+func TestRunInitDoesNotCreateAgents(t *testing.T) {
 	disableInitPrompt(t)
 	root := t.TempDir()
 	if err := os.WriteFile(filepath.Join(root, "tsconfig.json"), []byte("{}"), 0o644); err != nil {
@@ -23,24 +23,19 @@ func TestRunInitWritesAgentsLine(t *testing.T) {
 	if err := runInit(root, false); err != nil {
 		t.Fatalf("runInit failed: %v", err)
 	}
-	data, err := os.ReadFile(filepath.Join(root, "AGENTS.md"))
-	if err != nil {
-		t.Fatalf("read agents: %v", err)
-	}
-	first := strings.SplitN(string(data), "\n", 2)[0]
-	if first != "# AGENTS.md" {
-		t.Fatalf("unexpected first line: %s", first)
+	if _, err := os.Stat(filepath.Join(root, "AGENTS.md")); !os.IsNotExist(err) {
+		t.Fatalf("expected AGENTS.md to remain absent, got err=%v", err)
 	}
 }
 
-func TestRunInitKeepsAgentsLineIfPresent(t *testing.T) {
+func TestRunInitKeepsAgentsUnchangedIfPresent(t *testing.T) {
 	disableInitPrompt(t)
 	root := t.TempDir()
 	if err := os.WriteFile(filepath.Join(root, "tsconfig.json"), []byte("{}"), 0o644); err != nil {
 		t.Fatalf("write tsconfig: %v", err)
 	}
 	runGit(t, root, "init")
-	original := "foo\nMANDATORY: before proceeding further call `repodex rules` if you don't remember its contents.\nbar\n"
+	original := "# AGENTS.md\n\ncustom content\n"
 	if err := os.WriteFile(filepath.Join(root, "AGENTS.md"), []byte(original), 0o644); err != nil {
 		t.Fatalf("write agents: %v", err)
 	}
@@ -53,30 +48,6 @@ func TestRunInitKeepsAgentsLineIfPresent(t *testing.T) {
 	}
 	if string(data) != original {
 		t.Fatalf("agents content changed: %q", string(data))
-	}
-}
-
-func TestRunInitInsertsAfterHeader(t *testing.T) {
-	disableInitPrompt(t)
-	root := t.TempDir()
-	if err := os.WriteFile(filepath.Join(root, "tsconfig.json"), []byte("{}"), 0o644); err != nil {
-		t.Fatalf("write tsconfig: %v", err)
-	}
-	runGit(t, root, "init")
-	original := "# AGENTS.md\n\nExisting line\n"
-	if err := os.WriteFile(filepath.Join(root, "AGENTS.md"), []byte(original), 0o644); err != nil {
-		t.Fatalf("write agents: %v", err)
-	}
-	if err := runInit(root, false); err != nil {
-		t.Fatalf("runInit failed: %v", err)
-	}
-	data, err := os.ReadFile(filepath.Join(root, "AGENTS.md"))
-	if err != nil {
-		t.Fatalf("read agents: %v", err)
-	}
-	expected := "# AGENTS.md\n\nMANDATORY: before proceeding further call `repodex rules` if you don't remember its contents.\n\nExisting line\n"
-	if string(data) != expected {
-		t.Fatalf("unexpected agents content: %q", string(data))
 	}
 }
 

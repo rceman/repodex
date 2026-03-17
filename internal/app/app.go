@@ -424,9 +424,6 @@ func runInit(root string, force bool) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	if err := ensureAgentsRulesLine(root); err != nil {
-		return err
-	}
 	if err := ensureGitignoreRepodex(root); err != nil {
 		return err
 	}
@@ -484,41 +481,6 @@ func runInit(root string, force bool) error {
 		return err
 	}
 	return runIndexSync(root)
-}
-
-func ensureAgentsRulesLine(root string) error {
-	const mandatoryLine = "MANDATORY: before proceeding further call `repodex rules` if you don't remember its contents."
-	path := filepath.Join(root, "AGENTS.md")
-	data, err := os.ReadFile(path)
-	if err == nil {
-		content := string(data)
-		if strings.Contains(content, "call `repodex rules`") {
-			return nil
-		}
-		lines := strings.Split(content, "\n")
-		if len(lines) > 0 && strings.Contains(strings.TrimSpace(lines[0]), "# AGENTS.md") {
-			restStart := 1
-			if len(lines) > 1 && strings.TrimSpace(lines[1]) == "" {
-				restStart = 2
-			}
-			rest := strings.Join(lines[restStart:], "\n")
-			content = lines[0] + "\n\n" + mandatoryLine + "\n\n"
-			if rest != "" {
-				content += rest
-			}
-			return os.WriteFile(path, []byte(content), 0o644)
-		}
-		if content != "" && !strings.HasSuffix(content, "\n") {
-			content += "\n"
-		}
-		content = mandatoryLine + "\n\n" + content
-		return os.WriteFile(path, []byte(content), 0o644)
-	}
-	if !os.IsNotExist(err) {
-		return err
-	}
-	content := "# AGENTS.md\n\n" + mandatoryLine + "\n\n"
-	return os.WriteFile(path, []byte(content), 0o644)
 }
 
 func ensureGitignoreRepodex(root string) error {
