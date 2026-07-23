@@ -8,6 +8,11 @@ import (
 	"github.com/memkit/repodex/internal/lang"
 )
 
+const (
+	maxSymbolOutputLines = 150
+	symbolEdgeLines      = maxSymbolOutputLines / 2
+)
+
 func runSymbol(root, path string, line int) error {
 	entries, err := structureEntries(root, path)
 	if err != nil {
@@ -26,7 +31,7 @@ func runSymbol(root, path string, line int) error {
 	if err != nil {
 		return err
 	}
-	if err := printSymbolLines(fullPath, entry.StartLine, entry.EndLine, cfg.LinesSeparator); err != nil {
+	if err := printBoundedSymbolLines(fullPath, entry.StartLine, entry.EndLine, cfg.LinesSeparator); err != nil {
 		return err
 	}
 	recordHotAccess(root, path, hotEventSymbol)
@@ -49,6 +54,38 @@ func findEnclosingEntry(entries []lang.StructureEntry, line int) (lang.Structure
 		}
 	}
 	return best, found
+}
+
+func printBoundedSymbolLines(path string, start int, end int, sep string) error {
+	span := end - start + 1
+	if span <= maxSymbolOutputLines {
+		return printSymbolLines(path, start, end, sep)
+	}
+
+	headEnd := start + symbolEdgeLines - 1
+	tailStart := end - symbolEdgeLines + 1
+	omitted := tailStart - headEnd - 1
+	if _, err := fmt.Fprintf(
+		os.Stdout,
+		">symbol lines=%d-%d returned=%d-%d,%d-%d omitted=%d limit=%d\n",
+		start,
+		end,
+		start,
+		headEnd,
+		tailStart,
+		end,
+		omitted,
+		maxSymbolOutputLines,
+	); err != nil {
+		return err
+	}
+	if err := printSymbolLines(path, start, headEnd, sep); err != nil {
+		return err
+	}
+	if _, err := fmt.Fprintf(os.Stdout, "… +%d lines …\n", omitted); err != nil {
+		return err
+	}
+	return printSymbolLines(path, tailStart, end, sep)
 }
 
 func printSymbolLines(path string, start int, end int, sep string) error {
