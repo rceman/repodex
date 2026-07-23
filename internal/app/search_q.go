@@ -66,7 +66,7 @@ func runSearch(root string, q string, wordsOnly bool, grepOnly bool, matchCase b
 	if len(profiles) == 0 {
 		return fmt.Errorf("profiles are required in .repodex.json")
 	}
-	idxExts := indexableExts(profiles[0])
+	idxExts := indexableExtsForProfiles(profiles)
 
 	var allowedIdxExts map[string]struct{}
 	if extFilterProvided {
@@ -159,8 +159,8 @@ func loadSearchState(root string) (config.Config, []string, profile.EffectiveRul
 	return cfg, profiles, rules, nil
 }
 
-func indexableExts(profileID string) map[string]struct{} {
-	extMap := factory.ExtensionMapForProfiles([]string{profileID})
+func indexableExtsForProfiles(profileIDs []string) map[string]struct{} {
+	extMap := factory.ExtensionMapForProfiles(profileIDs)
 	out := make(map[string]struct{}, len(extMap))
 	for ext := range extMap {
 		normalized := normalizeExtToken(ext)
@@ -169,6 +169,12 @@ func indexableExts(profileID string) map[string]struct{} {
 		}
 	}
 	return out
+}
+
+// indexableExts is retained as a small compatibility helper for package-local
+// callers and tests that need to inspect one profile's effective extensions.
+func indexableExts(profileID string) map[string]struct{} {
+	return indexableExtsForProfiles([]string{profileID})
 }
 
 func indexEntries(root string, q string, cfg config.Config, wordsOnly bool, matchCase bool, allowedExts map[string]struct{}) ([]qEntry, error) {
@@ -516,13 +522,46 @@ func orderStream(query string, entries []qEntry, idxExts map[string]struct{}, sc
 }
 
 func entryRank(path string, idxExts map[string]struct{}) int {
-	if strings.HasSuffix(path, "_test.go") {
+	if isTestPath(path) {
 		return 2
 	}
 	if isIndexablePath(path, idxExts) {
 		return 1
 	}
 	return 3
+}
+
+func isTestPath(pathValue string) bool {
+	normalized := strings.ToLower(filepath.ToSlash(pathValue))
+	base := path.Base(normalized)
+
+	if strings.Contains(normalized, "/tests/") ||
+		strings.HasPrefix(normalized, "tests/") ||
+		strings.Contains(normalized, "/__tests__/") ||
+		strings.HasPrefix(normalized, "__tests__/") {
+		return true
+	}
+
+	suffixes := []string{
+		"_test.go",
+		"_test.py",
+		".test.ts",
+		".test.tsx",
+		".test.js",
+		".test.jsx",
+		".spec.ts",
+		".spec.tsx",
+		".spec.js",
+		".spec.jsx",
+		"_test.rs",
+		"test.php",
+	}
+	for _, suffix := range suffixes {
+		if strings.HasSuffix(base, suffix) {
+			return true
+		}
+	}
+	return strings.HasPrefix(base, "test_") && strings.HasSuffix(base, ".py")
 }
 
 func matchRank(query string, text string) int {
