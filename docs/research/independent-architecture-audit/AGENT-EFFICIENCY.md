@@ -33,3 +33,28 @@ Consume Devin’s existing rows first. One row per task × arm × replicate: tas
 First report completion and incorrect answers (both arms, denominators); per pair report absolute deltas, time to first *correct* locator, finished-task wall time, tool calls, output bytes and uncached input. Report raw pairs plus median/range; p95 only for adequately sized repeated samples with a documented method. If usage includes cached tokens in input, uncached = input minus cached once; never subtract twice, divide by zero or average task percentages as if token volumes were equal. Conditional costs among successful pairs **plus** success rates and separate total spend per accepted task (all attempts/accepted tasks). Failures cannot become “wins” by emitting nothing. Dollar cost only with matched price/model/date, otherwise NOT_MEASURED. If the post-fix claim is new, label the new run/sha rather than relabeling historical telemetry.
 
 **Adoption bar (proposal, GD-1):** no functional false positives from RD-01–05, no drop in task success versus the same native baseline, then reproducible reduction in median real uncached tokens without worse accepted-task duration. Report per-task where native tools win as well. If the small sample is mixed, ship the specific workflow as opt-in and widen the benchmark only after inspecting the misses. See RD-10.
+
+---
+
+## R09 addendum — published Round 1 evidence (2027-01-01)
+
+This is the follow-up to the frozen independent review above, **not** a rerun or an endorsement of the moving PR. Independent review now reads [TSV](https://github.com/rceman/repodex/blob/91146a8f002ad7aef0a26b41bdd48696b5058d39/docs/benchmark/BENCHMARK-RESULTS.tsv), [methodology](https://github.com/rceman/repodex/blob/91146a8f002ad7aef0a26b41bdd48696b5058d39/docs/benchmark/WINDOWS-AGENT-BENCHMARK.md) and [handoff](https://github.com/rceman/repodex/blob/91146a8f002ad7aef0a26b41bdd48696b5058d39/docs/benchmark/HANDOFF.md) from evidence SHA `91146a8f002ad7aef0a26b41bdd48696b5058d39`. PR #33 fix head at this check: `96f489eb5e6867d2d71faf907aa73efb7df6ae40`. The actual measured Round 1 target remains the old `e6dff2d` baseline + reported fixture commit, Windows Server, PowerShell 5.1/Git Bash, Devin CLI 3000.18.13 SWE-2.1-max, not Codex. The post-fix experiment is in flight per the published handoff. No new model run or timing experiment by this auditor.
+
+Independent row aggregation (B relative to A; all 10 task pairs, no denominators inferred from percentages):
+
+| Metric | A | B | Delta |
+|---|---:|---:|---:|
+| Uncached input tokens | 1,661,992 | 1,253,011 | −24.608% |
+| Cache-read tokens | 47,668,992 | 42,082,304 | −11.720% |
+| Output tokens | 355,857 | 343,858 | −3.372% |
+| Tool-output **characters** | 1,579,194 | 1,071,478 | −32.150% |
+| Calls | 958 | 1,316 | +37.370% |
+| Exec commands | 640 | 1,076 | +68.125% |
+| Agent turns | 695 | 830 | +19.424% |
+| Sum of per-run wall seconds | 7,448 | 7,523 | +1.007% |
+
+The aggregate claims are arithmetically reproduced from the supplied ledger. The savings are smaller context per step despite more tool calls, **not** demonstrated lower call count or task duration. Sum of input and reported cache reads, where defined by the telemetry, must not be used as if all tokens had equal cost. Wall is per-run aggregate, not actual parallel makespan. t04 emitted more chars while saving uncached input; t09 regressed on uncached input; t10 effectively tied. 9/10 rows favor B for uncached input (t10 only −121 tokens). Sensitivity: t01–t07 (excluding disclosed late duplicate-spawn tasks) −29.856% uncached, −36.381% chars, −0.792% summed wall; removing t01 (blank A status) alone gives −21.516% uncached but +8.260% cached-read and +2.834% wall. These are descriptive sensitivity checks, not confidence intervals or repaired causal estimates.
+
+**Validity limits.** 20/20 TSV `correctness=True` flags; t01/A lacks status, and the five published files contain no task-level oracle definitions, exact fixture commit SHA/tree receipts, tests/diffs for accepted editing outcomes or redacted per-step/session event receipts. Source docs say these remain VM-local (`oracles.md`, `scores.json`, export/DB analysis scripts). Consequently the scores and telemetry provenance are REPORTED, not independently established by reading the TSV. The control explicitly forbids RepoDex, yet the counter reports 70 A “invocations” across seven of ten A records, attributed by the author to substring matching; do not conclude contamination or prove uncontaminated tool usage from it. Count the parsed executable/argv or provide redacted command classification. The t08–t10 duplicate-spawn incident selectively aggregates dominant sessions, excluding duplicate spend; equality of killed-worker answers is reported, not verifiable here. Raw elapsed and token costs accounting for these duplicates is unknown. All task pairs share a model and shell type, but there is one reported run per arm/task, no independent repeat/noise estimate, no post-fix or Codex result. Do not extrapolate to dollars, OSs, model families or universal usage. For existing Round 2 evidence supply task/fixture IDs+hashes, exact binary SHA, explicit oracle result per task with test/artifact digest, redacted usage/command receipts and the handling of all attempted sessions; no demand for duplicate work.
+
+**Decision:** directional evidence for adopting a trusted navigation tool in Devin on Windows; claim precisely “−24.6% uncached input and −32.2% characters, 10 reported pairs, baseline Round 1.” Keep RD-10 open for acceptance-grade correctness receipts and the planned improved-binary evidence. 
