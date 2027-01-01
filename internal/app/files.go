@@ -15,7 +15,34 @@ import (
 	"github.com/memkit/repodex/internal/store"
 )
 
+// ensureIndex heals the missing-index first-run case: when index artifacts are
+// absent it attempts a sync; when they exist it is a fast no-op. Failure to
+// sync surfaces an actionable message instead of a raw OS path error.
+func ensureIndex(root string) error {
+	if _, err := os.Stat(store.FilesPath(root)); err == nil {
+		// Existence alone is not proof: an interrupted writer can leave a
+		// truncated artifact. Validate loadability; a corrupt generation is
+		// rebuilt instead of served stale.
+		if _, loadErr := index.LoadFileEntries(store.FilesPath(root)); loadErr == nil {
+			return nil
+		}
+		_, _ = fmt.Fprintf(os.Stderr, "index artifacts corrupt or incomplete; rebuilding\n")
+	}
+	if _, err := os.Stat(store.ConfigPath(root)); err != nil {
+		if bootErr := autoBootstrap(root); bootErr != nil {
+			return fmt.Errorf("repodex is not configured for this repo: %v", bootErr)
+		}
+	}
+	if syncErr := runIndexSync(root); syncErr != nil {
+		return fmt.Errorf("repodex index is missing; run `repodex sync` first (auto-sync attempt failed: %v)", syncErr)
+	}
+	return nil
+}
+
 func runFiles(root string, glob string, extSpec string, extProvided bool, tree bool, showLines bool) error {
+	if err := ensureIndex(root); err != nil {
+		return err
+	}
 	cfg, err := loadRuntimeConfig(root)
 	if err != nil {
 		return err

@@ -46,6 +46,18 @@ func runSearch(root string, q string, wordsOnly bool, grepOnly bool, matchCase b
 	if q == "" {
 		return fmt.Errorf("query cannot be empty")
 	}
+	// Strict positional grammar: the query is exactly the first positional;
+	// every further positional is a path scope and must exist. A nonexistent
+	// scope is a hard error naming the quoting fix — behavior never depends on
+	// what happens to exist on disk beyond the scope check itself.
+	for _, raw := range qPaths {
+		if raw == "." {
+			continue
+		}
+		if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(raw))); err != nil {
+			return fmt.Errorf("path scope %q does not exist in repo; quote multi-word queries: repodex search \"%s %s\"", raw, q, raw)
+		}
+	}
 	if page < 1 {
 		page = 1
 	}

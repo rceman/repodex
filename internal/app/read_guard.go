@@ -2,15 +2,12 @@ package app
 
 import (
 	"encoding/json"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
-	"time"
 
-	"github.com/memkit/repodex/internal/hash"
 	"github.com/memkit/repodex/internal/store"
 )
 
@@ -80,37 +77,12 @@ func readGuardTimeoutForRoot(root string) int {
 }
 
 func runWithReadGuard(root string, args []string, reread bool, timeoutSeconds int, enabled bool, fn func() error) error {
-	if !enabled || reread {
-		return fn()
-	}
-	if timeoutSeconds < 1 {
-		timeoutSeconds = readGuardDefaultTimeoutSeconds
-	}
-	data, err := captureStdoutBytes(fn)
-	if err != nil {
-		_ = writeCapturedOutput(data)
-		return err
-	}
-	if len(data) > readGuardMaxCaptureBytes {
-		return writeCapturedOutput(data)
-	}
-
-	commandKey := normalizeCommandKey(args)
-	contentHash := fmt.Sprintf("%016x", hash.Sum64(data))
-	nowUnix := time.Now().Unix()
-	cache, _ := loadReadGuardCache(root)
-	cache = pruneReadGuardCache(cache, nowUnix, timeoutSeconds)
-	if isDuplicateRead(cache, commandKey, contentHash, nowUnix, timeoutSeconds) {
-		_, writeErr := fmt.Fprintln(os.Stdout, readGuardDuplicateMessage)
-		return writeErr
-	}
-	if err := writeCapturedOutput(data); err != nil {
-		return err
-	}
-	cache = upsertReadGuardEntry(cache, commandKey, contentHash, nowUnix)
-	cache = capReadGuardCache(cache, readGuardMaxEntries)
-	_ = saveReadGuardCache(root, cache)
-	return nil
+	// Content suppression is disabled: the shared cache cannot distinguish
+	// between one client repeating its own read and an independent agent
+	// process asking for the first time. Independent agents never share
+	// context, so eliding content corrupts their work silently. Correctness
+	// beats token savings; repeat-read discipline belongs to the client.
+	return fn()
 }
 
 func captureStdoutBytes(fn func() error) ([]byte, error) {

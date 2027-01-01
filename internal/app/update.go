@@ -21,6 +21,7 @@ func runStatusCheck(repoRoot string) error {
 	if err := runIndexSync(repoRoot); err != nil {
 		return err
 	}
+	printSyncSummary(repoRoot)
 	info := buildinfo.Read()
 	available, err := isUpdateAvailable(info.SourceRoot)
 	if err != nil {
