@@ -650,8 +650,13 @@ func autoBootstrap(root string) error {
 		return err
 	}
 	userCfg := config.UserConfig{Profiles: profiles}
-	if err := config.SaveUserConfig(store.ConfigPath(root), userCfg); err != nil {
-		return err
+	cfgPath := store.ConfigPath(root)
+	if _, statErr := os.Stat(cfgPath); os.IsNotExist(statErr) {
+		if err := config.SaveUserConfig(cfgPath, userCfg); err != nil {
+			return err
+		}
+	} else if statErr != nil {
+		return fmt.Errorf("cannot inspect existing config %s: %v", cfgPath, statErr)
 	}
 	resolved, err := profile.ResolveProfiles(profiles)
 	if err != nil {
@@ -663,10 +668,17 @@ func autoBootstrap(root string) error {
 			ignorePatterns = append(ignorePatterns, rules.ScanIgnore...)
 		}
 	}
-	if err := ignore.WriteIgnore(store.IgnorePath(root), ignorePatterns); err != nil {
-		return err
+	ignPath := store.IgnorePath(root)
+	ignoreNote := ""
+	if _, statErr := os.Stat(ignPath); os.IsNotExist(statErr) {
+		if err := ignore.WriteIgnore(ignPath, ignorePatterns); err != nil {
+			return err
+		}
+	} else {
+		// Never overwrite an existing ignore file — it may be tracked user content.
+		ignoreNote = " (existing .repodex.ignore preserved)"
 	}
-	_, _ = fmt.Fprintf(os.Stdout, "auto-created .repodex.json profiles%v (zero-config bootstrap; run `repodex init --force` to reconfigure)\n", profiles)
+	_, _ = fmt.Fprintf(os.Stdout, "auto-created .repodex.json profiles%v%s (zero-config bootstrap; run `repodex init --force` to reconfigure)\n", profiles, ignoreNote)
 	return nil
 }
 
@@ -684,10 +696,12 @@ func printSyncSummary(root string) {
 // hash against the hash stored in files.dat and returns the paths that diverged
 // (edited-and-restored, externally modified, or unreadable). This is the
 // content-identity check git status cannot provide.
-func snapshotStalePaths(root string) []string {
+func snapshotStalePaths(root string) ([]string, error) {
 	entries, err := index.LoadFileEntries(store.FilesPath(root))
 	if err != nil {
-		return nil
+		// A corrupt or unreadable file table is not "up to date": the caller
+		// must rebuild the full generation rather than silently accept the noop.
+		return nil, err
 	}
 	var stale []string
 	for _, e := range entries {
@@ -701,7 +715,7 @@ func snapshotStalePaths(root string) []string {
 			stale = append(stale, e.Path)
 		}
 	}
-	return stale
+	return stale, nil
 }
 
 func runIndexSync(root string) error {
@@ -720,8 +734,12 @@ func runIndexSync(root string) error {
 		// content: edit → sync → restore leaves git clean while the index still
 		// holds the edited generation. Validate per-file content identity before
 		// accepting the noop.
-		stalePaths = snapshotStalePaths(root)
-		if len(stalePaths) == 0 {
+		var snapErr error
+		stalePaths, snapErr = snapshotStalePaths(root)
+		if snapErr != nil {
+			_, _ = fmt.Fprintf(os.Stderr, "index file table unreadable (%v); rebuilding full generation\n", snapErr)
+			stalePaths = nil
+		} else if len(stalePaths) == 0 {
 			return nil
 		}
 	}

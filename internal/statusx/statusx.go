@@ -193,7 +193,7 @@ func CollectGitInfo(root string, baseHead string, allowExts []string) GitInfo {
 		}
 	}
 	info.ChangedPathCount = len(changedSet)
-	info.ChangedPaths = sortedLimitedPaths(changedSet, MaxChangedPaths)
+	info.ChangedPaths = sortedLimitedPaths(changedSet, 0) // 0 = unlimited: rebuild decisions must see every changed path
 	if gitErr {
 		info.ChangedReason = GitChangedUnknown
 		return info
@@ -321,7 +321,7 @@ func sortedLimitedPaths(set map[string]struct{}, limit int) []string {
 		paths = append(paths, p)
 	}
 	sort.Strings(paths)
-	if len(paths) > limit {
+	if limit > 0 && len(paths) > limit {
 		return paths[:limit]
 	}
 	return paths

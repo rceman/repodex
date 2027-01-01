@@ -14,9 +14,23 @@ func LoadFileEntries(path string) ([]FileEntry, error) {
 	}
 	defer f.Close()
 
+	info, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	remaining := info.Size()
+
 	var count uint32
 	if err := binary.Read(f, binary.LittleEndian, &count); err != nil {
 		return nil, err
+	}
+	remaining -= 4
+	// Defensive bound: each entry costs at least 4 (FileID) + 4 (path length)
+	// + 8 (MTime) + 8 (Size) + 8 (Hash64) = 32 bytes. A corrupt count field
+	// must produce a decode error, never a giant allocation.
+	const minEntryBytes = 32
+	if int64(count)*minEntryBytes > remaining {
+		return nil, errCorruptFileTable
 	}
 	entries := make([]FileEntry, 0, count)
 	for i := uint32(0); i < count; i++ {

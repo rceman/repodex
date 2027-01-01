@@ -40,7 +40,7 @@ Just run any command inside a git repo. On first use RepoDex auto-bootstraps: de
 
 ## Trust properties (verified)
 
-- Index is content-validated on every sync: edits by you, other agents, or `git restore` always converge — stale snapshots are impossible.
+- Index is content-validated on every sync: edits by you, other agents, or `git restore` converge after the next `sync` or auto-healed command. Caveat: validation happens at sync time, not continuously — between your edit and the next sync, a `search`/`map` reflects the last synced generation. Concurrent writers to the same `.repodex` directory are not locked; serialized artifacts are written atomically per-file and a corrupt or incomplete generation is detected on load and rebuilt, but simultaneous `sync` invocations in one worktree are outside the tested contract.
 - Unicode/Cyrillic/space-containing paths work everywhere (NUL-delimited git parsing).
 - Output is never suppressed: every invocation returns full content, always safe in multi-agent worktrees.
 - Windows/Linux/macOS portable single binary, no runtime dependencies.

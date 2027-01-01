@@ -1,6 +1,7 @@
 package index
 
 import (
+	"bytes"
 	"encoding/binary"
 	"io"
 	"os"
@@ -28,12 +29,12 @@ func Serialize(root string, files []FileEntry, chunks []ChunkEntry, postings map
 }
 
 func writeFiles(path string, files []FileEntry) error {
-	f, err := os.Create(path)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
+	return writeFileAtomic(path, func(f *os.File) error {
+		return writeFilesTo(f, files)
+	})
+}
 
+func writeFilesTo(f *os.File, files []FileEntry) error {
 	if err := binary.Write(f, binary.LittleEndian, uint32(len(files))); err != nil {
 		return err
 	}
@@ -58,12 +59,12 @@ func writeFiles(path string, files []FileEntry) error {
 }
 
 func writeChunks(path string, chunks []ChunkEntry) error {
-	f, err := os.Create(path)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
+	return writeFileAtomic(path, func(f *os.File) error {
+		return writeChunksTo(f, chunks)
+	})
+}
 
+func writeChunksTo(f *os.File, chunks []ChunkEntry) error {
 	if err := binary.Write(f, binary.LittleEndian, uint32(len(chunks))); err != nil {
 		return err
 	}
@@ -91,48 +92,49 @@ func writeChunks(path string, chunks []ChunkEntry) error {
 }
 
 func writeTermsAndPostings(termsPath, postingsPath string, postings map[string][]uint32) error {
-	postingsFile, err := os.Create(postingsPath)
-	if err != nil {
-		return err
-	}
-	defer postingsFile.Close()
-
-	termsFile, err := os.Create(termsPath)
-	if err != nil {
-		return err
-	}
-	defer termsFile.Close()
-
 	terms := make([]string, 0, len(postings))
 	for term := range postings {
 		terms = append(terms, term)
 	}
 	sort.Strings(terms)
 
-	if err := binary.Write(termsFile, binary.LittleEndian, uint32(len(terms))); err != nil {
+	var postingsBuf bytes.Buffer
+	var termsBuf bytes.Buffer
+
+	if err := binary.Write(&termsBuf, binary.LittleEndian, uint32(len(terms))); err != nil {
 		return err
 	}
 
 	var offset uint64
 	for _, term := range terms {
 		ids := postings[term]
-		if err := writeString(termsFile, term); err != nil {
+		if err := writeString(&termsBuf, term); err != nil {
 			return err
 		}
-		if err := binary.Write(termsFile, binary.LittleEndian, offset); err != nil {
+		if err := binary.Write(&termsBuf, binary.LittleEndian, offset); err != nil {
 			return err
 		}
-		if err := binary.Write(termsFile, binary.LittleEndian, uint32(len(ids))); err != nil {
+		if err := binary.Write(&termsBuf, binary.LittleEndian, uint32(len(ids))); err != nil {
 			return err
 		}
 		for _, id := range ids {
-			if err := binary.Write(postingsFile, binary.LittleEndian, id); err != nil {
+			if err := binary.Write(&postingsBuf, binary.LittleEndian, id); err != nil {
 				return err
 			}
 			offset += 4
 		}
 	}
-	return nil
+
+	if err := writeFileAtomic(postingsPath, func(f *os.File) error {
+		_, err := f.Write(postingsBuf.Bytes())
+		return err
+	}); err != nil {
+		return err
+	}
+	return writeFileAtomic(termsPath, func(f *os.File) error {
+		_, err := f.Write(termsBuf.Bytes())
+		return err
+	})
 }
 
 func writeString(w io.Writer, s string) error {

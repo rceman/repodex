@@ -20,7 +20,13 @@ import (
 // sync surfaces an actionable message instead of a raw OS path error.
 func ensureIndex(root string) error {
 	if _, err := os.Stat(store.FilesPath(root)); err == nil {
-		return nil
+		// Existence alone is not proof: an interrupted writer can leave a
+		// truncated artifact. Validate loadability; a corrupt generation is
+		// rebuilt instead of served stale.
+		if _, loadErr := index.LoadFileEntries(store.FilesPath(root)); loadErr == nil {
+			return nil
+		}
+		_, _ = fmt.Fprintf(os.Stderr, "index artifacts corrupt or incomplete; rebuilding\n")
 	}
 	if _, err := os.Stat(store.ConfigPath(root)); err != nil {
 		if bootErr := autoBootstrap(root); bootErr != nil {
