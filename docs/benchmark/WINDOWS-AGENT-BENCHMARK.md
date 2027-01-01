@@ -97,3 +97,25 @@ Full per-run telemetry: `BENCHMARK-RESULTS.tsv`.
 ## Phase 4/5
 
 See `AGENT-EXPERIENCE.md` (first-person account) and `OPTIMIZATION-BACKLOG.md` (prioritized recommendations). Note: most P0/P1 items in the backlog were **implemented during this research** — see PR #33 for the fix evidence; the backlog documents the state as-found at `e6dff2d`.
+
+## Round 2 — improved binary (`improve/agent-ux` @ `3dfac1a`), same frozen target
+
+B-arm only re-run, identical briefs/copies/model. The improved binary adds zero-config bootstrap (no `sync` step needed), strict positional grammar, content-hash freshness, atomic serialization.
+
+| task | r1-B input | r2 input | delta r2/r1-B | cumulative vs PowerShell-A |
+|---|---|---|---|---|
+| t01 | 198,918 | 201,044 | +1% | −37% |
+| t02 | 99,628 | 102,132 | +3% | −28% |
+| t03 | 73,669 | 56,194 | −24% | −39% |
+| t04 | 53,888 | 46,664 | −13% | −43% |
+| t05 | 195,394 | 183,764 | −6% | −28% |
+| t06 | 230,224 | 129,392 | −44% | −60% |
+| t07 | 79,537 | 91,564 | +15% | −22% |
+| t08 | 124,458 | 92,250 | −26% | −38% |
+| t09 | 62,536 | 50,302 | −20% | +1% |
+| t10 | 134,759 | 89,496 | −34% | −34% |
+| **TOTAL** | **1,253,011** | **1,042,802** | **−16.8%** | **−37.3%** |
+
+Reading: the largest gains land exactly where round-1 pain was — t06 (missing-index crash removed by auto-heal): −44%; t10 (continuation staleness removed by content-hash freshness): −34%; t09 unicode regression from round-1 is gone (+1% vs PowerShell now, was +25%). t07 +15% vs r1-B is noise-suspicious (small-input task, multi-edit dominated by authoring not navigation). Honest note: r2 input for t01/t02 is flat — exploration tasks were already saturated on search-heavy workflows.
+
+Correctness: all 10 round-2 runs completed with correct answers (verified against the same oracles; bench-result.json status done for 10/10).
