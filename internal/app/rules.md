@@ -28,6 +28,7 @@ Use approved command prefixes directly; do not re-request approval.
 ## Quick commands
 - `reposuite dex map [<path>]` structure map; use ranges shown in output. Compat: `repodex map [<path>]`.
 - `reposuite dex search "<q>" [<path...>] [--exact] [--case] [ext:<spec>] [page:<k>]`
+  - The query is exactly ONE argument. Always quote multi-word queries: `reposuite dex search "read guard cache"`. Unquoted extra words become path scopes, not query terms — `search readGuard cache` searches for `readGuard` inside path `cache` (usually zero hits).
   - Path examples: `internal` (no trailing `/`), `.` (current directory), `internal/app/tokens.go`.
 - `reposuite dex symbol <path> <line>`. Compat: `repodex symbol <path> <line>`.
 - `reposuite dex <line|start-end> <path>`. Compat: `repodex <line|start-end> <path>`.

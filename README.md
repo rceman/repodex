@@ -16,7 +16,7 @@ Command mapping examples:
 - `reposuite dex init [--force]` - create `.repodex/` with default config and ignore (compat: `repodex init`; auto-detects profiles when possible).
 - `reposuite dex rules` - print the bundled rules/help text (compat: `repodex rules`).
 - `reposuite dex update` - reinstall the repodex binary from its build source (if known; compat: `repodex update`).
-- `reposuite dex search <query...> [<path>] [--exact] [--case] [ext:<spec>] [page:<k>]` - run ranked keyword search (alias: `reposuite dex q`; compat: `repodex search`, `repodex q`).
+- `reposuite dex search "<query>" [<path>...] [--exact] [--case] [ext:<spec>] [page:<k>]` - run ranked keyword search (alias: `reposuite dex q`; compat: `repodex search`, `repodex q`). The query is ONE argument: quote multi-word queries (`search "read guard cache"`). Unquoted extra words are path scopes, not query terms.
 - `reposuite dex grep <query...> [<path>] [--exact] [--case] [ext:<spec>] [page:<k>]` - grep-only search (no index; compat: `repodex grep`).
 - `--exact` matches whole identifiers only, `--case` matches case (default is case-insensitive substring).
   - Example: `reposuite dex search Parse --exact --case ext:go internal/app`
