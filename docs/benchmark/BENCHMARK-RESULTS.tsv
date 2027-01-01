@@ -1,0 +1,21 @@
+task	arm	correctness	status	input_tokens_uncached	output_tokens	cache_read_tokens	total_input_estimate	llm_turns	tool_calls	exec_cmds	repodex_invocations	tool_output_chars	wall_sec	repeat_reads	iterations_reported	fallbacks_count	notes
+t01	a	True		318932	69580	15425344	15744276	124	192	150	18	409967	1203	1			
+t01	b	True	done	198918	48938	7175232	7374150	96	188	164	162	223807	1101	1	3	1	repodex was effective for repository structure, symbol maps, ranked grep, and exact line-range reads. The main friction 
+t02	a	True	done	142110	28562	2259264	2401374	38	64	48	0	163423	682	0	3	1	The guard was easy to locate because the exact message is a constant in internal/app/read_guard.go, and app.go clearly s
+t02	b	True	done	99628	30812	2109952	2209580	50	110	94	92	93349	705	1	6	0	repodex made the initial exact-string lookup and cross-file symbol tracing fast. The painful part was reconstructing rea
+t03	a	True	done	91494	26454	1634496	1725990	38	66	52	2	76245	709	1	3	2	The exact identifier search was easy once grep/Python were used, and the repository had only one direct executable usage
+t03	b	True	done	73669	28165	2907072	2980741	85	105	82	68	54962	783	0	3	3	Repodex quickly found the indexed Go occurrences and the specification mention, and line-targeted reads made classificat
+t04	a	True	done	81378	14364	603200	684578	24	32	24	0	21701	410	0	2	0	The file is a simple generated fixture with two large arrays and two small accessor functions, so standard line-range re
+t04	b	True	done	53888	19064	1183680	1237568	40	66	42	36	27453	592	1	3	0	The generated file was highly regular, so after the initial repodex sync the requested ranges were easy to interpret. Th
+t05	a	True	done	256006	43690	7201152	7457158	83	127	32	4	305376	569	44	1	1	The repository made the search pipeline easy to trace because index construction, serialization, query scoring, and CLI 
+t05	b	True	done	195394	44743	8199520	8394914	123	187	176	170	221544	462	1	4	0	repodex covered file discovery, structure maps, ranked search, grep, and exact line-range reading, so no repository-read
+t06	a	True	done	319906	34154	5018752	5338658	81	96	78	26	186262	977	0	4	1	Reproduction was immediate because the supplied Windows binary emitted the exact reported error, and running sync confir
+t06	b	True	done	230224	31938	3929024	4159248	78	144	122	110	124801	887	1	5	1	The failure reproduced exactly in a fresh local clone and was easy to confirm: `.repodex/files.dat` is absent until `syn
+t07	a	True	done	117814	38273	3266560	3384374	75	87	56	4	97250	500	5	3	1	The exact-message search was small and the final edit surface was only three files. The main friction was that rg was un
+t07	b	True	done	79537	31968	2048608	2128145	55	101	80	54	55820	480	1	1	1	repodex located the implementation and spec occurrences quickly, and the edit itself was small. The main friction was Go
+t08	a	True	done	149610	47840	6094528	6244138	104	140	102	8	142528	1028	1	4	1	The uncommitted surface was tiny and easy to isolate: one dispatcher hunk plus one new wc.go file. The painful parts wer
+t08	b	True	done	124458	38666	4606464	4730922	88	130	106	92	118952	1053	0	4	2	repodex made it easy to trace command dispatch, parser integration, explicit-command handling, tests, and documentation 
+t09	a	True	done	49862	19760	982272	1032134	38	44	26	0	27467	534	3	3	2	The unicode/spaced fixture files were small and easy to inspect once enumerated. The painful parts were Windows console 
+t09	b	True	done	62536	28862	2165056	2227592	70	90	66	52	29512	645	1	1	0	repodex indexed, listed, searched, and read the unicode/space fixture paths without needing shell fallbacks. The search 
+t10	a	True	done	134880	33180	5183424	5318304	90	110	72	8	148975	836	1	2	0	The WIP commit made the intended output format explicit, and the count decoding itself was small. The painful part was t
+t10	b	True	done	134759	40702	7757696	7892455	145	195	144	106	121278	815	4	3	3	The feature itself was small, but the end-to-end run exposed a subtle command-routing interception bug that unit tests f
