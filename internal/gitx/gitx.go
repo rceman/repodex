@@ -93,30 +93,27 @@ func IsWorkTreeClean(root string) (bool, error) {
 // StatusChangedPaths returns paths reported by `git status --porcelain`.
 // This is intended for diagnostics (e.g., "repo is dirty only due to .repodex changes").
 func StatusChangedPaths(root string) ([]string, error) {
-	out, err := runGit(root, "status", "--porcelain")
+	out, err := runGit(root, "status", "--porcelain", "-z")
 	if err != nil {
 		if isGitUnavailable(err) {
 			return nil, nil
 		}
 		return nil, err
 	}
-	lines := strings.Split(string(out), "\n")
-	paths := make([]string, 0, len(lines))
-	for _, line := range lines {
-		line = strings.TrimRight(line, "\r")
-		if len(line) < 4 {
+	// -z gives NUL-delimited records with no quoting or octal escaping, so
+	// non-ASCII (Cyrillic etc.) and whitespace-containing paths survive intact.
+	// Record format: "XY path"; renames/copies appear as "XY new" followed by
+	// a separate NUL field holding the old name (which we skip as a non-XY field).
+	fields := strings.Split(string(out), "\x00")
+	paths := make([]string, 0, len(fields))
+	for _, field := range fields {
+		if len(field) < 4 {
 			continue
 		}
-		// Porcelain v1 line format: XY <path> or XY <from> -> <to>
-		rest := strings.TrimSpace(line[2:])
+		rest := field[3:]
 		if rest == "" {
 			continue
 		}
-		// Handle rename: "old -> new"
-		if i := strings.LastIndex(rest, "->"); i >= 0 {
-			rest = strings.TrimSpace(rest[i+2:])
-		}
-		// Git prints paths with forward slashes.
 		paths = append(paths, rest)
 	}
 	return paths, nil
@@ -124,21 +121,19 @@ func StatusChangedPaths(root string) ([]string, error) {
 
 // DiffNameOnly returns the set of paths changed between two commits/refs.
 func DiffNameOnly(root, a, b string) ([]string, error) {
-	out, err := runGit(root, "diff", "--name-only", a, b)
+	out, err := runGit(root, "diff", "--name-only", "-z", a, b)
 	if err != nil {
 		if isGitUnavailable(err) {
 			return nil, nil
 		}
 		return nil, err
 	}
-	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
 	var paths []string
-	for _, line := range lines {
-		line = strings.TrimSpace(line)
-		if line == "" {
+	for _, field := range strings.Split(string(out), "\x00") {
+		if field == "" {
 			continue
 		}
-		paths = append(paths, line)
+		paths = append(paths, field)
 	}
 	return paths, nil
 }

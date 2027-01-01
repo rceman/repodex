@@ -46,28 +46,16 @@ func runSearch(root string, q string, wordsOnly bool, grepOnly bool, matchCase b
 	if q == "" {
 		return fmt.Errorf("query cannot be empty")
 	}
-	// Positional args after the query are path scopes only when they resolve to
-	// an existing repo path. Anything else is folded back into the query, so
-	// `search readGuard cache` searches "readGuard cache" instead of silently
-	// scoping to a nonexistent path. This removes the quoting trap entirely.
-	if len(qPaths) > 0 {
-		kept := make([]string, 0, len(qPaths))
-		folded := make([]string, 0, len(qPaths))
-		for _, raw := range qPaths {
-			if raw == "." {
-				kept = append(kept, raw)
-				continue
-			}
-			if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(raw))); err == nil {
-				kept = append(kept, raw)
-			} else {
-				folded = append(folded, raw)
-			}
+	// Strict positional grammar: the query is exactly the first positional;
+	// every further positional is a path scope and must exist. A nonexistent
+	// scope is a hard error naming the quoting fix — behavior never depends on
+	// what happens to exist on disk beyond the scope check itself.
+	for _, raw := range qPaths {
+		if raw == "." {
+			continue
 		}
-		if len(folded) > 0 {
-			q = q + " " + strings.Join(folded, " ")
-			_, _ = fmt.Fprintf(os.Stdout, "note: %s not found as path; treated as query terms\n", strings.Join(folded, ", "))
-			qPaths = kept
+		if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(raw))); err != nil {
+			return fmt.Errorf("path scope %q does not exist in repo; quote multi-word queries: repodex search \"%s %s\"", raw, q, raw)
 		}
 	}
 	if page < 1 {

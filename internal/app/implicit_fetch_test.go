@@ -304,7 +304,7 @@ func TestRunFetchRangeOutOfBoundsLarge(t *testing.T) {
 	lines := []string{"first", "second"}
 	formatted := formatRangeLines(lines, 1, 2, " ", false)
 	tokens := rangeTokenCountTest(t, root, path, 1, 2)
-	want := fmt.Sprintf("range capped to %d\nlines2 token%d\n", maxFetchRangeLines, tokens) + formatFragment(formatted)
+	want := fmt.Sprintf("lines2 token%d\n", tokens) + formatFragment(formatted)
 	if out != want {
 		t.Fatalf("unexpected output: %q", out)
 	}
@@ -328,8 +328,8 @@ func TestRunFetchRangeOutOfBoundsLargeStaysRange150ForBigFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("run fetch: %v", err)
 	}
-	if !strings.HasPrefix(out, fmt.Sprintf("range capped to %d\n", maxFetchRangeLines)) {
-		t.Fatalf("unexpected cap header: %q", out)
+	if strings.Contains(out, "range capped") {
+		t.Fatalf("cap notice must not contaminate stdout: %q", out)
 	}
 	if !strings.Contains(out, "\n1 line1\n") {
 		t.Fatalf("unexpected output: %q", out)
@@ -354,8 +354,8 @@ func TestRunFetchRangeCapsRangeOver150(t *testing.T) {
 	if err != nil {
 		t.Fatalf("run fetch: %v", err)
 	}
-	if !strings.HasPrefix(out, fmt.Sprintf("range capped to %d\n", maxFetchRangeLines)) {
-		t.Fatalf("unexpected cap header: %q", out)
+	if strings.Contains(out, "range capped") {
+		t.Fatalf("cap notice must not contaminate stdout: %q", out)
 	}
 	if !strings.Contains(out, "150 line150\n") {
 		t.Fatalf("expected capped output through line 150, got: %q", out)

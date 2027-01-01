@@ -633,6 +633,43 @@ func buildCacheEntry(ref scan.FileRef, plugins []lang.LanguagePlugin, extMap map
 	return file, cacheEntry, nil
 }
 
+// autoBootstrap writes a minimal zero-config setup (.repodex.json with
+// auto-detected profiles + .repodex.ignore) so first-run commands work on a
+// fresh clone. It never prompts and never touches tracked files (including
+// .gitignore) — that remains explicit `repodex init` behavior.
+func autoBootstrap(root string) error {
+	if err := os.MkdirAll(store.Dir(root), 0o755); err != nil {
+		return err
+	}
+	detected, err := profile.DetectProfiles(profile.DetectContext{Root: root})
+	if err != nil {
+		return err
+	}
+	profiles, err := profilesFromDetected(detected)
+	if err != nil {
+		return err
+	}
+	userCfg := config.UserConfig{Profiles: profiles}
+	if err := config.SaveUserConfig(store.ConfigPath(root), userCfg); err != nil {
+		return err
+	}
+	resolved, err := profile.ResolveProfiles(profiles)
+	if err != nil {
+		return err
+	}
+	ignorePatterns := append([]string{}, profile.GlobalScanIgnore()...)
+	for _, p := range resolved {
+		if rules := p.Rules(); len(rules.ScanIgnore) > 0 {
+			ignorePatterns = append(ignorePatterns, rules.ScanIgnore...)
+		}
+	}
+	if err := ignore.WriteIgnore(store.IgnorePath(root), ignorePatterns); err != nil {
+		return err
+	}
+	_, _ = fmt.Fprintf(os.Stdout, "auto-created .repodex.json profiles%v (zero-config bootstrap; run `repodex init --force` to reconfigure)\n", profiles)
+	return nil
+}
+
 // printSyncSummary prints a one-line index summary after an explicit sync so
 // agents can verify indexing happened without a second command.
 func printSyncSummary(root string) {
@@ -643,13 +680,50 @@ func printSyncSummary(root string) {
 	_, _ = fmt.Fprintf(os.Stdout, "indexed files%d chunks%d terms%d\n", meta.FileCount, meta.ChunkCount, meta.TermCount)
 }
 
+// snapshotStalePaths compares every indexed file's current normalized content
+// hash against the hash stored in files.dat and returns the paths that diverged
+// (edited-and-restored, externally modified, or unreadable). This is the
+// content-identity check git status cannot provide.
+func snapshotStalePaths(root string) []string {
+	entries, err := index.LoadFileEntries(store.FilesPath(root))
+	if err != nil {
+		return nil
+	}
+	var stale []string
+	for _, e := range entries {
+		full := filepath.Join(root, filepath.FromSlash(e.Path))
+		content, err := os.ReadFile(full)
+		if err != nil {
+			stale = append(stale, e.Path)
+			continue
+		}
+		if hash.Sum64(textutil.NormalizeNewlinesBytes(content)) != e.Hash64 {
+			stale = append(stale, e.Path)
+		}
+	}
+	return stale
+}
+
 func runIndexSync(root string) error {
+	if _, err := os.Stat(store.ConfigPath(root)); err != nil {
+		if bootErr := autoBootstrap(root); bootErr != nil {
+			return fmt.Errorf("repodex is not configured for this repo: %v", bootErr)
+		}
+	}
 	st, err := computeStatusResolved(root)
 	if err != nil {
 		return err
 	}
+	var stalePaths []string
 	if st.SyncPlan != nil && st.SyncPlan.Mode == statusx.ModeNoop {
-		return nil
+		// Git state alone cannot prove the indexed snapshot matches worktree
+		// content: edit → sync → restore leaves git clean while the index still
+		// holds the edited generation. Validate per-file content identity before
+		// accepting the noop.
+		stalePaths = snapshotStalePaths(root)
+		if len(stalePaths) == 0 {
+			return nil
+		}
 	}
 
 	cfgPath := store.ConfigPath(root)
@@ -680,6 +754,9 @@ func runIndexSync(root string) error {
 	fullRebuild := true
 	if st.SyncPlan != nil {
 		for _, p := range st.SyncPlan.ChangedPaths {
+			changedSet[filepath.ToSlash(p)] = struct{}{}
+		}
+		for _, p := range stalePaths {
 			changedSet[filepath.ToSlash(p)] = struct{}{}
 		}
 		fullRebuild = st.SyncPlan.Why == statusx.WhyMissingIndex ||
@@ -721,12 +798,21 @@ func runIndexSync(root string) error {
 				return err
 			}
 			if ok {
-				file, err := precomputedFromCache(entry)
-				if err != nil {
-					return err
+				// Validate content identity before reusing: git status can report
+				// clean while the indexed snapshot is dirty (edit → sync → restore),
+				// so a cache hit must prove the current bytes match the cached hash.
+				reuse := false
+				if content, readErr := os.ReadFile(ref.AbsPath); readErr == nil {
+					reuse = hash.Sum64(textutil.NormalizeNewlinesBytes(content)) == entry.Hash64
 				}
-				precomputed = append(precomputed, file)
-				continue
+				if reuse {
+					file, err := precomputedFromCache(entry)
+					if err != nil {
+						return err
+					}
+					precomputed = append(precomputed, file)
+					continue
+				}
 			}
 		}
 
@@ -951,6 +1037,9 @@ func applyGitInfo(resp *StatusResponse, info statusx.GitInfo) {
 	resp.GitWorktreeClean = info.WorktreeClean
 	resp.GitChangedPathCount = info.ChangedPathCount
 	resp.GitChangedPaths = info.ChangedPaths
+	if len(resp.GitChangedPaths) > 200 {
+		resp.GitChangedPaths = resp.GitChangedPaths[:200] // display-only truncation; SyncPlan keeps the full set
+	}
 	resp.GitChangedReason = info.ChangedReason
 	resp.GitChangedIndexable = info.Repo && info.ChangedPathCount > 0
 	// For non-git repos, keep git_* fields empty; SyncPlan explains not_git_repo.

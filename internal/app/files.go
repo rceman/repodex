@@ -22,6 +22,11 @@ func ensureIndex(root string) error {
 	if _, err := os.Stat(store.FilesPath(root)); err == nil {
 		return nil
 	}
+	if _, err := os.Stat(store.ConfigPath(root)); err != nil {
+		if bootErr := autoBootstrap(root); bootErr != nil {
+			return fmt.Errorf("repodex is not configured for this repo: %v", bootErr)
+		}
+	}
 	if syncErr := runIndexSync(root); syncErr != nil {
 		return fmt.Errorf("repodex index is missing; run `repodex sync` first (auto-sync attempt failed: %v)", syncErr)
 	}

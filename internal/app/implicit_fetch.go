@@ -26,6 +26,8 @@ type fileRangeResult struct {
 	ReturnedFrom uint32   `json:"returned_from"`
 	ReturnedTo   uint32   `json:"returned_to"`
 	Lines        []string `json:"lines"`
+	Capped       bool     `json:"capped,omitempty"`
+	RequestedTo  uint32   `json:"requested_to,omitempty"`
 }
 
 const maxFetchRangeLines = 150
@@ -117,6 +119,10 @@ func isDigits(raw string) bool {
 }
 
 func runFetchRange(root string, req implicitFetchRequest) error {
+	return runFetchRangeWithCap(root, req, 0)
+}
+
+func runFetchRangeWithCap(root string, req implicitFetchRequest, requestedTo uint32) error {
 	lines, err := readFileLines(root, req.Path)
 	if err != nil {
 		return err
@@ -141,6 +147,10 @@ func runFetchRange(root string, req implicitFetchRequest) error {
 	}
 	result.ReturnedFrom = uint32(req.Start)
 	result.ReturnedTo = uint32(req.End)
+	if requestedTo > 0 {
+		result.Capped = true
+		result.RequestedTo = requestedTo
+	}
 	result.Lines = formatRangeLines(lines, req.Start, req.End, cfg.LinesSeparator, req.JSONOut)
 	tokenCount, err := tokenCountForImplicitRange(root, req.Path, req.Start, req.End)
 	if err != nil {
@@ -186,10 +196,12 @@ func runFetchRangeCapped(root string, req implicitFetchRequest, lines []string) 
 	capped := req
 	capped.Start = start
 	capped.End = cappedEnd
-	if _, err := fmt.Fprintf(os.Stdout, "range capped to %d\n", maxFetchRangeLines); err != nil {
+	// Machine consumers must never see plaintext mixed into stdout: the cap
+	// notice goes to stderr, and JSON output carries capped/requested_to.
+	if _, err := fmt.Fprintf(os.Stderr, "range capped to %d\n", maxFetchRangeLines); err != nil {
 		return err
 	}
-	return runFetchRange(root, capped)
+	return runFetchRangeWithCap(root, capped, uint32(desiredEnd))
 }
 
 func handleRangeOutOfBounds(root string, req implicitFetchRequest, lines []string) error {

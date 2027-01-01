@@ -56,15 +56,17 @@ func TestRunWithReadGuardDuplicate(t *testing.T) {
 		t.Fatalf("unexpected first output: %q", out1)
 	}
 
+	// Regression guard for the cross-agent suppression defect: an independent
+	// repeat must receive the full payload, never the elision notice. Agents
+	// do not share context, so suppressing content corrupts their work.
 	out2, err := captureReadGuardStdout(func() error {
 		return runWithReadGuard(root, args, false, 60, true, runFn)
 	})
 	if err != nil {
 		t.Fatalf("second run: %v", err)
 	}
-	wantWarn := readGuardDuplicateMessage + "\n"
-	if out2 != wantWarn {
-		t.Fatalf("unexpected second output: %q", out2)
+	if out2 != "payload\n" {
+		t.Fatalf("independent repeat must return full content, got: %q", out2)
 	}
 
 	out3, err := captureReadGuardStdout(func() error {
