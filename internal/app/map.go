@@ -141,6 +141,9 @@ type mapBuildResult struct {
 }
 
 func buildMapInternal(root string, format string, compressRanges bool, noRangeSeparator bool, mapPath string) (mapBuildResult, error) {
+	if err := ensureIndex(root); err != nil {
+		return mapBuildResult{}, err
+	}
 	if _, err := store.LoadMeta(store.MetaPath(root)); err != nil {
 		return mapBuildResult{}, err
 	}

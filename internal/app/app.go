@@ -161,6 +161,7 @@ func Run(args []string) int {
 			_, _ = fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
+		printSyncSummary(repoRoot)
 		return 0
 	case "update":
 		if err := runUpdate(); err != nil {
@@ -318,6 +319,7 @@ func Run(args []string) int {
 				_, _ = fmt.Fprintln(os.Stderr, err)
 				return 1
 			}
+			printSyncSummary(repoRoot)
 			return 0
 		case "status":
 			if err := runStatus(repoRoot, cmd.JSON); err != nil {
@@ -629,6 +631,16 @@ func buildCacheEntry(ref scan.FileRef, plugins []lang.LanguagePlugin, extMap map
 		Tokens:  tokenSets,
 	}
 	return file, cacheEntry, nil
+}
+
+// printSyncSummary prints a one-line index summary after an explicit sync so
+// agents can verify indexing happened without a second command.
+func printSyncSummary(root string) {
+	meta, err := store.LoadMeta(store.MetaPath(root))
+	if err != nil {
+		return
+	}
+	_, _ = fmt.Fprintf(os.Stdout, "indexed files%d chunks%d terms%d\n", meta.FileCount, meta.ChunkCount, meta.TermCount)
 }
 
 func runIndexSync(root string) error {

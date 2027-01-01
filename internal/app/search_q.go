@@ -99,6 +99,11 @@ func runSearch(root string, q string, wordsOnly bool, grepOnly bool, matchCase b
 	}
 
 	pathPrefixes := normalizePathPrefixes(root, qPaths)
+	for _, p := range pathPrefixes {
+		if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(p))); err != nil {
+			_, _ = fmt.Fprintf(os.Stdout, "warning: path scope %q does not exist in repo; if you meant a multi-word query, quote it: repodex search \"word1 word2\"\n", p)
+		}
+	}
 	if len(pathPrefixes) > 0 {
 		idxEntries = filterEntriesByPaths(idxEntries, pathPrefixes)
 		grepEntries = filterEntriesByPaths(grepEntries, pathPrefixes)
